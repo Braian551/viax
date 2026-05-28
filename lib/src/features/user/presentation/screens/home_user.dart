@@ -25,6 +25,7 @@ import 'package:viax/src/global/services/route_preview_cache.dart';
 import 'package:viax/src/features/user/presentation/screens/trip_preview_screen.dart';
 import 'package:viax/src/global/services/country_availability_service.dart';
 import 'package:viax/src/global/services/flutter_map_tile_provider_service.dart';
+import 'package:viax/src/global/widgets/map_focus_button.dart';
 
 class HomeUserScreen extends StatefulWidget {
   const HomeUserScreen({super.key});
@@ -539,6 +540,8 @@ class _HomeUserScreenState extends State<HomeUserScreen>
           Stack(
             children: [
               _buildMap(isDark),
+              if (_currentPosition != null && !_isLoadingLocation)
+                _buildCenterLocationButton(),
               _buildHomeOverlay(isDark),
               if (_countryRestricted) _buildCountryRestrictionOverlay(isDark),
             ],
@@ -912,6 +915,30 @@ class _HomeUserScreenState extends State<HomeUserScreen>
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCenterLocationButton() {
+    final hasRecents = _homeRecentDestinations.isNotEmpty;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final bottomOffset = (hasRecents ? screenHeight * 0.36 : screenHeight * 0.29)
+        .clamp(220.0, 340.0)
+        .toDouble();
+
+    return Positioned(
+      right: 20,
+      bottom: bottomOffset,
+      child: FadeTransition(
+        opacity: _fadeAnimation,
+        child: MapFocusButton(
+          tooltip: 'Centrar en mi ubicación',
+          onTap: () {
+            final position = _currentPosition;
+            if (position == null) return;
+            _centerMapOnLocation(position);
+          },
         ),
       ),
     );

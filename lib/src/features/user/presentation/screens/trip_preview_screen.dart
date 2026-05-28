@@ -7,6 +7,7 @@ import '../../../../global/services/mapbox_service.dart';
 import '../../../../global/services/flutter_map_tile_provider_service.dart';
 import '../../../../global/services/route_preview_cache.dart';
 import '../../../../global/models/simple_location.dart';
+import '../../../../global/widgets/map_focus_button.dart';
 import '../../../../global/widgets/map_retry_wrapper.dart';
 import '../../../../theme/app_colors.dart';
 import '../../domain/models/trip_models.dart';
@@ -41,7 +42,7 @@ class TripPreviewScreen extends StatefulWidget {
 }
 
 class _TripPreviewScreenState extends State<TripPreviewScreen>
-    with TickerProviderStateMixin {
+  with TickerProviderStateMixin, WidgetsBindingObserver {
   final MapController _mapController = MapController();
 
   MapboxRoute? _route;
@@ -53,7 +54,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
   // Estado de carga y datos
   bool _companyVehiclesLoaded = false;
   bool _isLoadingCompanyVehicles = false;
-  CompanyVehicleResponse? _companyResponse;
+  bool _isRefreshingVehicleOptions = false;
 
   // Estado para indicar que no hay vehículos disponibles
   bool _noVehiclesAvailable = false;
@@ -100,25 +101,21 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
   late AnimationController _pulseAnimationController;
   late Animation<double> _pulseAnimation;
 
-  // Animación para cambio de vehículo
-  // ignore: unused_field
-  // late AnimationController _vehicleChangeController;
-  // late Animation<double> _vehicleChangeAnimation;
-
   // Animación para el precio
   late AnimationController _priceAnimationController;
   late Animation<double> _priceAnimation;
 
-  // Animación shimmer para efecto glass
-  late AnimationController _shimmerController;
-  late Animation<double> _shimmerAnimation;
-
   final DraggableScrollableController _draggableController =
       DraggableScrollableController();
 
-  bool _isSheetHidden = false;
   Timer? _sheetSizeDebounceTimer;
+  Timer? _sheetViewportDebounceTimer;
+  Timer? _pricingWindowTimer;
   bool _sheetListenerAttached = false;
+  double _currentSheetSize = 0.42;
+  bool _followRouteViewport = true;
+  bool _showRouteFocusButton = false;
+  String _lastPricingWindowKey = '';
 
   List<LatLng> _animatedRoutePoints = [];
   String? _lastRouteGeometryHash;
@@ -133,7 +130,10 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _selectedVehicleType = widget.vehicleType;
+    _lastPricingWindowKey = _buildPricingWindowKey();
+    _startVehicleRefreshWatcher();
 
     try {
       _setupAnimations();
@@ -248,9 +248,12 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     // Priorizar la ruta y la cotización antes de montar el mapa completo hace
     // que la entrada al preview se sienta inmediata incluso con rutas nuevas.
     _scheduleMapActivation();
+    if (!_slideAnimationController.isCompleted) {
+      _slideAnimationController.forward();
+    }
 
     if (_mapReady) {
-      await _fitMapToRouteAnimated();
+      await _fitMapToRouteAnimated(force: true);
     } else {
       debugPrint('[RoutePreview] fit_deferred map_ready=false');
     }
@@ -276,22 +279,17 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     }
 
     _setStateSafe(() {
-      _quote = _vehicleQuotes[_selectedVehicleType];
       _isLoadingQuote = false;
-      if (_quote != null) {
-        _targetPrice = _quote!.totalPrice;
-        _animatedPrice = _quote!.totalPrice;
-      }
+      _applySelectedQuote();
     });
-
-    await Future.delayed(const Duration(milliseconds: 220));
-    if (!mounted) return;
-    _slideAnimationController.forward();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sheetSizeDebounceTimer?.cancel();
+    _sheetViewportDebounceTimer?.cancel();
+    _pricingWindowTimer?.cancel();
     if (_sheetListenerAttached) {
       _draggableController.removeListener(_handleSheetSizeChange);
     }
@@ -304,10 +302,23 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     _topPanelAnimationController.dispose();
     _markerAnimationController.dispose();
     _pulseAnimationController.dispose();
-    // _vehicleChangeController.dispose();
     _priceAnimationController.dispose();
-    _shimmerController.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      return;
+    }
+
+    final nextKey = _buildPricingWindowKey();
+    if (nextKey == _lastPricingWindowKey) {
+      return;
+    }
+
+    _lastPricingWindowKey = nextKey;
+    unawaited(_refreshVehicleOptions(trigger: 'resume'));
   }
 
   void _setupAnimations() {
@@ -407,19 +418,6 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
       ),
     );
 
-    // Animación para cambio de vehículo
-    // _vehicleChangeController = AnimationController(
-    //   duration: const Duration(milliseconds: 400),
-    //   vsync: this,
-    // );
-
-    // _vehicleChangeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-    //   CurvedAnimation(
-    //     parent: _vehicleChangeController,
-    //     curve: Curves.easeOutCubic,
-    //   ),
-    // );
-
     // Animación para el precio
     _priceAnimationController = AnimationController(
       duration: const Duration(milliseconds: 600),
@@ -436,16 +434,61 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     // Listener único para animación de precio
     _priceAnimationController.addListener(_onPriceAnimationTick);
     _priceListenerAttached = true;
+  }
 
-    // Animación shimmer
-    _shimmerController = AnimationController(
-      duration: const Duration(milliseconds: 2500),
-      vsync: this,
-    )..repeat();
+  void _startVehicleRefreshWatcher() {
+    _pricingWindowTimer?.cancel();
+    _pricingWindowTimer = Timer.periodic(const Duration(seconds: 45), (_) {
+      final nextKey = _buildPricingWindowKey();
+      if (nextKey == _lastPricingWindowKey) {
+        return;
+      }
 
-    _shimmerAnimation = Tween<double>(begin: -1.0, end: 2.0).animate(
-      CurvedAnimation(parent: _shimmerController, curve: Curves.easeInOut),
-    );
+      _lastPricingWindowKey = nextKey;
+      unawaited(_refreshVehicleOptions(trigger: 'pricing_window'));
+    });
+  }
+
+  String _buildPricingWindowKey() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month}-${now.day}-${now.hour}-${now.minute ~/ 5}';
+  }
+
+  Future<void> _refreshVehicleOptions({required String trigger}) async {
+    if (!mounted ||
+        _route == null ||
+        _isLoadingRoute ||
+        _isLoadingQuote ||
+        _isRefreshingVehicleOptions ||
+        _isLoadingCompanyVehicles) {
+      return;
+    }
+
+    _setStateSafe(() {
+      _isRefreshingVehicleOptions = true;
+    });
+
+    final previousPrice = _quote?.totalPrice;
+
+    try {
+      await _loadCompanyVehicles(_route!, forceRefresh: true);
+      if (!mounted) return;
+
+      _setStateSafe(() {
+        _isRefreshingVehicleOptions = false;
+        _applySelectedQuote(
+          animatePrice: previousPrice != null &&
+              (_vehicleQuotes[_selectedVehicleType]?.totalPrice != previousPrice),
+        );
+      });
+      debugPrint('[RoutePreview] vehicle_refresh trigger=$trigger');
+    } catch (e) {
+      debugPrint('Error refreshing vehicle options: $e');
+      if (!mounted) return;
+      _setStateSafe(() {
+        _isRefreshingVehicleOptions = false;
+      });
+    }
   }
 
   Future<void> _loadRouteAndQuote() async {
@@ -519,53 +562,54 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     }
   }
 
-  Future<void> _loadCompanyVehicles(MapboxRoute route) async {
-    // Guard para evitar llamadas duplicadas al backend en el mismo ciclo de vida.
-    if (_companyVehiclesLoaded || _isLoadingCompanyVehicles) {
+  Future<void> _loadCompanyVehicles(
+    MapboxRoute route, {
+    bool forceRefresh = false,
+  }) async {
+    // Evitar cargas duplicadas mientras una petición sigue en vuelo.
+    if ((!forceRefresh && _companyVehiclesLoaded) || _isLoadingCompanyVehicles) {
       debugPrint(
         '🔍 TripPreviewScreen: se omitió _loadCompanyVehicles duplicado',
       );
       return;
     }
 
-    _companyVehiclesLoaded = true;
+    if (!forceRefresh) {
+      _companyVehiclesLoaded = true;
+    }
     _isLoadingCompanyVehicles = true;
 
-    final start = widget.origin;
-
-    // Calor estimado
-    final double distanciaKm = route.distanceKm;
-    final int duracionMin = route.durationMinutes.ceil();
-
-    // Extraer municipio con fallback robusto
-    final municipio =
-        widget.origin.municipality ??
-        widget.destination.municipality ??
-        CompanyVehicleService.extractMunicipalityFromAddress(
-          widget.origin.address,
-        ) ??
-        CompanyVehicleService.findNearestMunicipality(
-          start.latitude,
-          start.longitude,
-        );
-
-    if (municipio == null || municipio.trim().isEmpty) {
-      if (mounted) {
-        setState(() {
-          _noVehiclesAvailable = true;
-          _noVehiclesMessage =
-              'No hay empresas disponibles cerca de tu punto de origen';
-          _vehicles = [];
-          _vehicleQuotes.clear();
-        });
-      }
-      return;
-    }
-
-    debugPrint('🔍 TripPreviewScreen: _loadCompanyVehicles started');
-    debugPrint('🏘️ Municipio resuelto para cotización: $municipio');
-
     try {
+      final start = widget.origin;
+      final double distanciaKm = route.distanceKm;
+      final int duracionMin = route.durationMinutes.ceil();
+      final municipio =
+          widget.origin.municipality ??
+          widget.destination.municipality ??
+          CompanyVehicleService.extractMunicipalityFromAddress(
+            widget.origin.address,
+          ) ??
+          CompanyVehicleService.findNearestMunicipality(
+            start.latitude,
+            start.longitude,
+          );
+
+      if (municipio == null || municipio.trim().isEmpty) {
+        if (mounted) {
+          setState(() {
+            _noVehiclesAvailable = true;
+            _noVehiclesMessage =
+                'No hay empresas disponibles cerca de tu punto de origen';
+            _vehicles = [];
+            _vehicleQuotes.clear();
+          });
+        }
+        return;
+      }
+
+      debugPrint('🔍 TripPreviewScreen: _loadCompanyVehicles started');
+      debugPrint('🏘️ Municipio resuelto para cotización: $municipio');
+
       final response = await CompanyVehicleService.getCompaniesByMunicipality(
         latitud: start.latitude,
         longitud: start.longitude,
@@ -578,7 +622,6 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
 
       if (response.success && response.vehiculosDisponibles.isNotEmpty) {
         debugPrint('🔍 TripPreviewScreen: Got valid vehicle response');
-        _companyResponse = response;
 
         // Normalizar texto para comparación robusta (sin tildes, minúsculas)
         String normalize(String? text) {
@@ -596,11 +639,11 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
         final normalizedMunicipio = normalize(municipio);
         const maxDriverDistanceKm = 35.0;
 
-        // Crear mapa de detalles de empresas para búsqueda rápida
+        // Resolver detalles de empresa una sola vez evita repetir búsquedas por ID.
         final companyDetailsMap = {for (var e in response.empresas) e.id: e};
 
-        // Filtrar empresas priorizando municipio correcto, pero con fallback
-        // para no perder tipos de vehículo completos (ej: mototaxi).
+        // Filtrar por municipio y distancia mantiene la lista alineada con la
+        // zona real donde se encuentra el usuario.
         final filteredVehicles = <AvailableVehicleType>[];
         for (var v in response.vehiculosDisponibles) {
           final exactMunicipioCompanies = <CompanyVehicleOption>[];
@@ -614,9 +657,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
               continue;
             }
 
-            // Si no hay municipio en metadata, mantener como válido por defecto.
             if (companyMunicipio == null || companyMunicipio.trim().isEmpty) {
-              // Solo aceptar sin municipio cuando el conductor realmente está cerca.
               if (driverDistanceKm != null && driverDistanceKm <= maxDriverDistanceKm) {
                 exactMunicipioCompanies.add(e);
               }
@@ -628,12 +669,9 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
               exactMunicipioCompanies.add(e);
             }
           }
-
-          // Mantener filtro estricto por municipio de origen.
           final availableCompanies = exactMunicipioCompanies;
 
           if (availableCompanies.isNotEmpty) {
-            // Asegurar que la empresa recomendada original esté de primera si aún está disponible
             if (v.empresaRecomendada != null &&
                 availableCompanies.contains(v.empresaRecomendada)) {
               availableCompanies.remove(v.empresaRecomendada);
@@ -708,7 +746,6 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
           (a, b) => vehiclePriority(a.tipo).compareTo(vehiclePriority(b.tipo)),
         );
 
-        // Si después del filtro no quedan vehículos, mostrar mensaje
         if (effectiveVehicles.isEmpty) {
           setState(() {
             _noVehiclesAvailable = true;
@@ -720,7 +757,6 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
           return;
         }
 
-        // Actualizar lista de vehículos con los filtrados
         _vehicles = _mapToVehicleInfo(effectiveVehicles);
 
         debugPrint(
@@ -732,15 +768,11 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
 
         _companiesPerVehicle = {};
 
-        // Limpiar quotes anteriores
         _vehicleQuotes.clear();
 
-        // Pre-seleccionar empresas y llenar mapa
         for (var v in effectiveVehicles) {
           _companiesPerVehicle[v.tipo] = v.empresas;
 
-          // Modo por defecto: "Al azar" (sin empresa fija).
-          // La cotización se muestra como promedio entre empresas para ese tipo.
           _selectedCompanyPerVehicle.remove(v.tipo);
           if (v.empresas.isNotEmpty) {
             _buildRandomQuoteForVehicle(v.tipo, v.empresas);
@@ -757,7 +789,6 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
           '👥 Total conductores cerca: ${response.totalConductoresCerca}',
         );
 
-        // Verificar si el vehículo seleccionado está disponible
         if (_vehicles.isNotEmpty &&
             !_vehicles.any((v) => v.type == _selectedVehicleType)) {
           debugPrint(
@@ -771,16 +802,12 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
           _noVehiclesMessage = null;
         });
       } else {
-        // No hay vehículos disponibles - determinar mensaje según la situación
         String message;
         if (!response.hasEmpresas) {
-          // No hay empresas en el municipio
           message = 'No hay empresas de transporte en esta zona';
         } else if (!response.hasVehicles) {
-          // Hay empresas pero no tienen vehículos configurados
           message = 'No hay vehículos disponibles en esta zona';
         } else {
-          // Fallback
           message =
               response.message ?? 'No hay conductores disponibles en esta zona';
         }
@@ -794,7 +821,6 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
       }
     } catch (e) {
       debugPrint('Error loading company vehicles: $e');
-      // Marcar como sin vehículos en caso de error
       setState(() {
         _noVehiclesAvailable = true;
         _noVehiclesMessage = 'Error al buscar vehículos disponibles';
@@ -803,6 +829,26 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     } finally {
       _isLoadingCompanyVehicles = false;
     }
+  }
+
+  void _applySelectedQuote({bool animatePrice = false}) {
+    final nextQuote = _vehicleQuotes[_selectedVehicleType];
+    _quote = nextQuote;
+
+    if (nextQuote == null) {
+      return;
+    }
+
+    final nextPrice = nextQuote.totalPrice;
+    _targetPrice = nextPrice;
+
+    if (animatePrice && (_animatedPrice - nextPrice).abs() >= 1) {
+      _animatePriceChange();
+      return;
+    }
+
+    _startPrice = nextPrice;
+    _animatedPrice = nextPrice;
   }
 
   List<VehicleInfo> _mapToVehicleInfo(List<AvailableVehicleType> types) {
@@ -991,7 +1037,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
         newOption = defaultOption;
       }
 
-      _updateQuoteForVehicle(vehicleType, newOption ?? defaultOption);
+      _updateQuoteForVehicle(vehicleType, newOption);
     }
 
     setState(() {
@@ -1028,19 +1074,12 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
       _startPrice = _animatedPrice;
     }
 
-    // _vehicleChangeController.forward(from: 0); // Comentado temporalmente para depurar congelamientos.
-
     setState(() {
       _selectedVehicleType = vehicleType;
       _quote = _vehicleQuotes[vehicleType];
       if (_quote != null) {
         _targetPrice = _quote!.totalPrice;
-
-        // Se evitó manipulación agresiva del mapa en este punto.
       }
-
-      // Restablecer la empresa seleccionada para este tipo si hace falta (logica mas limpia).
-      // _selectedCompanyPerVehicle.remove(vehicleType); // ?Hace falta?
     });
 
     // Animar el precio
@@ -1084,8 +1123,10 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     });
   }
 
-  Future<void> _fitMapToRouteAnimated() async {
-    if (_route == null || !_mapReady) return;
+  Future<void> _fitMapToRouteAnimated({bool force = false}) async {
+    if (_route == null || !_mapReady || (!_followRouteViewport && !force)) {
+      return;
+    }
 
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted || _route == null || !_mapReady) return;
@@ -1107,16 +1148,20 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     final mediaQuery = MediaQuery.of(context);
     final screenSize = mediaQuery.size;
     final safePadding = mediaQuery.padding;
+    final normalizedSheet =
+      ((_currentSheetSize - 0.18) / (0.68 - 0.18)).clamp(0.0, 1.0);
     final horizontalPadding = (screenSize.width * 0.07).clamp(20.0, 28.0).toDouble();
     final topPadding =
         (screenSize.height * 0.12).clamp(88.0, 132.0).toDouble() +
         safePadding.top;
     final bottomPadding =
-        (screenSize.height * 0.24).clamp(160.0, 240.0).toDouble() +
+      lerpDouble(screenSize.height * 0.22, screenSize.height * 0.44, normalizedSheet)!
+        .clamp(150.0, 380.0)
+        .toDouble() +
         safePadding.bottom;
 
-    // Ajustar el mapa con padding dinámico para que la ruta quede visible
-    // sin alejarse demasiado cuando el trayecto es corto.
+    // Ajustar la cámara según la altura del drag mantiene la ruta visible sin
+    // perder detalle cuando el panel se contrae.
     final camera = CameraFit.bounds(
       bounds: bounds,
       padding: EdgeInsets.fromLTRB(
@@ -1131,9 +1176,6 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     await Future.delayed(const Duration(milliseconds: 120));
     if (!mounted || !_mapReady) return;
     _mapController.fitCamera(camera);
-
-    // Pausa para que la cámara se ajuste antes de animar elementos
-    await Future.delayed(const Duration(milliseconds: 280));
   }
 
   void _scheduleMapActivation({bool immediate = false}) {
@@ -1190,13 +1232,46 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
   }
 
   String _getVehicleName(String type) {
-    if (_vehicles.isEmpty) return '';
+    if (_vehicles.isEmpty) return _vehicleNameFromType(type);
 
     final vehicle = _vehicles.firstWhere(
       (v) => v.type == type,
-      orElse: () => _vehicles.first,
+      orElse: () => VehicleInfo(
+        type: type,
+        name: _vehicleNameFromType(type),
+        description: '',
+        icon: Icons.directions_car,
+        imagePath: 'assets/images/vehicles/auto3d.png',
+        config: const {},
+      ),
     );
     return vehicle.name;
+  }
+
+  String _vehicleNameFromType(String type) {
+    switch (type.trim().toLowerCase()) {
+      case 'moto':
+        return 'Moto';
+      case 'moto_taxi':
+      case 'moto taxi':
+      case 'mototaxi':
+        return 'Mototaxi';
+      case 'taxi':
+        return 'Taxi';
+      case 'carro':
+      case 'auto':
+        return 'Carro';
+      default:
+        return type;
+    }
+  }
+
+  double _routeFocusButtonBottomOffset(BuildContext context) {
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final safeBottom = MediaQuery.of(context).padding.bottom;
+    return (screenHeight * _currentSheetSize + safeBottom + 20)
+        .clamp(140.0, screenHeight * 0.76)
+        .toDouble();
   }
 
   @override
@@ -1242,98 +1317,88 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
             },
           ),
 
-          // Panel inferior con detalles y precio (siempre mostrar después de cargar)
-          if (!_isLoadingRoute && !_isLoadingQuote)
-            AnimatedSlide(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOut,
-              offset: _isSheetHidden ? const Offset(0, 0.15) : Offset.zero,
-              child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 250),
-                curve: Curves.easeOut,
-                opacity: _isSheetHidden ? 0.0 : 1.0,
-                child: IgnorePointer(
-                  ignoring: _isSheetHidden,
-                  child: Builder(
-                    builder: (context) {
-                      // Adjuntar el listener cuando la hoja este construida y el controlador listo.
-                      if (_draggableController.isAttached &&
-                          !_sheetListenerAttached) {
-                        _draggableController.addListener(
-                          _handleSheetSizeChange,
-                        );
-                        _sheetListenerAttached = true;
-                      }
+          // Mantener el panel visible en su tamaño mínimo evita que el drag se
+          // convierta en un pill suelto y conserva el contexto del viaje.
+          if (!_isLoadingRoute && _errorMessage == null)
+            Builder(
+              builder: (context) {
+                if (_draggableController.isAttached && !_sheetListenerAttached) {
+                  _draggableController.addListener(_handleSheetSizeChange);
+                  _sheetListenerAttached = true;
+                }
 
-                      return TripVehicleBottomSheet(
-                        controller: _draggableController,
-                        slideAnimation: _slideAnimation,
+                return TripVehicleBottomSheet(
+                  controller: _draggableController,
+                  slideAnimation: _slideAnimation,
+                  isDark: isDark,
+                  vehicles: _vehicles,
+                  vehicleQuotes: _vehicleQuotes,
+                  selectedVehicleType: _selectedVehicleType ?? '',
+                  selectedQuote: _quote,
+                  selectedVehicleName: _selectedVehicleType != null
+                      ? _getVehicleName(_selectedVehicleType!)
+                      : '',
+                  onVehicleTap: (vehicle, quote, isSelected) {
+                    if (!isSelected) {
+                      _selectVehicle(vehicle.type);
+                      return;
+                    }
+                    if (quote != null) {
+                      showTripVehicleDetailSheet(
+                        context: context,
+                        vehicle: vehicle,
+                        quote: quote,
                         isDark: isDark,
-                        vehicles: _vehicles,
-                        vehicleQuotes: _vehicleQuotes,
-                        selectedVehicleType: _selectedVehicleType ?? '',
-                        selectedQuote: _quote,
-                        selectedVehicleName: _selectedVehicleType != null
-                            ? _getVehicleName(_selectedVehicleType!)
-                            : '',
-                        onVehicleTap: (vehicle, quote, isSelected) {
-                          if (!isSelected) {
-                            _selectVehicle(vehicle.type);
-                            return;
-                          }
-                          if (quote != null) {
-                            showTripVehicleDetailSheet(
-                              context: context,
-                              vehicle: vehicle,
-                              quote: quote,
-                              isDark: isDark,
-                            );
-                          }
-                        },
-                        onConfirm: _confirmTrip,
-                        companiesPerVehicle: _companiesPerVehicle,
-                        selectedCompanyIds: _selectedCompanyPerVehicle,
-                        onCompanyChanged: _onCompanyChanged,
-                        onOpenCompanyPicker: (type, companies) =>
-                            _showCompanyPicker(context, type, companies),
-                        noVehiclesAvailable: _noVehiclesAvailable,
-                        noVehiclesMessage: _noVehiclesMessage,
                       );
-                    },
+                    }
+                  },
+                  onConfirm: _confirmTrip,
+                  companiesPerVehicle: _companiesPerVehicle,
+                  selectedCompanyIds: _selectedCompanyPerVehicle,
+                  onCompanyChanged: _onCompanyChanged,
+                  onOpenCompanyPicker: (type, companies) =>
+                      _showCompanyPicker(context, type, companies),
+                  noVehiclesAvailable: _noVehiclesAvailable,
+                  noVehiclesMessage: _noVehiclesMessage,
+                  isLoading: _isLoadingQuote || _isRefreshingVehicleOptions,
+                );
+              },
+            ),
+
+          // Cuando el usuario mueve el mapa, el botón le devuelve el encuadre
+          // natural de la ruta sin pelear con el gesto manual.
+          if (_route != null)
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              right: 16,
+              bottom: _routeFocusButtonBottomOffset(context),
+              child: IgnorePointer(
+                ignoring: !_showRouteFocusButton,
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 180),
+                  opacity: _showRouteFocusButton ? 1 : 0,
+                  child: AnimatedScale(
+                    duration: const Duration(milliseconds: 220),
+                    scale: _showRouteFocusButton ? 1 : 0.88,
+                    curve: Curves.easeOutBack,
+                    child: MapFocusButton(
+                      icon: Icons.center_focus_strong_rounded,
+                      tooltip: 'Volver a enfocar la ruta',
+                      onTap: () {
+                        _setStateSafe(() {
+                          _followRouteViewport = true;
+                          _showRouteFocusButton = false;
+                        });
+                        unawaited(_fitMapToRouteAnimated(force: true));
+                      },
+                    ),
                   ),
                 ),
               ),
             ),
           // Mensaje de error
           if (_errorMessage != null) _buildErrorOverlay(isDark),
-
-          // Tirador flotante que aparece cuando la hoja esta oculta.
-          if (_isSheetHidden)
-            Positioned(
-              bottom: 16 + MediaQuery.of(context).padding.bottom,
-              left: 0,
-              right: 0,
-              child: Center(
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0.0, end: 1.0),
-                  duration: const Duration(milliseconds: 400),
-                  curve: Curves.easeOutBack,
-                  builder: (context, value, child) {
-                    final opacity = value.clamp(0.0, 1.0);
-                    final scale = (0.9 + (0.15 * value)).clamp(0.9, 1.15);
-                    return Transform.scale(
-                      scale: scale,
-                      child: Opacity(opacity: opacity, child: child),
-                    );
-                  },
-                  child: _HiddenSheetHandle(
-                    onTap: () => _openSheet(0.42),
-                    controller: _draggableController,
-                    isDark: isDark,
-                  ),
-                ),
-              ),
-            ),
         ],
       ),
     );
@@ -1358,9 +1423,20 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
                 if (_route != null) {
                   WidgetsBinding.instance.addPostFrameCallback((_) {
                     if (!mounted) return;
-                    unawaited(_fitMapToRouteAnimated());
+                    unawaited(_fitMapToRouteAnimated(force: true));
                   });
                 }
+              },
+              onPositionChanged: (position, hasGesture) {
+                if (!mounted || !hasGesture) return;
+                if (_showRouteFocusButton && !_followRouteViewport) {
+                  return;
+                }
+
+                _setStateSafe(() {
+                  _followRouteViewport = false;
+                  _showRouteFocusButton = true;
+                });
               },
               interactionOptions: const InteractionOptions(
                 flags: InteractiveFlag.pinchZoom | InteractiveFlag.drag,
@@ -1805,44 +1881,33 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
 
       try {
         final currentSize = _draggableController.size;
-        final shouldBeHidden = currentSize <= 0.24;
+        final sizeChanged = (currentSize - _currentSheetSize).abs() >= 0.01;
 
         if (currentSize <= _mapRevealActivationThreshold) {
           _scheduleMapActivation(immediate: true);
         }
 
-        // Actualizar solo al cruzar el umbral de visibilidad.
-        if (shouldBeHidden != _isSheetHidden) {
-          if (mounted) {
-            setState(() {
-              _isSheetHidden = shouldBeHidden;
-            });
-          }
+        if (sizeChanged && mounted) {
+          setState(() {
+            _currentSheetSize = currentSize;
+          });
+        }
+
+        if (sizeChanged && _followRouteViewport) {
+          _sheetViewportDebounceTimer?.cancel();
+          _sheetViewportDebounceTimer = Timer(
+            const Duration(milliseconds: 90),
+            () {
+              if (!mounted) return;
+              unawaited(_fitMapToRouteAnimated());
+            },
+          );
         }
       } catch (e) {
         // Ignorar errores si el controlador aun no esta listo.
         debugPrint('Sheet size change error: $e');
       }
     });
-  }
-
-  void _openSheet([double size = 0.42]) {
-    if (!mounted || !_draggableController.isAttached) return;
-
-    try {
-      if (_isSheetHidden && mounted) {
-        setState(() {
-          _isSheetHidden = false;
-        });
-      }
-      _draggableController.animateTo(
-        size,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeInOut,
-      );
-    } catch (e) {
-      debugPrint('Error opening sheet: $e');
-    }
   }
 
   void _setStateSafe(VoidCallback fn) {
@@ -1855,107 +1920,6 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     final first = points.first;
     final last = points.last;
     return '${points.length}|${first.latitude.toStringAsFixed(5)},${first.longitude.toStringAsFixed(5)}|${last.latitude.toStringAsFixed(5)},${last.longitude.toStringAsFixed(5)}';
-  }
-}
-
-class _HiddenSheetHandle extends StatelessWidget {
-  const _HiddenSheetHandle({
-    required this.onTap,
-    required this.controller,
-    required this.isDark,
-  });
-  final VoidCallback onTap;
-  final DraggableScrollableController controller;
-  final bool isDark;
-
-  @override
-  Widget build(BuildContext context) {
-    final current = controller.isAttached ? controller.size : 0.42;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      onVerticalDragUpdate: (details) {
-        if (details.primaryDelta == null || !controller.isAttached) return;
-        try {
-          final delta = -details.primaryDelta! / 600;
-          final newSize = (controller.size + delta).clamp(0.2, 0.65);
-          controller.jumpTo(newSize);
-        } catch (e) {
-          // Ignorar si el controlador no esta listo.
-        }
-      },
-      onVerticalDragEnd: (details) {
-        if (!controller.isAttached) return;
-        try {
-          double target;
-          final currentSize = controller.isAttached ? controller.size : current;
-
-          if (currentSize < 0.28) {
-            target = 0.2;
-          } else if (currentSize > 0.53) {
-            target = 0.65;
-          } else {
-            target = 0.42;
-          }
-          controller.animateTo(
-            target,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-          );
-        } catch (e) {
-          // Ignorar si el controlador no esta listo.
-        }
-      },
-      child: Container(
-        width: 160,
-        height: 48,
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.1)
-                : Colors.black.withValues(alpha: 0.05),
-            width: 1,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.15),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        alignment: Alignment.center,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Bar centered at the top of the handle
-            Align(
-              alignment: Alignment.topCenter,
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(2),
-                  color: isDark ? Colors.white24 : Colors.black12,
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Elige tu viaje',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: isDark ? Colors.white : Colors.black87,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 

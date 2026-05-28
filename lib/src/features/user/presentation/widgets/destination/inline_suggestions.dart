@@ -25,6 +25,7 @@ class InlineSuggestions extends StatefulWidget {
   final VoidCallback? onFieldTap;
   final VoidCallback? onUseCurrentLocation;
   final VoidCallback? onOpenMap;
+  final WidgetBuilder? accessoryBuilder;
 
   const InlineSuggestions({
     super.key,
@@ -42,6 +43,7 @@ class InlineSuggestions extends StatefulWidget {
     this.onFieldTap,
     this.onUseCurrentLocation,
     this.onOpenMap,
+    this.accessoryBuilder,
   });
 
   @override
@@ -284,6 +286,12 @@ class _InlineSuggestionsState extends State<InlineSuggestions> {
             ),
           ),
         ),
+        // Mantener los accesos guardados pegados al campo activo evita que se pierdan entre resultados.
+        if (widget.focusNode.hasFocus && widget.accessoryBuilder != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Builder(builder: widget.accessoryBuilder!),
+          ),
         // Estado de carga con shimmer
         if (_isLoading && widget.focusNode.hasFocus)
           Container(

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:shimmer/shimmer.dart';
 
 import '../../../../../theme/app_colors.dart';
 import '../../../domain/models/trip_models.dart';
 import 'trip_price_formatter.dart';
-// Mantener por compatibilidad o eliminar si ya no se usa
 import '../../../domain/models/company_vehicle_models.dart';
 import 'package:viax/src/features/company/presentation/widgets/company_logo.dart';
 
@@ -26,6 +26,7 @@ class TripVehicleBottomSheet extends StatelessWidget {
     this.onOpenCompanyPicker,
     this.noVehiclesAvailable = false,
     this.noVehiclesMessage,
+    this.isLoading = false,
   });
 
   final DraggableScrollableController controller;
@@ -40,28 +41,26 @@ class TripVehicleBottomSheet extends StatelessWidget {
   onVehicleTap;
   final VoidCallback onConfirm;
 
-  // New props for company selection
+  // Datos del selector de empresa.
   final Map<String, List<CompanyVehicleOption>> companiesPerVehicle;
   final Map<String, int> selectedCompanyIds;
   final Function(String, int)? onCompanyChanged;
   final Function(String, List<CompanyVehicleOption>)? onOpenCompanyPicker;
 
-  // Props for empty state
+  // Estado del listado.
   final bool noVehiclesAvailable;
   final String? noVehiclesMessage;
+  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
-    // Check for potential rebuild loops
-    // debugPrint('🔍 TripVehicleBottomSheet: build called with ${vehicles.length} vehicles');
-    
     return DraggableScrollableSheet(
       controller: controller,
       initialChildSize: 0.42,
-      minChildSize: 0.2,
-      maxChildSize: 0.65,
+      minChildSize: 0.18,
+      maxChildSize: 0.68,
       snap: true,
-      snapSizes: const [0.2, 0.42, 0.65],
+      snapSizes: const [0.18, 0.42, 0.68],
       builder: (context, scrollController) {
         return SlideTransition(
           position: slideAnimation,
@@ -87,7 +86,9 @@ class TripVehicleBottomSheet extends StatelessWidget {
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
-                      noVehiclesAvailable
+                      isLoading
+                          ? 'Cargando opciones de viaje'
+                          : noVehiclesAvailable
                           ? 'Sin vehículos disponibles'
                           : 'Elige tu viaje',
                       style: TextStyle(
@@ -99,7 +100,9 @@ class TripVehicleBottomSheet extends StatelessWidget {
                   ),
                 ),
                 Expanded(
-                  child: noVehiclesAvailable
+                  child: isLoading
+                    ? _VehicleLoadingList(isDark: isDark)
+                    : noVehiclesAvailable
                       ? _buildNoVehiclesState()
                       : ListView.builder(
                           controller: scrollController,
@@ -131,7 +134,9 @@ class TripVehicleBottomSheet extends StatelessWidget {
                           },
                         ),
                 ),
-                if (!noVehiclesAvailable)
+                if (isLoading)
+                  _ConfirmBarSkeleton(isDark: isDark)
+                else if (!noVehiclesAvailable)
                   _ConfirmBar(
                     isDark: isDark,
                     quote: selectedQuote,
@@ -224,9 +229,9 @@ class _DragHandle extends StatelessWidget {
   const _DragHandle({required this.controller});
   final DraggableScrollableController controller;
 
-  static const double _minSnap = 0.2;
-  static const double _closeThreshold = 0.26;
-  static const double _openThreshold = 0.53;
+  static const double _minSnap = 0.18;
+  static const double _compactThreshold = 0.28;
+  static const double _openThreshold = 0.56;
 
   @override
   Widget build(BuildContext context) {
@@ -236,8 +241,7 @@ class _DragHandle extends StatelessWidget {
       onTap: () {
         if (!controller.isAttached) return;
         try {
-          // If mostly open -> collapse; otherwise expand fully
-          final target = controller.size > _openThreshold ? _minSnap : 0.65;
+          final target = controller.size > _openThreshold ? _minSnap : 0.68;
           controller.animateTo(
             target,
             duration: const Duration(milliseconds: 300),
@@ -250,24 +254,22 @@ class _DragHandle extends StatelessWidget {
       onVerticalDragUpdate: (details) {
         if (details.primaryDelta == null || !controller.isAttached) return;
         try {
-          final delta =
-              -details.primaryDelta! / 600; // scale drag to sheet size
-          final newSize = (controller.size + delta).clamp(_minSnap, 0.65);
+          final delta = -details.primaryDelta! / 600;
+          final newSize = (controller.size + delta).clamp(_minSnap, 0.68);
           controller.jumpTo(newSize);
         } catch (e) {
-          // Ignore if controller not ready
+          // Ignorar si el controlador todavía no está listo.
         }
       },
       onVerticalDragEnd: (details) {
         if (!controller.isAttached) return;
         try {
-          // If dragged down past threshold, hide; otherwise snap to closest state
           double current = controller.size;
           double target;
-          if (current < _closeThreshold) {
+          if (current < _compactThreshold) {
             target = _minSnap;
           } else if (current > _openThreshold) {
-            target = 0.65;
+            target = 0.68;
           } else {
             target = 0.42;
           }
@@ -290,6 +292,175 @@ class _DragHandle extends StatelessWidget {
             borderRadius: BorderRadius.circular(2),
             color: isDark ? Colors.white24 : Colors.black12,
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _VehicleLoadingList extends StatelessWidget {
+  final bool isDark;
+
+  const _VehicleLoadingList({required this.isDark});
+
+  @override
+  Widget build(BuildContext context) {
+    final baseColor = isDark ? const Color(0xFF2B2B2B) : const Color(0xFFE7EAF0);
+    final highlightColor = isDark
+        ? const Color(0xFF3A3A3A)
+        : const Color(0xFFF6F8FC);
+
+    return Shimmer.fromColors(
+      baseColor: baseColor,
+      highlightColor: highlightColor,
+      period: const Duration(milliseconds: 1400),
+      child: ListView.separated(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: 4,
+        separatorBuilder: (_, __) => const SizedBox(height: 8),
+        itemBuilder: (context, index) => const _VehicleLoadingItem(),
+      ),
+    );
+  }
+}
+
+class _VehicleLoadingItem extends StatelessWidget {
+  const _VehicleLoadingItem();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 60,
+            height: 40,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 132,
+                  height: 14,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  width: 168,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Container(
+                  width: 110,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          Container(
+            width: 72,
+            height: 18,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(999),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ConfirmBarSkeleton extends StatelessWidget {
+  final bool isDark;
+
+  const _ConfirmBarSkeleton({required this.isDark});
+
+  @override
+  Widget build(BuildContext context) {
+    final baseColor = isDark ? const Color(0xFF2B2B2B) : const Color(0xFFE7EAF0);
+    final highlightColor = isDark
+        ? const Color(0xFF3A3A3A)
+        : const Color(0xFFF6F8FC);
+    final bottomPadding = MediaQuery.of(context).padding.bottom + 12;
+
+    return Container(
+      padding: EdgeInsets.fromLTRB(16, 10, 16, bottomPadding),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+        border: Border(
+          top: BorderSide(
+            color: isDark
+                ? Colors.white10
+                : Colors.black.withValues(alpha: 0.05),
+            width: 1,
+          ),
+        ),
+      ),
+      child: Shimmer.fromColors(
+        baseColor: baseColor,
+        highlightColor: highlightColor,
+        period: const Duration(milliseconds: 1400),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 80,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Container(
+                    width: 64,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              width: 160,
+              height: 48,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ],
         ),
       ),
     );

@@ -5,7 +5,6 @@ import '../../services/conductor_profile_service.dart';
 import '../../services/conductor_service.dart';
 
 import 'dart:ui';
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart' as geo;
@@ -33,6 +32,7 @@ import 'package:viax/src/features/notifications/presentation/widgets/notificatio
 import 'package:viax/src/features/notifications/services/notification_service.dart';
 import 'package:viax/src/global/services/local_notification_service.dart';
 import 'package:viax/src/global/services/active_trip_navigation_service.dart';
+import 'package:viax/src/global/widgets/map_focus_button.dart';
 import '../../services/conductor_background_session_service.dart';
 import 'package:viax/src/global/services/country_availability_service.dart';
 
@@ -72,7 +72,6 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
 
   // Variables para búsqueda de solicitudes
   bool _isSearchingRequests = false;
-  String _searchStatus = 'Buscando solicitudes cercanas...';
 
   // Variables para zonas de demanda (surge pricing)
   List<DemandZone> _demandZones = [];
@@ -81,7 +80,6 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
   DemandZone? _selectedZone;
 
   // Variables para disputa activa
-  bool _hasActiveDispute = false;
   DisputaData? _activeDispute;
   
   // Info Empresa
@@ -103,10 +101,8 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
   late AnimationController _fadeController;
   late AnimationController _slideController;
   late Animation<double> _pulseAnimation;
-  late Animation<double> _scaleAnimation;
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;
-  late Animation<double> _rotateAnimation;
 
   @override
   void initState() {
@@ -474,7 +470,6 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
       if (result.tieneDisputa && result.disputa != null && mounted) {
         debugPrint('⚠️ ¡Disputa activa encontrada! ID: ${result.disputa!.id}');
         _safeSetState(() {
-          _hasActiveDispute = true;
           _activeDispute = result.disputa;
         });
 
@@ -547,21 +542,9 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
 
-    // Animación de rotación para el icono de búsqueda
-    _rotateAnimation = Tween<double>(
-      begin: 0,
-      end: 2 * math.pi,
-    ).animate(CurvedAnimation(parent: _pulseController, curve: Curves.linear));
-
-    // Animación de escala para transiciones
     _connectionController = AnimationController(
       duration: const Duration(milliseconds: 500),
       vsync: this,
-    );
-
-    _scaleAnimation = CurvedAnimation(
-      parent: _connectionController,
-      curve: Curves.elasticOut,
     );
 
     // Animación de fade para elementos UI
@@ -708,7 +691,6 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
 
       _safeSetState(() {
         _isSearchingRequests = true;
-        _searchStatus = 'Buscando solicitudes cercanas...';
       });
     } catch (e) {
       debugPrint('Error sincronizando estado online: $e');
@@ -808,7 +790,6 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
 
     _safeSetState(() {
       _isSearchingRequests = true;
-      _searchStatus = 'Buscando solicitudes cercanas...';
     });
 
     TripRequestSearchService.startSearching(
@@ -825,7 +806,6 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
 
     _safeSetState(() {
       _isSearchingRequests = false;
-      _searchStatus = 'Buscando solicitudes cercanas...';
     });
   }
 
@@ -893,10 +873,7 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
         }
       });
     } else {
-      // No hay solicitudes, continuar buscando
-      _safeSetState(() {
-        _searchStatus = 'Buscando solicitudes cercanas...';
-      });
+      // No hay solicitudes, continuar buscando.
     }
   }
 
@@ -904,9 +881,6 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
     if (_isDisposed || !mounted) return;
 
     debugPrint('❌ Error en búsqueda: $error');
-    _safeSetState(() {
-      _searchStatus = 'Error de conexión. Reintentando...';
-    });
   }
 
   // ========== MÉTODOS DE ZONAS DE DEMANDA ==========
@@ -1710,7 +1684,7 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
               const Spacer(),
 
               // Botón de centrar ubicación (FAB style con glass)
-              _buildCenterLocationButton(isDark),
+              _buildCenterLocationButton(),
 
               const SizedBox(height: 16),
 
@@ -1760,58 +1734,20 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
     );
   }
 
-  Widget _buildCenterLocationButton(bool isDark) {
+  Widget _buildCenterLocationButton() {
     return FadeTransition(
       opacity: _fadeAnimation,
       child: Align(
         alignment: Alignment.centerRight,
         child: Padding(
           padding: const EdgeInsets.only(right: 16),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: () {
-                    HapticFeedback.lightImpact();
-                    if (_currentPosition != null) {
-                      _centerMapOnLocation(_currentPosition!);
-                    }
-                  },
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    width: 52,
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: (isDark
-                          ? Colors.white.withValues(alpha: 0.1)
-                          : Colors.white.withValues(alpha: 0.8)),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: (isDark
-                            ? Colors.white.withValues(alpha: 0.2)
-                            : Colors.white.withValues(alpha: 0.5)),
-                        width: 1,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.1),
-                          blurRadius: 10,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Icon(
-                      Icons.my_location_rounded,
-                      color: AppColors.primary,
-                      size: 24,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          child: MapFocusButton(
+            tooltip: 'Centrar en mi ubicación',
+            onTap: () {
+              final position = _currentPosition;
+              if (position == null) return;
+              _centerMapOnLocation(position);
+            },
           ),
         ),
       ),
@@ -2371,7 +2307,6 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
       if (success && mounted) {
         Navigator.pop(dialogContext);
         _safeSetState(() {
-          _hasActiveDispute = false;
           _activeDispute = null;
         });
 
@@ -2382,29 +2317,24 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
                 Icon(Icons.check_circle, color: Colors.white),
                 SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    '¡Disputa resuelta! Tu cuenta está desbloqueada.',
-                  ),
+                  child: Text('¡Disputa resuelta! Tu cuenta está desbloqueada.'),
                 ),
               ],
             ),
             backgroundColor: AppColors.success,
             behavior: SnackBarBehavior.floating,
+            margin: const EdgeInsets.all(16),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(12),
             ),
           ),
         );
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Error al resolver disputa'),
-            backgroundColor: AppColors.error,
-          ),
-        );
+      } else if (mounted) {
+        _showStatusSnackbar('No se pudo resolver la disputa.', Colors.red);
       }
     } catch (e) {
-      debugPrint('Error resolviendo disputa: $e');
+      if (!mounted) return;
+      _showStatusSnackbar('Error al resolver disputa: $e', Colors.red);
     }
   }
 }

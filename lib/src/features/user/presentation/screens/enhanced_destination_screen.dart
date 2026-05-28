@@ -871,6 +871,15 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
 
   bool get _isValid => _selectedOrigin != null && _selectedDestination != null;
 
+  Widget _buildSavedLocationsRow(bool isDark) {
+    return SavedLocationsRow(
+      isDark: isDark,
+      savedPlaces: _savedPlaces,
+      isLoading: _isLoadingSavedPlaces,
+      onTap: _handleSavedLocationTap,
+    );
+  }
+
   Widget _buildWaypointsSection({
     required bool isDark,
     required bool useDragMode,
@@ -888,14 +897,6 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
                 ? _buildDragWaypoints(isDark)
                 : _buildInlineWaypoints(isDark),
           ),
-          const SizedBox(height: 16),
-          if (!useDragMode)
-            SavedLocationsRow(
-              isDark: isDark,
-              savedPlaces: _savedPlaces,
-              isLoading: _isLoadingSavedPlaces,
-              onTap: _handleSavedLocationTap,
-            ),
         ],
       ),
     );
@@ -923,6 +924,7 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
           _handleFieldTap(_WaypointFocusTarget.destination),
       openOriginMap: _openMapForOrigin,
       openDestinationMap: _openMapForDestination,
+      activeFieldAccessoryBuilder: (_) => _buildSavedLocationsRow(isDark),
     );
   }
 

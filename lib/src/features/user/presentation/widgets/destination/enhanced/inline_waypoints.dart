@@ -25,6 +25,7 @@ class InlineWaypoints extends StatelessWidget {
   final VoidCallback onDestinationFieldTap;
   final VoidCallback openOriginMap;
   final VoidCallback openDestinationMap;
+  final WidgetBuilder? activeFieldAccessoryBuilder;
 
   const InlineWaypoints({
     super.key,
@@ -46,6 +47,7 @@ class InlineWaypoints extends StatelessWidget {
     required this.onDestinationFieldTap,
     required this.openOriginMap,
     required this.openDestinationMap,
+    this.activeFieldAccessoryBuilder,
   });
 
   @override
@@ -72,6 +74,7 @@ class InlineWaypoints extends StatelessWidget {
               await onUseCurrentLocation();
             },
             onOpenMap: openOriginMap,
+            accessoryBuilder: activeFieldAccessoryBuilder,
           ),
         ),
         const _WaypointDivider(),
@@ -91,6 +94,7 @@ class InlineWaypoints extends StatelessWidget {
             onTextChanged: onDestinationChanged,
             onFieldTap: onDestinationFieldTap,
             onOpenMap: openDestinationMap,
+            accessoryBuilder: activeFieldAccessoryBuilder,
           ),
         ),
       ],

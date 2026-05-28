@@ -228,6 +228,18 @@ final response = await TripRequestService.createTripRequest(
 - Al hacer click, regresan a `RequestTripScreen` para editar ubicaciones
 - Incluye icono de edición para indicar interactividad
 
+### Accesos Guardados Anclados al Campo Activo
+- Los accesos de `Casa`, `Trabajo` y `Favoritos` ahora se muestran debajo del campo activo (`Origen` o `Destino`)
+- El bloque aparece antes de la lista de sugerencias para mantenerse visible aunque no existan resultados en ese momento
+- El cambio evita que los accesos queden fijos al final del panel y mantiene el contexto visual junto al input que el cliente está editando
+
+### Preview de Vehículos con Drag y Enfoque Dinámico
+- El `drag` de vehículos ya no desaparece por completo al bajarlo; ahora conserva un estado compacto estable para que el usuario siga viendo el contexto del viaje mientras libera más mapa
+- Cuando la cotización inicial o un refresco por ventana tarifaria tarda en responder, el listado muestra `shimmer` dentro del mismo `drag`, incluyendo una barra inferior de confirmación esqueleto
+- El encuadre del mapa ahora responde a la altura del `drag`: al expandirse aleja la cámara para dejar visible la ruta completa y al compactarse recupera más detalle sobre el trayecto
+- Si el usuario mueve manualmente el mapa, aparece un botón flotante para reenfocar la ruta; al tocarlo, el mapa vuelve a ajustarse y el botón se oculta con animación
+- El mismo componente flotante de enfoque se reutiliza en los homes de cliente y conductor para volver rápidamente a la ubicación actual sin duplicar estilos ni lógica visual
+
 ## 📞 Soporte
 
 Si tienes problemas o preguntas sobre la implementación, revisa:
