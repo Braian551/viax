@@ -147,6 +147,8 @@ class TripVehicleBottomSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final selectedCardProgress = Curves.easeOutCubic.transform(
       ((currentSheetSize - collapsedSheetSize) /
           (expandedSheetSize - collapsedSheetSize))
@@ -182,13 +184,15 @@ class TripVehicleBottomSheet extends StatelessWidget {
           position: slideAnimation,
           child: Container(
             decoration: BoxDecoration(
-              color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+              color: isDark
+                  ? colorScheme.surfaceContainerLow
+                  : colorScheme.surface,
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(20),
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.1),
+                  color: Colors.black.withValues(alpha: isDark ? 0.24 : 0.1),
                   blurRadius: 20,
                   offset: const Offset(0, -5),
                 ),
@@ -484,95 +488,250 @@ class _VehicleLoadingList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = isDark
-        ? const Color(0xFF2B2B2B)
-        : const Color(0xFFE7EAF0);
-    final highlightColor = isDark
-        ? const Color(0xFF3A3A3A)
-        : const Color(0xFFF6F8FC);
+    final palette = _SheetShimmerPalette.of(context, isDark: isDark);
 
     return Shimmer.fromColors(
-      baseColor: baseColor,
-      highlightColor: highlightColor,
+      baseColor: palette.baseColor,
+      highlightColor: palette.highlightColor,
       period: const Duration(milliseconds: 1400),
       child: ListView.separated(
         physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
         itemCount: 4,
-        separatorBuilder: (context, index) => const SizedBox(height: 8),
-        itemBuilder: (context, index) => const _VehicleLoadingItem(),
+        separatorBuilder: (context, index) => const SizedBox(height: 12),
+        itemBuilder: (context, index) => _VehicleLoadingItem(
+          palette: palette,
+          isSelected: index == 0,
+        ),
       ),
     );
   }
 }
 
 class _VehicleLoadingItem extends StatelessWidget {
-  const _VehicleLoadingItem();
+  const _VehicleLoadingItem({required this.palette, required this.isSelected});
+
+  final _SheetShimmerPalette palette;
+  final bool isSelected;
 
   @override
   Widget build(BuildContext context) {
+    final shadowColor = Colors.black.withValues(
+      alpha: Theme.of(context).brightness == Brightness.dark ? 0.16 : 0.05,
+    );
+
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: EdgeInsets.fromLTRB(14, 14, 14, isSelected ? 12 : 14),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 60,
-            height: 40,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 132,
-                  height: 14,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Container(
-                  width: 168,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Container(
-                  width: 110,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 12),
-          Container(
-            width: 72,
-            height: 18,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(999),
-            ),
+        color: isSelected ? palette.selectedSurface : palette.cardSurface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: isSelected ? palette.selectedBorderColor : palette.borderColor,
+          width: isSelected ? 1.5 : 1,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: shadowColor,
+            blurRadius: isSelected ? 18 : 12,
+            offset: const Offset(0, 6),
           ),
         ],
       ),
+      child: Column(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const _SkeletonBlock(width: 62, height: 48, radius: 14),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const _SkeletonBlock(
+                          width: 86,
+                          height: 16,
+                          radius: 999,
+                        ),
+                        if (isSelected) ...[
+                          const SizedBox(width: 8),
+                          const _SkeletonBlock(
+                            width: 16,
+                            height: 16,
+                            radius: 999,
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    const _SkeletonBlock(
+                      widthFactor: 0.88,
+                      height: 11,
+                      radius: 999,
+                    ),
+                    const SizedBox(height: 7),
+                    _SkeletonBlock(
+                      widthFactor: isSelected ? 0.56 : 0.72,
+                      height: 10,
+                      radius: 999,
+                    ),
+                    const SizedBox(height: 7),
+                    _SkeletonBlock(
+                      widthFactor: isSelected ? 0.42 : 0.54,
+                      height: 10,
+                      radius: 999,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _SkeletonBlock(
+                    width: isSelected ? 84 : 72,
+                    height: 20,
+                    radius: 999,
+                  ),
+                  if (isSelected) ...[
+                    const SizedBox(height: 8),
+                    const _SkeletonBlock(
+                      width: 52,
+                      height: 10,
+                      radius: 999,
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ),
+          if (isSelected) ...[
+            const SizedBox(height: 14),
+            const _SkeletonBlock(widthFactor: 1, height: 1, radius: 1),
+            const SizedBox(height: 12),
+            // Replicar la fila de operador hace que la carga del estado
+            // seleccionado se sienta consistente con la tarjeta real.
+            Row(
+              children: [
+                const _SkeletonBlock(width: 72, height: 10, radius: 999),
+                const SizedBox(width: 10),
+                const _SkeletonBlock(width: 18, height: 18, radius: 999),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _SkeletonBlock(
+                        widthFactor: 0.42,
+                        height: 12,
+                        radius: 999,
+                      ),
+                      SizedBox(height: 6),
+                      _SkeletonBlock(
+                        widthFactor: 0.28,
+                        height: 10,
+                        radius: 999,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const _SkeletonBlock(width: 54, height: 12, radius: 999),
+                const SizedBox(width: 6),
+                const _SkeletonBlock(width: 12, height: 12, radius: 999),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
+  }
+}
+
+class _SheetShimmerPalette {
+  const _SheetShimmerPalette({
+    required this.baseColor,
+    required this.highlightColor,
+    required this.cardSurface,
+    required this.selectedSurface,
+    required this.borderColor,
+    required this.selectedBorderColor,
+    required this.sheetSurface,
+  });
+
+  final Color baseColor;
+  final Color highlightColor;
+  final Color cardSurface;
+  final Color selectedSurface;
+  final Color borderColor;
+  final Color selectedBorderColor;
+  final Color sheetSurface;
+
+  factory _SheetShimmerPalette.of(BuildContext context, {required bool isDark}) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return _SheetShimmerPalette(
+      baseColor: isDark
+          ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.92)
+          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.96),
+      highlightColor: isDark
+          ? colorScheme.surfaceBright.withValues(alpha: 0.96)
+          : colorScheme.surfaceContainerLowest,
+      cardSurface: isDark
+          ? colorScheme.surfaceContainerHigh
+          : colorScheme.surfaceContainerLow,
+      selectedSurface: Color.alphaBlend(
+        AppColors.primary.withValues(alpha: isDark ? 0.14 : 0.08),
+        isDark ? colorScheme.surfaceContainerHigh : colorScheme.surface,
+      ),
+      borderColor: colorScheme.outlineVariant.withValues(
+        alpha: isDark ? 0.44 : 0.35,
+      ),
+      selectedBorderColor: AppColors.primary.withValues(
+        alpha: isDark ? 0.76 : 0.9,
+      ),
+      sheetSurface: isDark
+          ? colorScheme.surfaceContainerLow
+          : colorScheme.surface,
+    );
+  }
+}
+
+class _SkeletonBlock extends StatelessWidget {
+  const _SkeletonBlock({
+    this.width,
+    this.widthFactor,
+    required this.height,
+    this.radius = 12,
+  });
+
+  final double? width;
+  final double? widthFactor;
+  final double height;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget block = Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(radius),
+      ),
+    );
+
+    if (width == null && widthFactor != null) {
+      block = FractionallySizedBox(
+        widthFactor: widthFactor,
+        alignment: Alignment.centerLeft,
+        child: block,
+      );
+    }
+
+    return Align(alignment: Alignment.centerLeft, child: block);
   }
 }
 
@@ -680,64 +839,59 @@ class _ConfirmBarSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = isDark
-        ? const Color(0xFF2B2B2B)
-        : const Color(0xFFE7EAF0);
-    final highlightColor = isDark
-        ? const Color(0xFF3A3A3A)
-        : const Color(0xFFF6F8FC);
+    final palette = _SheetShimmerPalette.of(context, isDark: isDark);
+    final colorScheme = Theme.of(context).colorScheme;
     final bottomPadding = MediaQuery.of(context).padding.bottom + 12;
 
     return Container(
       padding: EdgeInsets.fromLTRB(16, 10, 16, bottomPadding),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+        color: palette.sheetSurface,
         border: Border(
           top: BorderSide(
-            color: isDark
-                ? Colors.white10
-                : Colors.black.withValues(alpha: 0.05),
+            color: colorScheme.outlineVariant.withValues(
+              alpha: isDark ? 0.32 : 0.22,
+            ),
             width: 1,
           ),
         ),
       ),
       child: Shimmer.fromColors(
-        baseColor: baseColor,
-        highlightColor: highlightColor,
+        baseColor: palette.baseColor,
+        highlightColor: palette.highlightColor,
         period: const Duration(milliseconds: 1400),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 80,
-                    height: 14,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
+                  const _SkeletonBlock(width: 74, height: 12, radius: 999),
                   const SizedBox(height: 8),
-                  Container(
-                    width: 64,
-                    height: 12,
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
+                  const _SkeletonBlock(width: 92, height: 18, radius: 999),
+                  const SizedBox(height: 8),
+                  const _SkeletonBlock(width: 58, height: 10, radius: 999),
                 ],
               ),
             ),
+            const SizedBox(width: 16),
             Container(
-              width: 160,
-              height: 48,
+              width: 168,
+              height: 52,
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
+                color: Color.alphaBlend(
+                  AppColors.primary.withValues(alpha: isDark ? 0.18 : 0.1),
+                  palette.sheetSurface,
+                ),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: AppColors.primary.withValues(alpha: 0.25),
+                ),
+              ),
+              child: const Center(
+                child: _SkeletonBlock(width: 94, height: 14, radius: 999),
               ),
             ),
           ],

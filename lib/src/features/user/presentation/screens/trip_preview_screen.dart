@@ -1589,6 +1589,26 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     _mapViewportVersion.value = _mapViewportVersion.value + 1;
   }
 
+  void _returnToHomePreservingMap() {
+    if (!mounted) {
+      return;
+    }
+
+    final navigator = Navigator.of(context);
+
+    // Reutilizar el home existente evita reinstanciar su mapa al salir del
+    // preview y mantiene viva la caché visual del tab principal.
+    if (navigator.canPop()) {
+      navigator.popUntil(
+        (route) =>
+            route.settings.name == RouteNames.home || route.isFirst,
+      );
+      return;
+    }
+
+    navigator.pushNamedAndRemoveUntil(RouteNames.home, (route) => false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1621,10 +1641,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
             destination: widget.destination,
             onBack: () {
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (!mounted) return;
-                Navigator.of(
-                  context,
-                ).pushNamedAndRemoveUntil(RouteNames.home, (route) => false);
+                _returnToHomePreservingMap();
               });
             },
             // Un solo CTA devuelve al selector con el destino listo para editar.
