@@ -19,6 +19,13 @@ import '../widgets/trip_preview/company_picker_sheet.dart';
 import '../widgets/trip_preview/trip_vehicle_detail_sheet.dart';
 import 'pickup_selection_screen.dart';
 
+class TripPreviewEditTarget {
+  static const origin = 'origin';
+  static const destination = 'destination';
+
+  const TripPreviewEditTarget._();
+}
+
 /// Segunda pantalla - Preview del viaje con mapa y cotización
 /// Muestra el mapa con la ruta, información del viaje y precio calculado
 class TripPreviewScreen extends StatefulWidget {
@@ -42,7 +49,7 @@ class TripPreviewScreen extends StatefulWidget {
 }
 
 class _TripPreviewScreenState extends State<TripPreviewScreen>
-  with TickerProviderStateMixin, WidgetsBindingObserver {
+    with TickerProviderStateMixin, WidgetsBindingObserver {
   final MapController _mapController = MapController();
 
   MapboxRoute? _route;
@@ -172,7 +179,9 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
       );
 
       if (distanceBetween < 50) {
-        debugPrint('🚨 Seguridad: origen y destino son prácticamente el mismo lugar');
+        debugPrint(
+          '🚨 Seguridad: origen y destino son prácticamente el mismo lugar',
+        );
         showDialog(
           context: context,
           barrierDismissible: false,
@@ -264,7 +273,10 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     _routeAnimationController.forward();
   }
 
-  Future<void> _loadQuoteForRoute(MapboxRoute route, Stopwatch loadWatch) async {
+  Future<void> _loadQuoteForRoute(
+    MapboxRoute route,
+    Stopwatch loadWatch,
+  ) async {
     await _loadCompanyVehicles(route);
 
     debugPrint(
@@ -477,8 +489,10 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
       _setStateSafe(() {
         _isRefreshingVehicleOptions = false;
         _applySelectedQuote(
-          animatePrice: previousPrice != null &&
-              (_vehicleQuotes[_selectedVehicleType]?.totalPrice != previousPrice),
+          animatePrice:
+              previousPrice != null &&
+              (_vehicleQuotes[_selectedVehicleType]?.totalPrice !=
+                  previousPrice),
         );
       });
       debugPrint('[RoutePreview] vehicle_refresh trigger=$trigger');
@@ -509,12 +523,12 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
       final route = await RoutePreviewCache.instance
           .getOrFetchRoute(waypoints: waypoints)
           .timeout(
-        const Duration(seconds: 12),
-        onTimeout: () {
-          debugPrint('Mapbox routing timeout after 12s');
-          return null;
-        },
-      );
+            const Duration(seconds: 12),
+            onTimeout: () {
+              debugPrint('Mapbox routing timeout after 12s');
+              return null;
+            },
+          );
 
       if (route == null) {
         throw Exception('No se pudo calcular la ruta');
@@ -529,15 +543,11 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
       );
       await _prepareRouteForRendering(route);
       await _loadQuoteForRoute(route, loadWatch);
-      debugPrint(
-        '[RoutePreview] done ms=${loadWatch.elapsedMilliseconds}',
-      );
+      debugPrint('[RoutePreview] done ms=${loadWatch.elapsedMilliseconds}');
     } on TimeoutException catch (e, stackTrace) {
       debugPrint('Timeout loading route/quote: $e');
       debugPrint('Stack trace: $stackTrace');
-      debugPrint(
-        '[RoutePreview] timeout ms=${loadWatch.elapsedMilliseconds}',
-      );
+      debugPrint('[RoutePreview] timeout ms=${loadWatch.elapsedMilliseconds}');
       if (!mounted) return;
       setState(() {
         _errorMessage =
@@ -567,7 +577,8 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     bool forceRefresh = false,
   }) async {
     // Evitar cargas duplicadas mientras una petición sigue en vuelo.
-    if ((!forceRefresh && _companyVehiclesLoaded) || _isLoadingCompanyVehicles) {
+    if ((!forceRefresh && _companyVehiclesLoaded) ||
+        _isLoadingCompanyVehicles) {
       debugPrint(
         '🔍 TripPreviewScreen: se omitió _loadCompanyVehicles duplicado',
       );
@@ -653,12 +664,14 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
             final companyMunicipio = details?.municipio;
 
             final driverDistanceKm = e.distanciaConductorKm;
-            if (driverDistanceKm != null && driverDistanceKm > maxDriverDistanceKm) {
+            if (driverDistanceKm != null &&
+                driverDistanceKm > maxDriverDistanceKm) {
               continue;
             }
 
             if (companyMunicipio == null || companyMunicipio.trim().isEmpty) {
-              if (driverDistanceKm != null && driverDistanceKm <= maxDriverDistanceKm) {
+              if (driverDistanceKm != null &&
+                  driverDistanceKm <= maxDriverDistanceKm) {
                 exactMunicipioCompanies.add(e);
               }
               continue;
@@ -997,8 +1010,9 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
       recargoPorcentaje: first.recargoPorcentaje,
       surgeMultiplier: surge,
       pickupEtaMinutes: etaCount > 0 ? (etaSum / etaCount) : null,
-      distanciaConductorKm:
-          driverDistCount > 0 ? (driverDistSum / driverDistCount) : null,
+      distanciaConductorKm: driverDistCount > 0
+          ? (driverDistSum / driverDistCount)
+          : null,
     );
 
     _updateQuoteForVehicle(
@@ -1148,16 +1162,29 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     final mediaQuery = MediaQuery.of(context);
     final screenSize = mediaQuery.size;
     final safePadding = mediaQuery.padding;
-    final normalizedSheet =
-      ((_currentSheetSize - 0.18) / (0.68 - 0.18)).clamp(0.0, 1.0);
-    final horizontalPadding = (screenSize.width * 0.07).clamp(20.0, 28.0).toDouble();
+    final normalizedSheet = ((_currentSheetSize - 0.18) / (0.68 - 0.18)).clamp(
+      0.0,
+      1.0,
+    );
+    final easedSheet = Curves.easeOutCubic.transform(normalizedSheet);
+    final horizontalPadding = lerpDouble(
+      screenSize.width * 0.08,
+      screenSize.width * 0.14,
+      easedSheet,
+    )!.clamp(22.0, 42.0).toDouble();
     final topPadding =
-        (screenSize.height * 0.12).clamp(88.0, 132.0).toDouble() +
+        lerpDouble(
+          screenSize.height * 0.13,
+          screenSize.height * 0.18,
+          easedSheet,
+        )!.clamp(96.0, 156.0).toDouble() +
         safePadding.top;
     final bottomPadding =
-      lerpDouble(screenSize.height * 0.22, screenSize.height * 0.44, normalizedSheet)!
-        .clamp(150.0, 380.0)
-        .toDouble() +
+        lerpDouble(
+          screenSize.height * 0.18,
+          screenSize.height * 0.50,
+          easedSheet,
+        )!.clamp(140.0, 420.0).toDouble() +
         safePadding.bottom;
 
     // Ajustar la cámara según la altura del drag mantiene la ruta visible sin
@@ -1301,18 +1328,25 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
             slideAnimation: _topPanelSlideAnimation,
             fadeAnimation: _topPanelFadeAnimation,
             isDark: isDark,
-            quote: _quote,
             origin: widget.origin,
             destination: widget.destination,
-            stops: widget.stops,
             onBack: () {
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (Navigator.canPop(context)) Navigator.pop(context);
               });
             },
-            onLocationTap: () {
+            onOriginTap: () {
               WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (Navigator.canPop(context)) Navigator.pop(context);
+                if (Navigator.canPop(context)) {
+                  Navigator.pop(context, TripPreviewEditTarget.origin);
+                }
+              });
+            },
+            onDestinationTap: () {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (Navigator.canPop(context)) {
+                  Navigator.pop(context, TripPreviewEditTarget.destination);
+                }
               });
             },
           ),
@@ -1322,7 +1356,8 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
           if (!_isLoadingRoute && _errorMessage == null)
             Builder(
               builder: (context) {
-                if (_draggableController.isAttached && !_sheetListenerAttached) {
+                if (_draggableController.isAttached &&
+                    !_sheetListenerAttached) {
                   _draggableController.addListener(_handleSheetSizeChange);
                   _sheetListenerAttached = true;
                 }

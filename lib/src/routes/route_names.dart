@@ -77,9 +77,6 @@ class RouteNames {
   // Compartir ubicación
   static const String sharedLocationView = '/share/location';
 
-  // Thali
-  static const String thaliLove = '/thali/love';
-
   // Sistema Legal Anti-Bypass
   static const String legalAcceptance = '/legal/acceptance';
   static const String backgroundLocationDisclosure = '/legal/background-location-disclosure';

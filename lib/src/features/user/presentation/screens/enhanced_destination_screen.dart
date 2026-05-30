@@ -823,7 +823,7 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
 
     if (!mounted) return;
 
-    Navigator.push(
+    final editTarget = await Navigator.push<String>(
       context,
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) =>
@@ -855,6 +855,16 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
         transitionDuration: const Duration(milliseconds: 300),
       ),
     );
+
+    if (!mounted) return;
+
+    if (editTarget == TripPreviewEditTarget.origin) {
+      _preferredFocusTarget = _WaypointFocusTarget.origin;
+      _requestPreferredFocus(onlyIfNotFocused: false);
+    } else if (editTarget == TripPreviewEditTarget.destination) {
+      _preferredFocusTarget = _WaypointFocusTarget.destination;
+      _requestPreferredFocus(onlyIfNotFocused: false);
+    }
   }
 
   @override

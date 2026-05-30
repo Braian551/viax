@@ -61,7 +61,6 @@ import 'package:viax/src/features/support/presentation/screens/support_tech_home
 import 'package:viax/src/features/support/presentation/screens/support_agent_desk_screen.dart';
 import 'package:viax/src/widgets/help/help_screen.dart';
 import 'package:viax/src/features/location_sharing/presentation/screens/shared_location_view_screen.dart';
-import 'package:viax/src/features/thali/presentation/screens/thali_love_screen.dart';
 import 'package:viax/src/features/legal/presentation/screens/legal_acceptance_screen.dart';
 import 'package:viax/src/features/legal/presentation/screens/legal_document_screen.dart';
 import 'package:viax/src/features/legal/models/legal_document_model.dart';
@@ -874,12 +873,6 @@ class AppRouter {
             settings: settings,
           );
         }
-
-      case RouteNames.thaliLove:
-        return FadeSlidePageRoute(
-          page: const ThaliLoveScreen(),
-          settings: settings,
-        );
 
       // Agregar más rutas aquí
       default:

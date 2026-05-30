@@ -72,6 +72,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
   bool _countryRestricted = false;
   String? _detectedCountry;
   bool _startupActiveTripCheckScheduled = false;
+  bool _showCenterLocationButton = false;
 
   @override
   void initState() {
@@ -221,6 +222,11 @@ class _HomeUserScreenState extends State<HomeUserScreen>
   void _centerMapOnLocation(geo.Position position) {
     try {
       _mapController.move(LatLng(position.latitude, position.longitude), 16.0);
+      if (mounted && _showCenterLocationButton) {
+        setState(() {
+          _showCenterLocationButton = false;
+        });
+      }
     } catch (_) {}
   }
 
@@ -397,7 +403,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
     );
   }
 
-  Future<void> _openDestinationSearch() async {
+  Future<void> _openDestinationSearch({String selecting = 'destination'}) async {
     if (_countryRestricted) {
       _showCountryRestrictionDialog();
       return;
@@ -411,7 +417,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
     await navigator.pushNamed(
       RouteNames.requestTrip,
       arguments: {
-        'selecting': 'destination',
+        'selecting': selecting,
         'currentPosition': _currentPosition,
       },
     );
@@ -445,7 +451,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
 
     if (!mounted) return;
 
-    await Navigator.push(
+    final editTarget = await Navigator.push<String>(
       context,
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) =>
@@ -475,6 +481,16 @@ class _HomeUserScreenState extends State<HomeUserScreen>
         },
       ),
     );
+
+    if (!mounted) return;
+
+    // Si el preview pide editar un punto, reabrimos el buscador en el campo exacto.
+    if (editTarget != null &&
+        (editTarget == TripPreviewEditTarget.origin ||
+            editTarget == TripPreviewEditTarget.destination)) {
+      await _openDestinationSearch(selecting: editTarget);
+      return;
+    }
 
     if (mounted) {
       _loadHomeRecentDestinations();
@@ -540,9 +556,9 @@ class _HomeUserScreenState extends State<HomeUserScreen>
           Stack(
             children: [
               _buildMap(isDark),
+              _buildHomeOverlay(isDark),
               if (_currentPosition != null && !_isLoadingLocation)
                 _buildCenterLocationButton(),
-              _buildHomeOverlay(isDark),
               if (_countryRestricted) _buildCountryRestrictionOverlay(isDark),
             ],
           ),
@@ -799,7 +815,18 @@ class _HomeUserScreenState extends State<HomeUserScreen>
           setState(() {
             _isMapReady = true;
             _tileLoadErrors = 0;
+            _showCenterLocationButton = false;
           });
+        },
+        onPositionChanged: (position, hasGesture) {
+          if (!mounted || !hasGesture) return;
+
+          // Mostrar el atajo solo cuando el usuario se aleja manualmente del origen.
+          if (!_showCenterLocationButton) {
+            setState(() {
+              _showCenterLocationButton = true;
+            });
+          }
         },
       ),
       children: [
@@ -923,22 +950,36 @@ class _HomeUserScreenState extends State<HomeUserScreen>
   Widget _buildCenterLocationButton() {
     final hasRecents = _homeRecentDestinations.isNotEmpty;
     final screenHeight = MediaQuery.sizeOf(context).height;
-    final bottomOffset = (hasRecents ? screenHeight * 0.36 : screenHeight * 0.29)
-        .clamp(220.0, 340.0)
-        .toDouble();
+    // Mantener este atajo más arriba evita que compita con el card inferior.
+    final bottomOffset =
+        (hasRecents ? screenHeight * 0.43 : screenHeight * 0.36)
+            .clamp(312.0, 430.0)
+            .toDouble();
 
     return Positioned(
       right: 20,
       bottom: bottomOffset,
       child: FadeTransition(
         opacity: _fadeAnimation,
-        child: MapFocusButton(
-          tooltip: 'Centrar en mi ubicación',
-          onTap: () {
-            final position = _currentPosition;
-            if (position == null) return;
-            _centerMapOnLocation(position);
-          },
+        child: IgnorePointer(
+          ignoring: !_showCenterLocationButton,
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 180),
+            opacity: _showCenterLocationButton ? 1 : 0,
+            child: AnimatedScale(
+              duration: const Duration(milliseconds: 220),
+              scale: _showCenterLocationButton ? 1 : 0.88,
+              curve: Curves.easeOutCubic,
+              child: MapFocusButton(
+                tooltip: 'Volver al punto de origen',
+                onTap: () {
+                  final position = _currentPosition;
+                  if (position == null) return;
+                  _centerMapOnLocation(position);
+                },
+              ),
+            ),
+          ),
         ),
       ),
     );

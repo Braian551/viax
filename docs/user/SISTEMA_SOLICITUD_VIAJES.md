@@ -225,8 +225,8 @@ final response = await TripRequestService.createTripRequest(
 
 ### Cuadros Clickeables en Top Panel
 - Los cuadros de origen y destino ahora son clickeables
-- Al hacer click, regresan a `RequestTripScreen` para editar ubicaciones
-- Incluye icono de edición para indicar interactividad
+- Cada fila muestra su propio icono de edición para regresar al campo correcto (`Origen` o `Destino`)
+- El flujo reutiliza la pantalla anterior y reactiva directamente el input seleccionado para editar la ubicación
 
 ### Accesos Guardados Anclados al Campo Activo
 - Los accesos de `Casa`, `Trabajo` y `Favoritos` ahora se muestran debajo del campo activo (`Origen` o `Destino`)
@@ -236,9 +236,10 @@ final response = await TripRequestService.createTripRequest(
 ### Preview de Vehículos con Drag y Enfoque Dinámico
 - El `drag` de vehículos ya no desaparece por completo al bajarlo; ahora conserva un estado compacto estable para que el usuario siga viendo el contexto del viaje mientras libera más mapa
 - Cuando la cotización inicial o un refresco por ventana tarifaria tarda en responder, el listado muestra `shimmer` dentro del mismo `drag`, incluyendo una barra inferior de confirmación esqueleto
-- El encuadre del mapa ahora responde a la altura del `drag`: al expandirse aleja la cámara para dejar visible la ruta completa y al compactarse recupera más detalle sobre el trayecto
+- El encuadre del mapa ahora responde con más aire al entrar al preview para que la ruta completa se vea mejor de inicio; al bajar el `drag`, la cámara se acerca otra vez para devolver más detalle al tramo activo
 - Si el usuario mueve manualmente el mapa, aparece un botón flotante para reenfocar la ruta; al tocarlo, el mapa vuelve a ajustarse y el botón se oculta con animación
-- El mismo componente flotante de enfoque se reutiliza en los homes de cliente y conductor para volver rápidamente a la ubicación actual sin duplicar estilos ni lógica visual
+- En el home del cliente, el botón de reenfoque ya no aparece de entrada: solo se muestra cuando el usuario desplaza manualmente el mapa, vuelve al punto de origen al tocarlo y se oculta otra vez tras recentrar
+- El header superior del preview ahora solo muestra `Origen` y `Destino`, con un lápiz por fila, un ancho más compacto y menor altura visual para mantener un patrón más limpio y cercano a DiDi sin salir del tema visual de Viax
 
 ## 📞 Soporte
 

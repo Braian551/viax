@@ -1212,7 +1212,7 @@ class _RequestTripScreenState extends State<RequestTripScreen> with TickerProvid
 
                 if (!mounted) return;
                 
-                Navigator.push(
+                final editTarget = await Navigator.push<String>(
                   context,
                   MaterialPageRoute(
                     builder: (context) => TripPreviewScreen(
@@ -1224,6 +1224,14 @@ class _RequestTripScreenState extends State<RequestTripScreen> with TickerProvid
                     ),
                   ),
                 );
+
+                if (!mounted) return;
+
+                if (editTarget == TripPreviewEditTarget.origin) {
+                  _originFocusNode.requestFocus();
+                } else if (editTarget == TripPreviewEditTarget.destination) {
+                  _destinationFocusNode.requestFocus();
+                }
               },
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.transparent,

@@ -16,7 +16,7 @@ class MapFocusButton extends StatelessWidget {
     required this.onTap,
     this.icon = Icons.my_location_rounded,
     this.tooltip = 'Enfocar mapa',
-    this.size = 52,
+    this.size = 46,
   });
 
   @override
@@ -24,6 +24,8 @@ class MapFocusButton extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
+    final buttonRadius = size / 2;
+    final iconSize = size * 0.46;
 
     return Tooltip(
       message: tooltip,
@@ -31,41 +33,46 @@ class MapFocusButton extends StatelessWidget {
         button: true,
         label: tooltip,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(buttonRadius),
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
             child: Material(
               color: isDark
-                  ? colorScheme.surface.withValues(alpha: 0.82)
-                  : colorScheme.surface.withValues(alpha: 0.92),
+                  ? colorScheme.surface.withValues(alpha: 0.76)
+                  : colorScheme.surface.withValues(alpha: 0.88),
               child: InkWell(
                 onTap: () {
                   HapticFeedback.lightImpact();
                   onTap();
                 },
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(buttonRadius),
                 child: Container(
                   width: size,
                   height: size,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
+                    shape: BoxShape.circle,
                     border: Border.all(
                       color: isDark
-                          ? colorScheme.outlineVariant.withValues(alpha: 0.32)
-                          : colorScheme.outlineVariant.withValues(alpha: 0.52),
+                          ? colorScheme.outlineVariant.withValues(alpha: 0.24)
+                          : colorScheme.outlineVariant.withValues(alpha: 0.38),
                     ),
                     boxShadow: [
+                      // Reducir el contraste evita que el control robe protagonismo al mapa.
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.14),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
+                        color: colorScheme.shadow.withValues(
+                          alpha: isDark ? 0.18 : 0.12,
+                        ),
+                        blurRadius: 12,
+                        offset: const Offset(0, 4),
                       ),
                     ],
                   ),
                   child: Icon(
                     icon,
-                    color: AppColors.primary,
-                    size: 24,
+                    color: AppColors.primary.withValues(
+                      alpha: isDark ? 0.92 : 0.82,
+                    ),
+                    size: iconSize,
                   ),
                 ),
               ),
