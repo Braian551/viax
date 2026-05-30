@@ -597,6 +597,60 @@ All remaining security rules in this skill remain mandatory.
 
 ---
 
+# NEW VPS MIGRATION CONTEXT (AUTHORIZED)
+
+When the user requests migration of the full Viax backend infrastructure to the
+new VPS, use this destination:
+
+```bash
+ssh root@168.231.71.225
+```
+
+Domain context:
+
+```text
+viaxcol.online -> 168.231.71.225
+```
+
+The old/current server remains:
+
+```bash
+ssh root@76.13.114.194
+```
+
+Migration policy (MANDATORY):
+
+* The old server is the source of truth until the user confirms final cutover.
+* Do not delete, wipe, stop, or mutate destructive state on the old server.
+* Do not run Git commands on either server.
+* Prefer shell orchestration with the project script:
+  `bash scripts/migrate_viax_to_new_vps.sh --dry-run`
+  before any real execution.
+* Run `--apply` only after dry-run review or explicit user authorization.
+* Migration must include backend files, services, Docker assets, PostgreSQL data,
+  Redis snapshot, workers, Supervisor configs, Nginx configs, SSL readiness,
+  packages and validation.
+* For `viaxcol.online`, prepare Let's Encrypt on the new VPS before enabling
+  copied HTTPS Nginx configs when `/etc/letsencrypt/live/viaxcol.online/` does
+  not exist.
+* The target database must be empty before restore. If the target database has
+  tables, stop and ask for explicit approval before any overwrite strategy.
+* Always create a preventive backup of target `/var/www/viax` when it exists.
+* Redis migration must use a validated snapshot (`redis-cli SAVE` + `dump.rdb`)
+  and preserve any existing target snapshot before replacement.
+* After migration, verify: `redis-cli ping`, `supervisorctl status`, `nginx -t`,
+  `curl http://127.0.0.1/health.php`, and HTTPS for `viaxcol.online`.
+* Completion is valid only when the old server remains intact and the new server
+  passes health checks.
+
+Operational documentation:
+
+```text
+docs/architecture/vps-migration-viaxcol.md
+```
+
+---
+
 # GIT FLOW POLICY (MANDATORY FOR BOTH REPOS)
 
 Applies to:

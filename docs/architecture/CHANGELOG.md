@@ -334,3 +334,12 @@ docs/architecture/
 **Versión**: 1.0.0  
 **Estado**: ✅ Completado - Feature Conductor refactorizada  
 **Próximo paso**: Refactorizar otros features con misma estructura
+## 2026-05-30 - Preparacion migracion VPS viaxcol.online
+
+- Se agrego `scripts/migrate_viax_to_new_vps.sh` para orquestar por shell la migracion del servidor actual `76.13.114.194` al nuevo VPS Ubuntu 24 `168.231.71.225`.
+- Se documento el runbook en `docs/architecture/vps-migration-viaxcol.md`, incluyendo alcance, reglas de seguridad y checklist de corte.
+- Se actualizo la skill local de Viax con el contexto autorizado del nuevo VPS, dominio `viaxcol.online` y politicas obligatorias para migrar sin borrar ni detener el servidor actual.
+- Se incluyo preparacion SSL con Certbot antes de activar configuraciones HTTPS copiadas al nuevo servidor.
+- Se agrego instalacion de dependencias PHP y arranque de contenedores Docker en el script de migracion.
+- Se ajusto `AppConfig` para que la app use por defecto `https://viaxcol.online/api` en produccion, manteniendo `https://viaxcol.online/` para el sitio web publico.
+- Se corrigio el runbook para distinguir explicitamente el sitio web publico en raiz y el backend publicado bajo `/api/`.
