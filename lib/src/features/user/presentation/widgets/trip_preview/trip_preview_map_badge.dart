@@ -63,15 +63,15 @@ class TripPreviewMapBadge extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
-    final backgroundColor = emphasized
-        ? colorScheme.primaryContainer.withValues(alpha: isDark ? 0.90 : 0.96)
-        : colorScheme.surface.withValues(alpha: isDark ? 0.94 : 0.98);
-    final foregroundColor = emphasized
-        ? colorScheme.onPrimaryContainer
-        : colorScheme.onSurface;
-    final borderColor = emphasized
-        ? colorScheme.primary.withValues(alpha: isDark ? 0.34 : 0.22)
-        : colorScheme.outlineVariant.withValues(alpha: isDark ? 0.34 : 0.42);
+    // Los badges de ETA y llegada deben compartir la misma paleta neutra del
+    // resto del preview para no introducir un acento azul ajeno al tema.
+    final backgroundColor = colorScheme.surface.withValues(
+      alpha: isDark ? 0.94 : 0.98,
+    );
+    final foregroundColor = colorScheme.onSurface;
+    final borderColor = colorScheme.outlineVariant.withValues(
+      alpha: isDark ? 0.34 : 0.42,
+    );
 
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 156),
@@ -83,7 +83,7 @@ class TripPreviewMapBadge extends StatelessWidget {
           boxShadow: [
             BoxShadow(
               color: colorScheme.shadow.withValues(alpha: isDark ? 0.20 : 0.10),
-              blurRadius: emphasized ? 14 : 10,
+              blurRadius: emphasized ? 12 : 10,
               offset: const Offset(0, 4),
             ),
           ],

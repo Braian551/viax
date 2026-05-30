@@ -256,6 +256,7 @@ final response = await TripRequestService.createTripRequest(
 - El modo compacto volvió a quedar conectado al `scrollController` interno del `DraggableScrollableSheet`; con eso el panel deja de quedarse pegado cerca del tamaño mínimo y vuelve a responder cuando el usuario intenta subirlo desde el estado colapsado.
 - La tarjeta seleccionada del preview ahora empata mejor sus medidas entre el modo compacto y el listado expandido, y el bloque de empresa operadora se despliega de forma progresiva; con eso el cambio de tamaño se siente más fluido y deja de verse como un salto brusco al abrir el panel.
 - El preview dejó de alternar entre dos widgets distintos para el vehículo seleccionado al cruzar el umbral del drag: ahora el modo compacto y el expandido comparten el mismo árbol visual y solo revelan progresivamente el resto de opciones, evitando la sensación de contenido duplicado durante la transición.
+- Los badges flotantes de ETA y llegada del mapa ahora usan la misma paleta neutra del `theme` que los badges del estado sin conductores, evitando el acento azul fuerte en oscuro y manteniendo una apariencia más consistente con el resto del preview.
 
 ## 📞 Soporte
 
