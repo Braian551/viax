@@ -252,6 +252,10 @@ final response = await TripRequestService.createTripRequest(
 - El mapa del preview ya no persigue el drag en tamaños intermedios: reajusta la ruta cuando el panel cae en cada una de esas posiciones, alejando o acercando la cámara de forma más estable para mantener la ruta completa visible según el nivel del panel.
 - La transición interna del panel ya no conserva capas viejas del listado mientras cambia entre estados; con eso se elimina la duplicación visual de tarjetas y textos que podía aparecer al acoplar el drag.
 - La transición del cuerpo del panel ahora normaliza el rango de su animación y conserva constraints válidos para el hijo saliente durante el cambio entre lista y modo compacto; con eso se corrigen los asserts de runtime que podían dejar la interfaz en negro al arrastrar el sheet cerca del umbral compacto.
+- El estado compacto del panel ya no reutiliza el `scroll` del listado expandido: ahora deja toda su superficie libre como zona de arrastre y mantiene la tarjeta seleccionada anclada arriba, de modo que volver a subir el sheet desde la posición mínima ya no se siente bloqueado ni dispara un regreso visual incómodo al cambiar de modo.
+- El modo compacto volvió a quedar conectado al `scrollController` interno del `DraggableScrollableSheet`; con eso el panel deja de quedarse pegado cerca del tamaño mínimo y vuelve a responder cuando el usuario intenta subirlo desde el estado colapsado.
+- La tarjeta seleccionada del preview ahora empata mejor sus medidas entre el modo compacto y el listado expandido, y el bloque de empresa operadora se despliega de forma progresiva; con eso el cambio de tamaño se siente más fluido y deja de verse como un salto brusco al abrir el panel.
+- El preview dejó de alternar entre dos widgets distintos para el vehículo seleccionado al cruzar el umbral del drag: ahora el modo compacto y el expandido comparten el mismo árbol visual y solo revelan progresivamente el resto de opciones, evitando la sensación de contenido duplicado durante la transición.
 
 ## 📞 Soporte
 
