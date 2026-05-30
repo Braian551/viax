@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../../../global/models/simple_location.dart';
-import '../../../../../theme/app_colors.dart';
 
 class TripPreviewTopOverlay extends StatelessWidget {
   const TripPreviewTopOverlay({
@@ -12,8 +11,7 @@ class TripPreviewTopOverlay extends StatelessWidget {
     required this.origin,
     required this.destination,
     required this.onBack,
-    required this.onOriginTap,
-    required this.onDestinationTap,
+    required this.onChangeTap,
   });
 
   final Animation<Offset> slideAnimation;
@@ -22,8 +20,7 @@ class TripPreviewTopOverlay extends StatelessWidget {
   final SimpleLocation origin;
   final SimpleLocation destination;
   final VoidCallback onBack;
-  final VoidCallback onOriginTap;
-  final VoidCallback onDestinationTap;
+  final VoidCallback onChangeTap;
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +38,7 @@ class TripPreviewTopOverlay extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
               child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   _PreviewBackButton(onBack: onBack, isDark: isDark),
                   const SizedBox(width: 8),
@@ -52,8 +49,7 @@ class TripPreviewTopOverlay extends StatelessWidget {
                         isDark: isDark,
                         origin: origin,
                         destination: destination,
-                        onOriginTap: onOriginTap,
-                        onDestinationTap: onDestinationTap,
+                        onChangeTap: onChangeTap,
                       ),
                     ),
                   ),
@@ -94,12 +90,12 @@ class _PreviewBackButton extends StatelessWidget {
         customBorder: const CircleBorder(),
         child: IconTheme(
           data: IconThemeData(
-            color: isDark ? colorScheme.onSurface : AppColors.primary,
+            color: isDark ? colorScheme.onSurface : colorScheme.primary,
           ),
           child: const SizedBox(
-            width: 42,
-            height: 42,
-            child: Icon(Icons.arrow_back_ios_new_rounded, size: 17),
+            width: 40,
+            height: 40,
+            child: Icon(Icons.arrow_back_ios_new_rounded, size: 16),
           ),
         ),
       ),
@@ -112,15 +108,13 @@ class _RouteSummaryCard extends StatelessWidget {
     required this.isDark,
     required this.origin,
     required this.destination,
-    required this.onOriginTap,
-    required this.onDestinationTap,
+    required this.onChangeTap,
   });
 
   final bool isDark;
   final SimpleLocation origin;
   final SimpleLocation destination;
-  final VoidCallback onOriginTap;
-  final VoidCallback onDestinationTap;
+  final VoidCallback onChangeTap;
 
   @override
   Widget build(BuildContext context) {
@@ -128,12 +122,12 @@ class _RouteSummaryCard extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: isDark
             ? colorScheme.surface.withValues(alpha: 0.95)
             : colorScheme.surface.withValues(alpha: 0.98),
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(
           color: colorScheme.outlineVariant.withValues(
             alpha: isDark ? 0.18 : 0.28,
@@ -147,33 +141,49 @@ class _RouteSummaryCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          // Compactar el card y limitar su ancho lo acerca al patrón ligero del preview de referencia.
-          _RouteRow(
-            icon: Icons.trip_origin_rounded,
-            iconColor: Colors.orangeAccent,
-            label: _bestLabel(origin),
-            isDark: isDark,
-            onEdit: onOriginTap,
-          ),
-          Padding(
-            padding: const EdgeInsets.only(left: 18),
-            child: Divider(
-              height: 8,
-              thickness: 1,
-              color: colorScheme.outlineVariant.withValues(
-                alpha: isDark ? 0.14 : 0.22,
-              ),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Agrupar ambas ubicaciones en una sola columna reduce altura sin perder contexto.
+                _RouteRow(
+                  icon: Icons.trip_origin_rounded,
+                  iconColor: colorScheme.tertiary,
+                  label: _bestLabel(origin),
+                ),
+                const SizedBox(height: 6),
+                _RouteRow(
+                  icon: Icons.flag_rounded,
+                  iconColor: colorScheme.primary,
+                  label: _bestLabel(destination),
+                ),
+              ],
             ),
           ),
-          _RouteRow(
-            icon: Icons.flag_rounded,
-            iconColor: AppColors.primary,
-            label: _bestLabel(destination),
-            isDark: isDark,
-            onEdit: onDestinationTap,
+          const SizedBox(width: 12),
+          // Un único CTA simplifica el regreso al selector y deja listo el foco en destino.
+          TextButton(
+            onPressed: onChangeTap,
+            style: TextButton.styleFrom(
+              foregroundColor: colorScheme.primary,
+              minimumSize: const Size(0, 32),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            child: Text(
+              'Cambiar',
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: colorScheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
           ),
         ],
       ),
@@ -192,15 +202,11 @@ class _RouteRow extends StatelessWidget {
     required this.icon,
     required this.iconColor,
     required this.label,
-    required this.isDark,
-    required this.onEdit,
   });
 
   final IconData icon;
   final Color iconColor;
   final String label;
-  final bool isDark;
-  final VoidCallback onEdit;
 
   @override
   Widget build(BuildContext context) {
@@ -209,8 +215,8 @@ class _RouteRow extends StatelessWidget {
 
     return Row(
       children: [
-        Icon(icon, size: 14, color: iconColor),
-        const SizedBox(width: 8),
+        Icon(icon, size: 12, color: iconColor),
+        const SizedBox(width: 6),
         Expanded(
           child: Text(
             label,
@@ -219,20 +225,9 @@ class _RouteRow extends StatelessWidget {
             style: theme.textTheme.bodySmall?.copyWith(
               color: colorScheme.onSurface,
               fontWeight: FontWeight.w600,
+              height: 1.1,
             ),
           ),
-        ),
-        const SizedBox(width: 4),
-        IconButton(
-          onPressed: onEdit,
-          tooltip: 'Editar ubicación',
-          visualDensity: VisualDensity.compact,
-          iconSize: 15,
-          splashRadius: 16,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-          color: colorScheme.onSurface.withValues(alpha: isDark ? 0.62 : 0.48),
-          icon: const Icon(Icons.edit_outlined),
         ),
       ],
     );

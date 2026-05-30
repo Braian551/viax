@@ -223,10 +223,10 @@ final response = await TripRequestService.createTripRequest(
 - **Después**: Posicionado al lado derecho con offset (65, -10)
 - **Resultado**: El cuadro aparece al lado sin obstruir el marcador
 
-### Cuadros Clickeables en Top Panel
-- Los cuadros de origen y destino ahora son clickeables
-- Cada fila muestra su propio icono de edición para regresar al campo correcto (`Origen` o `Destino`)
-- El flujo reutiliza la pantalla anterior y reactiva directamente el input seleccionado para editar la ubicación
+### Cambio Rápido en Top Panel
+- El resumen superior del preview ahora muestra un único botón `Cambiar` alineado a la derecha
+- Al tocar `Cambiar`, el flujo reutiliza la pantalla anterior y reactiva por defecto el input de `Destino`
+- La tarjeta de origen y destino se compactó para verse más minimalista, quitando los lápices por fila y la raya divisoria central
 
 ### Accesos Guardados Anclados al Campo Activo
 - Los accesos de `Casa`, `Trabajo` y `Favoritos` ahora se muestran debajo del campo activo (`Origen` o `Destino`)
@@ -235,11 +235,23 @@ final response = await TripRequestService.createTripRequest(
 
 ### Preview de Vehículos con Drag y Enfoque Dinámico
 - El `drag` de vehículos ya no desaparece por completo al bajarlo; ahora conserva un estado compacto estable para que el usuario siga viendo el contexto del viaje mientras libera más mapa
+- Cuando el `drag` baja a su estado mínimo, el panel ya no colapsa por completo: conserva una tarjeta compacta con el vehículo seleccionado y sigue siendo arrastrable para volver a expandirse sin quedarse pegado
+- Mientras el usuario sube o baja el `drag`, las tarjetas de vehículos ahora cambian su densidad en tiempo real: al expandirse ganan aire y crecen ligeramente, y al cerrarse se compactan de forma progresiva para acercarse al patrón visual de DiDi
+- El `drag` del preview dejó de usar `snap` por posiciones fijas: ahora puede moverse de forma continua, sin quedarse pegado en puntos intermedios, y el mapa acompaña ese cambio con actualizaciones más frecuentes
 - Cuando la cotización inicial o un refresco por ventana tarifaria tarda en responder, el listado muestra `shimmer` dentro del mismo `drag`, incluyendo una barra inferior de confirmación esqueleto
-- El encuadre del mapa ahora responde con más aire al entrar al preview para que la ruta completa se vea mejor de inicio; al bajar el `drag`, la cámara se acerca otra vez para devolver más detalle al tramo activo
+- El encuadre del mapa ahora responde con más aire al entrar al preview para que la ruta completa se vea mejor de inicio; al bajar el `drag`, la cámara espera al `snap` del panel y se reajusta con una animación corta y suave para evitar saltos bruscos
 - Si el usuario mueve manualmente el mapa, aparece un botón flotante para reenfocar la ruta; al tocarlo, el mapa vuelve a ajustarse y el botón se oculta con animación
 - En el home del cliente, el botón de reenfoque ya no aparece de entrada: solo se muestra cuando el usuario desplaza manualmente el mapa, vuelve al punto de origen al tocarlo y se oculta otra vez tras recentrar
-- El header superior del preview ahora solo muestra `Origen` y `Destino`, con un lápiz por fila, un ancho más compacto y menor altura visual para mantener un patrón más limpio y cercano a DiDi sin salir del tema visual de Viax
+- El header superior del preview ahora muestra `Origen` y `Destino` en una tarjeta más pequeña, sin divisor central y con un solo botón `Cambiar`, manteniendo el regreso directo al selector con `Destino` activo
+- El botón circular de regreso del preview queda centrado en eje `Y` respecto a la tarjeta superior y ahora siempre regresa al `home` del usuario
+- La línea de la ruta en `TripPreviewScreen` se dibuja más delgada y el mapa sigue dejando margen amplio al hacer `fit`, pero los badges de origen y destino ya no dependen solo de ese encuadre: ahora se proyectan como overlay en pantalla y se reubican hacia adentro del viewport visible para no quedar cortados en los bordes.
+- Los carteles del mapa se extrajeron a componentes reutilizables del módulo `trip_preview`, se redujeron de tamaño y ahora usan una animación propia desacoplada del `MarkerLayer`, con actualización ligera cuando cambia la cámara para mantener fluidez mientras siguen la vista de la ruta; además, el badge de destino ahora se separa usando un sesgo adicional según la huella visual del pin para que no quede visualmente pegado al marcador.
+- Si hay conductores dentro del radio amplio, esos badges enseñan `En X min` para la recogida y `Llegada: h:mm` para el destino; si no hay disponibilidad, cambian al nombre corto de cada punto con la misma transición dinámica y con colores derivados del `theme` de la app.
+- La animación inicial del preview ahora arranca la ruta y los badges cuando el mapa ya está listo, y la revelación de la polilínea se agrupa en menos pasos para que la vista se sienta más rápida y fluida.
+- El drag del panel de vehículos ahora trabaja con tres posiciones definidas tipo `snap` (compacta, intermedia y expandida), con acople rápido al soltar y una transición más viva del contenido; además, la cabecera completa del panel funciona como zona de agarre para que el gesto sea más fácil de tomar y más responsivo.
+- El mapa del preview ya no persigue el drag en tamaños intermedios: reajusta la ruta cuando el panel cae en cada una de esas posiciones, alejando o acercando la cámara de forma más estable para mantener la ruta completa visible según el nivel del panel.
+- La transición interna del panel ya no conserva capas viejas del listado mientras cambia entre estados; con eso se elimina la duplicación visual de tarjetas y textos que podía aparecer al acoplar el drag.
+- La transición del cuerpo del panel ahora normaliza el rango de su animación y conserva constraints válidos para el hijo saliente durante el cambio entre lista y modo compacto; con eso se corrigen los asserts de runtime que podían dejar la interfaz en negro al arrastrar el sheet cerca del umbral compacto.
 
 ## 📞 Soporte
 

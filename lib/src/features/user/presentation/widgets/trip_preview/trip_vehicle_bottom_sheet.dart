@@ -20,6 +20,7 @@ class TripVehicleBottomSheet extends StatelessWidget {
     required this.selectedVehicleName,
     required this.onVehicleTap,
     required this.onConfirm,
+    required this.currentSheetSize,
     this.companiesPerVehicle = const {},
     this.selectedCompanyIds = const {},
     this.onCompanyChanged,
@@ -40,6 +41,7 @@ class TripVehicleBottomSheet extends StatelessWidget {
   final void Function(VehicleInfo vehicle, TripQuote? quote, bool isSelected)
   onVehicleTap;
   final VoidCallback onConfirm;
+  final double currentSheetSize;
 
   // Datos del selector de empresa.
   final Map<String, List<CompanyVehicleOption>> companiesPerVehicle;
@@ -52,15 +54,90 @@ class TripVehicleBottomSheet extends StatelessWidget {
   final String? noVehiclesMessage;
   final bool isLoading;
 
+  static const double collapsedSheetSize = 0.30;
+  static const double middleSheetSize = 0.56;
+  static const double expandedSheetSize = 0.84;
+  static const double compactModeThreshold = 0.34;
+  static const List<double> sheetSnapAnchors = <double>[
+    collapsedSheetSize,
+    middleSheetSize,
+    expandedSheetSize,
+  ];
+
+  static double nearestSheetAnchor(double size) {
+    var bestAnchor = sheetSnapAnchors.first;
+    var bestDistance = (size - bestAnchor).abs();
+
+    for (final anchor in sheetSnapAnchors.skip(1)) {
+      final distance = (size - anchor).abs();
+      if (distance < bestDistance) {
+        bestAnchor = anchor;
+        bestDistance = distance;
+      }
+    }
+
+    return bestAnchor;
+  }
+
+  static double snapTargetForGesture({
+    required double currentSize,
+    required double velocity,
+  }) {
+    const flingThreshold = 220.0;
+
+    if (velocity.abs() < flingThreshold) {
+      return nearestSheetAnchor(currentSize);
+    }
+
+    if (velocity < 0) {
+      for (final anchor in sheetSnapAnchors) {
+        if (anchor > currentSize + 0.01) {
+          return anchor;
+        }
+      }
+      return expandedSheetSize;
+    }
+
+    for (final anchor in sheetSnapAnchors.reversed) {
+      if (anchor < currentSize - 0.01) {
+        return anchor;
+      }
+    }
+    return collapsedSheetSize;
+  }
+
   @override
   Widget build(BuildContext context) {
+    VehicleInfo? selectedVehicle;
+    for (final vehicle in vehicles) {
+      if (vehicle.type == selectedVehicleType) {
+        selectedVehicle = vehicle;
+        break;
+      }
+    }
+    selectedVehicle ??= vehicles.isEmpty ? null : vehicles.first;
+
+    final selectedVehicleQuote = selectedVehicle == null
+        ? selectedQuote
+        : vehicleQuotes[selectedVehicle.type] ?? selectedQuote;
+    final listProgress =
+        ((currentSheetSize - compactModeThreshold) /
+                (expandedSheetSize - compactModeThreshold))
+            .clamp(0.0, 1.0);
+    final easedListProgress = Curves.easeOutCubic.transform(listProgress);
+    final compactMode =
+        currentSheetSize <= compactModeThreshold &&
+        !isLoading &&
+        !noVehiclesAvailable;
+
     return DraggableScrollableSheet(
       controller: controller,
-      initialChildSize: 0.42,
-      minChildSize: 0.18,
-      maxChildSize: 0.68,
+      initialChildSize: middleSheetSize,
+      minChildSize: collapsedSheetSize,
+      maxChildSize: expandedSheetSize,
       snap: true,
-      snapSizes: const [0.18, 0.42, 0.68],
+      snapSizes: const <double>[middleSheetSize],
+      snapAnimationDuration: const Duration(milliseconds: 240),
       builder: (context, scrollController) {
         return SlideTransition(
           position: slideAnimation,
@@ -80,59 +157,151 @@ class TripVehicleBottomSheet extends StatelessWidget {
             ),
             child: Column(
               children: [
-                _DragHandle(controller: controller),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      isLoading
-                          ? 'Cargando opciones de viaje'
-                          : noVehiclesAvailable
-                          ? 'Sin vehículos disponibles'
-                          : 'Elige tu viaje',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: isDark ? Colors.white : Colors.black87,
-                      ),
-                    ),
-                  ),
+                _SheetGrabHeader(
+                  controller: controller,
+                  isDark: isDark,
+                  title: isLoading
+                      ? 'Cargando opciones de viaje'
+                      : noVehiclesAvailable
+                      ? 'Sin vehículos disponibles'
+                      : compactMode
+                      ? 'Viaje seleccionado'
+                      : 'Elige tu viaje',
                 ),
                 Expanded(
-                  child: isLoading
-                    ? _VehicleLoadingList(isDark: isDark)
-                    : noVehiclesAvailable
-                      ? _buildNoVehiclesState()
-                      : ListView.builder(
-                          controller: scrollController,
-                          physics: const BouncingScrollPhysics(),
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          itemCount: vehicles.length,
-                          itemBuilder: (context, index) {
-                            final vehicle = vehicles[index];
-                            final quote = vehicleQuotes[vehicle.type];
-                            final isSelected =
-                                vehicle.type == selectedVehicleType;
-                            final typeCompanies =
-                                companiesPerVehicle[vehicle.type] ?? [];
-                            final selectedCompanyId =
-                                selectedCompanyIds[vehicle.type];
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    switchInCurve: Curves.easeOutBack,
+                    switchOutCurve: Curves.easeInCubic,
+                    layoutBuilder: (currentChild, previousChildren) {
+                      // Mantener el hijo saliente dentro del stack evita que
+                      // el layout pierda constraints cuando el drag cruza el
+                      // umbral entre la lista completa y el modo compacto.
+                      final stackedChildren = <Widget>[
+                        if (previousChildren.isNotEmpty)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: previousChildren.last,
+                            ),
+                          ),
+                        if (currentChild != null)
+                          Positioned.fill(child: currentChild),
+                      ];
 
-                            return _VehicleListItem(
-                              vehicle: vehicle,
-                              quote: quote,
-                              isSelected: isSelected,
-                              isDark: isDark,
-                              index: index,
-                              onTap: () =>
-                                  onVehicleTap(vehicle, quote, isSelected),
-                              companies: typeCompanies,
-                              selectedCompanyId: selectedCompanyId,
-                              onOpenPicker: () => onOpenCompanyPicker?.call(vehicle.type, typeCompanies),
-                            );
-                          },
+                      return ClipRect(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: stackedChildren.isEmpty
+                              ? const <Widget>[SizedBox.shrink()]
+                              : stackedChildren,
                         ),
+                      );
+                    },
+                    transitionBuilder: (child, animation) {
+                      // AnimatedSwitcher ya entrega una animación curvada;
+                      // aquí solo normalizamos el rango antes de derivar
+                      // opacidad y desplazamiento para no disparar asserts.
+                      return AnimatedBuilder(
+                        animation: animation,
+                        child: child,
+                        builder: (context, animatedChild) {
+                          final safeProgress =
+                              animation.value.clamp(0.0, 1.0).toDouble();
+
+                          return Opacity(
+                            opacity: safeProgress,
+                            child: Transform.translate(
+                              offset: Offset(0, 16 * (1 - safeProgress)),
+                              child: animatedChild,
+                            ),
+                          );
+                        },
+                      );
+                    },
+                    child: compactMode
+                        // El modo compacto conserva una superficie real de drag
+                        // y deja visible solo el vehículo elegido.
+                        ? _SheetBodySlot(
+                            key: ValueKey<String>('trip-preview-compact-mode'),
+                            child: ListView(
+                              controller: scrollController,
+                              physics: const AlwaysScrollableScrollPhysics(
+                                parent: BouncingScrollPhysics(),
+                              ),
+                              padding: EdgeInsets.zero,
+                              children: [
+                                if (selectedVehicle != null)
+                                  _CompactSelectedVehicleCard(
+                                    vehicle: selectedVehicle,
+                                    quote: selectedVehicleQuote,
+                                    isDark: isDark,
+                                    onTap: () {
+                                      if (!controller.isAttached) return;
+                                      controller.animateTo(
+                                        middleSheetSize,
+                                        duration: const Duration(
+                                          milliseconds: 220,
+                                        ),
+                                        curve: Curves.easeOutCubic,
+                                      );
+                                    },
+                                  )
+                                else
+                                  const SizedBox(height: 12),
+                              ],
+                            ),
+                          )
+                        : isLoading
+                        ? const _SheetBodySlot(
+                            key: ValueKey<String>('trip-preview-loading'),
+                          )
+                        : noVehiclesAvailable
+                        ? _SheetBodySlot(
+                            key: const ValueKey<String>('trip-preview-empty'),
+                            child: _buildNoVehiclesState(),
+                          )
+                        : _SheetBodySlot(
+                            key: const ValueKey<String>('trip-preview-list'),
+                            child: ListView.builder(
+                              controller: scrollController,
+                              physics: const BouncingScrollPhysics(),
+                              padding: EdgeInsets.fromLTRB(
+                                16,
+                                4 + (6 * easedListProgress),
+                                16,
+                                8 + (10 * easedListProgress),
+                              ),
+                              itemCount: vehicles.length,
+                              itemBuilder: (context, index) {
+                                final vehicle = vehicles[index];
+                                final quote = vehicleQuotes[vehicle.type];
+                                final isSelected =
+                                    vehicle.type == selectedVehicleType;
+                                final typeCompanies =
+                                    companiesPerVehicle[vehicle.type] ?? [];
+                                final selectedCompanyId =
+                                    selectedCompanyIds[vehicle.type];
+
+                                return _VehicleListItem(
+                                  vehicle: vehicle,
+                                  quote: quote,
+                                  isSelected: isSelected,
+                                  isDark: isDark,
+                                  index: index,
+                                  listProgress: easedListProgress,
+                                  onTap: () =>
+                                      onVehicleTap(vehicle, quote, isSelected),
+                                  companies: typeCompanies,
+                                  selectedCompanyId: selectedCompanyId,
+                                  onOpenPicker: () => onOpenCompanyPicker?.call(
+                                    vehicle.type,
+                                    typeCompanies,
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                  ),
                 ),
                 if (isLoading)
                   _ConfirmBarSkeleton(isDark: isDark)
@@ -225,37 +394,55 @@ class TripVehicleBottomSheet extends StatelessWidget {
   }
 }
 
-class _DragHandle extends StatelessWidget {
-  const _DragHandle({required this.controller});
-  final DraggableScrollableController controller;
+class _SheetGrabHeader extends StatelessWidget {
+  const _SheetGrabHeader({
+    required this.controller,
+    required this.isDark,
+    required this.title,
+  });
 
-  static const double _minSnap = 0.18;
-  static const double _compactThreshold = 0.28;
-  static const double _openThreshold = 0.56;
+  final DraggableScrollableController controller;
+  final bool isDark;
+  final String title;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = isDark ? Colors.white : Colors.black87;
+
+    // La cabecera completa actúa como zona de agarre para que el usuario no
+    // tenga que acertar únicamente a la barra central.
     return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+      behavior: HitTestBehavior.translucent,
       onTap: () {
         if (!controller.isAttached) return;
         try {
-          final target = controller.size > _openThreshold ? _minSnap : 0.68;
+          final currentAnchor = TripVehicleBottomSheet.nearestSheetAnchor(
+            controller.size,
+          );
+          final target = switch (currentAnchor) {
+            TripVehicleBottomSheet.collapsedSheetSize =>
+              TripVehicleBottomSheet.middleSheetSize,
+            TripVehicleBottomSheet.middleSheetSize =>
+              TripVehicleBottomSheet.expandedSheetSize,
+            _ => TripVehicleBottomSheet.middleSheetSize,
+          };
           controller.animateTo(
             target,
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
           );
         } catch (e) {
-          // Ignore if controller not ready
+          // Ignorar si el controlador todavía no está listo.
         }
       },
       onVerticalDragUpdate: (details) {
         if (details.primaryDelta == null || !controller.isAttached) return;
         try {
-          final delta = -details.primaryDelta! / 600;
-          final newSize = (controller.size + delta).clamp(_minSnap, 0.68);
+          final delta = -details.primaryDelta! / 340;
+          final newSize = (controller.size + delta).clamp(
+            TripVehicleBottomSheet.collapsedSheetSize,
+            TripVehicleBottomSheet.expandedSheetSize,
+          );
           controller.jumpTo(newSize);
         } catch (e) {
           // Ignorar si el controlador todavía no está listo.
@@ -263,35 +450,47 @@ class _DragHandle extends StatelessWidget {
       },
       onVerticalDragEnd: (details) {
         if (!controller.isAttached) return;
+
         try {
-          double current = controller.size;
-          double target;
-          if (current < _compactThreshold) {
-            target = _minSnap;
-          } else if (current > _openThreshold) {
-            target = 0.68;
-          } else {
-            target = 0.42;
-          }
+          final target = TripVehicleBottomSheet.snapTargetForGesture(
+            currentSize: controller.size,
+            velocity: details.primaryVelocity ?? 0,
+          );
           controller.animateTo(
             target,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
           );
         } catch (e) {
-          // Ignore if controller not ready
+          // Ignorar si el controlador todavía no está listo.
         }
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        alignment: Alignment.center,
-        child: Container(
-          width: 40,
-          height: 4,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(2),
-            color: isDark ? Colors.white24 : Colors.black12,
-          ),
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 46,
+                height: 5,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(999),
+                  color: isDark ? Colors.white24 : Colors.black12,
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: titleColor,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -305,7 +504,9 @@ class _VehicleLoadingList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = isDark ? const Color(0xFF2B2B2B) : const Color(0xFFE7EAF0);
+    final baseColor = isDark
+        ? const Color(0xFF2B2B2B)
+        : const Color(0xFFE7EAF0);
     final highlightColor = isDark
         ? const Color(0xFF3A3A3A)
         : const Color(0xFFF6F8FC);
@@ -318,7 +519,7 @@ class _VehicleLoadingList extends StatelessWidget {
         physics: const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         itemCount: 4,
-        separatorBuilder: (_, __) => const SizedBox(height: 8),
+        separatorBuilder: (context, index) => const SizedBox(height: 8),
         itemBuilder: (context, index) => const _VehicleLoadingItem(),
       ),
     );
@@ -395,6 +596,129 @@ class _VehicleLoadingItem extends StatelessWidget {
   }
 }
 
+class _SheetBodySlot extends StatelessWidget {
+  const _SheetBodySlot({super.key, this.child});
+
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    return child ??
+        _VehicleLoadingList(
+          isDark: Theme.of(context).brightness == Brightness.dark,
+        );
+  }
+}
+
+class _CompactSelectedVehicleCard extends StatelessWidget {
+  const _CompactSelectedVehicleCard({
+    required this.vehicle,
+    required this.quote,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  final VehicleInfo vehicle;
+  final TripQuote? quote;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Ink(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.05)
+                  : Colors.grey.shade50,
+              border: Border.all(
+                color: AppColors.primary.withValues(
+                  alpha: isDark ? 0.62 : 0.42,
+                ),
+                width: 1.5,
+              ),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 52,
+                  height: 36,
+                  child: Image.asset(
+                    vehicle.imagePath,
+                    fit: BoxFit.contain,
+                    errorBuilder: (context, error, stackTrace) {
+                      return Icon(
+                        vehicle.icon,
+                        size: 28,
+                        color: isDark ? Colors.white60 : Colors.black45,
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        vehicle.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: isDark ? Colors.white : Colors.black87,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        quote != null
+                            ? '${quote!.formattedDuration} · ${vehicle.description}'
+                            : vehicle.description,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: isDark ? Colors.white54 : Colors.black45,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (quote != null)
+                      Text(
+                        formatCurrency(quote!.totalPrice),
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ConfirmBarSkeleton extends StatelessWidget {
   final bool isDark;
 
@@ -402,7 +726,9 @@ class _ConfirmBarSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = isDark ? const Color(0xFF2B2B2B) : const Color(0xFFE7EAF0);
+    final baseColor = isDark
+        ? const Color(0xFF2B2B2B)
+        : const Color(0xFFE7EAF0);
     final highlightColor = isDark
         ? const Color(0xFF3A3A3A)
         : const Color(0xFFF6F8FC);
@@ -474,6 +800,7 @@ class _VehicleListItem extends StatelessWidget {
     required this.isSelected,
     required this.isDark,
     required this.index,
+    required this.listProgress,
     required this.onTap,
     this.companies = const [],
     this.selectedCompanyId,
@@ -485,6 +812,7 @@ class _VehicleListItem extends StatelessWidget {
   final bool isSelected;
   final bool isDark;
   final int index;
+  final double listProgress;
   final VoidCallback onTap;
   final List<CompanyVehicleOption> companies;
   final int? selectedCompanyId;
@@ -492,6 +820,16 @@ class _VehicleListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cardSpacing = 8 + (8 * listProgress);
+    final cardPadding = 12 + (4 * listProgress);
+    final imageWidth = 60 + (8 * listProgress);
+    final imageHeight = 40 + (6 * listProgress);
+    final titleSize = 15 + listProgress;
+    final descriptionSize = 12 + (0.6 * listProgress);
+    final metaSize = 11 + (0.4 * listProgress);
+    final priceSize = 16 + listProgress;
+    final selectionDetailSpacing = 12 + (4 * listProgress);
+    final selectionDividerSpacing = 8 + (2 * listProgress);
     final selectedCompany = (companies.isNotEmpty && selectedCompanyId != null)
         ? companies.firstWhere(
             (c) => c.id == selectedCompanyId,
@@ -514,19 +852,18 @@ class _VehicleListItem extends StatelessWidget {
         children: [
           GestureDetector(
             onTap: onTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              margin: const EdgeInsets.only(bottom: 8),
-              padding: const EdgeInsets.all(12),
+            child: Container(
+              margin: EdgeInsets.only(bottom: cardSpacing),
+              padding: EdgeInsets.all(cardPadding),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(14),
                 color: isSelected
                     ? (isDark
-                        ? AppColors.primary.withValues(alpha: 0.15)
-                        : AppColors.primary.withValues(alpha: 0.08))
+                          ? AppColors.primary.withValues(alpha: 0.15)
+                          : AppColors.primary.withValues(alpha: 0.08))
                     : (isDark
-                        ? Colors.white.withValues(alpha: 0.05)
-                        : Colors.grey.shade50),
+                          ? Colors.white.withValues(alpha: 0.05)
+                          : Colors.grey.shade50),
                 border: Border.all(
                   color: isSelected ? AppColors.primary : Colors.transparent,
                   width: isSelected ? 2 : 1,
@@ -534,24 +871,24 @@ class _VehicleListItem extends StatelessWidget {
               ),
               child: Column(
                 children: [
-                   Row(
+                  Row(
                     children: [
                       SizedBox(
-                        width: 60,
-                        height: 40,
+                        width: imageWidth,
+                        height: imageHeight,
                         child: Image.asset(
                           vehicle.imagePath,
                           fit: BoxFit.contain,
                           errorBuilder: (context, error, stackTrace) {
                             return Icon(
                               vehicle.icon,
-                              size: 32,
+                              size: 32 + (4 * listProgress),
                               color: isDark ? Colors.white60 : Colors.black45,
                             );
                           },
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      SizedBox(width: 12 + (2 * listProgress)),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -561,28 +898,32 @@ class _VehicleListItem extends StatelessWidget {
                                 Text(
                                   vehicle.name,
                                   style: TextStyle(
-                                    fontSize: 15,
+                                    fontSize: titleSize,
                                     fontWeight: FontWeight.w700,
-                                    color: isDark ? Colors.white : Colors.black87,
+                                    color: isDark
+                                        ? Colors.white
+                                        : Colors.black87,
                                   ),
                                 ),
                                 if (isSelected) ...[
-                                  const SizedBox(width: 6),
+                                  SizedBox(width: 6 + listProgress),
                                   Icon(
                                     Icons.info_outline,
-                                    size: 16,
-                                    color: AppColors.primary.withValues(alpha: 0.7),
+                                    size: 16 + listProgress,
+                                    color: AppColors.primary.withValues(
+                                      alpha: 0.7,
+                                    ),
                                   ),
                                 ],
                               ],
                             ),
-                            const SizedBox(height: 2),
+                            SizedBox(height: 2 + listProgress),
                             Text(
                               quote != null
                                   ? '${quote!.formattedDuration} · ${vehicle.description}'
                                   : vehicle.description,
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: descriptionSize,
                                 color: isDark ? Colors.white54 : Colors.black45,
                               ),
                             ),
@@ -590,16 +931,20 @@ class _VehicleListItem extends StatelessWidget {
                               Text(
                                 'Recogida aprox. ${quote!.formattedPickupEta}',
                                 style: TextStyle(
-                                  fontSize: 11,
-                                  color: isDark ? Colors.white54 : Colors.black54,
+                                  fontSize: metaSize,
+                                  color: isDark
+                                      ? Colors.white54
+                                      : Colors.black54,
                                 ),
                               ),
                             if (quote?.driverDistanceKm != null)
                               Text(
                                 'Conductor a ${quote!.formattedDriverDistance}',
                                 style: TextStyle(
-                                  fontSize: 11,
-                                  color: isDark ? Colors.white54 : Colors.black54,
+                                  fontSize: metaSize,
+                                  color: isDark
+                                      ? Colors.white54
+                                      : Colors.black54,
                                 ),
                               ),
                           ],
@@ -612,7 +957,7 @@ class _VehicleListItem extends StatelessWidget {
                             Text(
                               formatCurrency(quote!.totalPrice),
                               style: TextStyle(
-                                fontSize: 16,
+                                fontSize: priceSize,
                                 fontWeight: FontWeight.w800,
                                 color: isSelected
                                     ? AppColors.primary
@@ -622,8 +967,8 @@ class _VehicleListItem extends StatelessWidget {
                             if (quote!.surchargePercentage > 0)
                               Text(
                                 _surchargeLabel(quote!),
-                                style: const TextStyle(
-                                  fontSize: 10,
+                                style: TextStyle(
+                                  fontSize: 10 + (0.4 * listProgress),
                                   color: Colors.orange,
                                   fontWeight: FontWeight.w600,
                                 ),
@@ -631,8 +976,8 @@ class _VehicleListItem extends StatelessWidget {
                             if (quote!.surgeMultiplier > 1.0)
                               Text(
                                 _demandLabel(quote!),
-                                style: const TextStyle(
-                                  fontSize: 10,
+                                style: TextStyle(
+                                  fontSize: 10 + (0.4 * listProgress),
                                   color: Colors.orange,
                                   fontWeight: FontWeight.w700,
                                 ),
@@ -641,45 +986,63 @@ class _VehicleListItem extends StatelessWidget {
                         ),
                     ],
                   ),
-                   
-                  // Operado por / Empresa Badge
+
+                  // Bloque de empresa operadora.
                   if (isSelected) ...[
-                    const SizedBox(height: 12),
-                    Divider(height: 1, color: isDark ? Colors.white10 : Colors.black.withValues(alpha: 0.05)),
-                    const SizedBox(height: 8),
+                    SizedBox(height: selectionDetailSpacing),
+                    Divider(
+                      height: 1,
+                      color: isDark
+                          ? Colors.white10
+                          : Colors.black.withValues(alpha: 0.05),
+                    ),
+                    SizedBox(height: selectionDividerSpacing),
                     InkWell(
                       onTap: companies.isNotEmpty ? onOpenPicker : null,
                       borderRadius: BorderRadius.circular(8),
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
+                        padding: EdgeInsets.symmetric(
+                          vertical: 4 + listProgress,
+                          horizontal: 4,
+                        ),
                         child: Row(
-                          mainAxisSize: MainAxisSize.min, // Keep it compact
+                          mainAxisSize:
+                              MainAxisSize.min, // Mantenerlo compacto.
                           children: [
                             Text(
                               'Operado por:',
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 12 + (0.4 * listProgress),
                                 color: isDark ? Colors.white54 : Colors.black45,
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            SizedBox(width: 8 + listProgress),
                             if (selectedCompany == null)
-                              const Icon(Icons.shuffle_rounded, size: 16, color: AppColors.primary)
-                            else if (selectedCompany.logoUrl != null && selectedCompany.logoUrl!.isNotEmpty)
+                              Icon(
+                                Icons.shuffle_rounded,
+                                size: 16 + listProgress,
+                                color: AppColors.primary,
+                              )
+                            else if (selectedCompany.logoUrl != null &&
+                                selectedCompany.logoUrl!.isNotEmpty)
                               SizedBox(
-                                width: 20,
-                                height: 20,
+                                width: 20 + (2 * listProgress),
+                                height: 20 + (2 * listProgress),
                                 child: CompanyLogo(
                                   logoKey: selectedCompany.logoUrl,
                                   nombreEmpresa: selectedCompany.nombre,
-                                  size: 20,
+                                  size: 20 + (2 * listProgress),
                                   fontSize: 10,
                                 ),
                               )
-                            else 
-                              Icon(Icons.business, size: 16, color: isDark ? Colors.white70 : Colors.black54),
-                              
-                            const SizedBox(width: 6),
+                            else
+                              Icon(
+                                Icons.business,
+                                size: 16 + listProgress,
+                                color: isDark ? Colors.white70 : Colors.black54,
+                              ),
+
+                            SizedBox(width: 6 + listProgress),
                             Text(
                               selectedCompany?.nombre ??
                                   (quote?.isRandomEstimate == true &&
@@ -687,37 +1050,46 @@ class _VehicleListItem extends StatelessWidget {
                                       ? 'Al azar (promedio)'
                                       : 'Al azar'),
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: 13 + (0.5 * listProgress),
                                 fontWeight: FontWeight.w600,
                                 color: isDark ? Colors.white70 : Colors.black87,
                               ),
                             ),
 
-                            if (selectedCompany == null && suggestedCompany != null) ...[
-                              const SizedBox(width: 8),
+                            if (selectedCompany == null &&
+                                suggestedCompany != null) ...[
+                              SizedBox(width: 8 + listProgress),
                               Flexible(
                                 child: Text(
                                   'Inicia por ${suggestedCompany.nombre}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 11,
-                                    color: isDark ? Colors.white54 : Colors.black45,
+                                    fontSize: 11 + (0.4 * listProgress),
+                                    color: isDark
+                                        ? Colors.white54
+                                        : Colors.black45,
                                   ),
                                 ),
                               ),
                             ],
-                            
-                            if (selectedCompany != null && selectedCompany.calificacion > 0) ...[
-                              const SizedBox(width: 8),
+
+                            if (selectedCompany != null &&
+                                selectedCompany.calificacion > 0) ...[
+                              SizedBox(width: 8 + listProgress),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 6 + listProgress,
+                                  vertical: 2 + (0.5 * listProgress),
+                                ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFFFB300), // Amber 600
+                                  color: const Color(0xFFFFB300), // Ámbar 600.
                                   borderRadius: BorderRadius.circular(6),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: const Color(0xFFFFB300).withValues(alpha: 0.25),
+                                      color: const Color(
+                                        0xFFFFB300,
+                                      ).withValues(alpha: 0.25),
                                       blurRadius: 4,
                                       offset: const Offset(0, 1),
                                     ),
@@ -726,16 +1098,17 @@ class _VehicleListItem extends StatelessWidget {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.star_rounded,
-                                      size: 12,
+                                      size: 12 + (0.4 * listProgress),
                                       color: Colors.white,
                                     ),
-                                    const SizedBox(width: 3),
+                                    SizedBox(width: 3 + (0.3 * listProgress)),
                                     Text(
-                                      selectedCompany.calificacion.toStringAsFixed(1),
-                                      style: const TextStyle(
-                                        fontSize: 11,
+                                      selectedCompany.calificacion
+                                          .toStringAsFixed(1),
+                                      style: TextStyle(
+                                        fontSize: 11 + (0.4 * listProgress),
                                         fontWeight: FontWeight.w800,
                                         color: Colors.white,
                                       ),
@@ -744,21 +1117,25 @@ class _VehicleListItem extends StatelessWidget {
                                 ),
                               ),
                             ],
-                            
+
                             if (companies.isNotEmpty) ...[
                               const Spacer(),
                               Text(
                                 'Cambiar',
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 12 + (0.4 * listProgress),
                                   fontWeight: FontWeight.w600,
                                   color: AppColors.primary,
                                 ),
                               ),
-                              const SizedBox(width: 2),
-                              Icon(Icons.keyboard_arrow_right, size: 16, color: AppColors.primary),
-                            ] else 
-                              const Spacer(), // Just to fill row
+                              SizedBox(width: 2 + (0.3 * listProgress)),
+                              Icon(
+                                Icons.keyboard_arrow_right,
+                                size: 16 + listProgress,
+                                color: AppColors.primary,
+                              ),
+                            ] else
+                              const Spacer(), // Solo llena el espacio restante.
                           ],
                         ),
                       ),
@@ -768,7 +1145,7 @@ class _VehicleListItem extends StatelessWidget {
               ),
             ),
           ),
-          // Removed inline CompanySelectorWidget here
+          // El selector inline se removió para evitar duplicidad visual.
         ],
       ),
     );
