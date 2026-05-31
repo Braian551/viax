@@ -1,5 +1,23 @@
 # CHANGELOG - Refactorización Clean Architecture
 
+## [2026-05-31] - Centro admin de anuncios y campañas push
+
+### Sitio web admin
+
+- Se agregó la nueva vista `/admin/broadcasts` en `sitioweb/` para administrar desde web los anuncios remotos de la app y las campañas push programadas.
+- El panel permite crear, editar y eliminar anuncios de app con soporte para modo bloqueante, prioridad, audiencia por rol, token de versión y enfriamiento.
+- El mismo panel ahora gestiona campañas push programadas con segmentación por rol o empresa sobre la tabla `notificaciones_push`.
+
+### Flutter App
+
+- `AppAnnouncementGate` ya no depende solo del registro local: ahora carga anuncios remotos desde configuración pública y los mezcla con los avisos locales ordenados por prioridad.
+- El fallback crítico en código se mantiene para que mantenimientos bloqueantes sigan funcionando aun si el backend no responde.
+
+### Backend PHP
+
+- Se agregó `backend/admin/push_campaigns.php` para CRUD administrativo de campañas push, con validación, auditoría y lectura de últimas ejecuciones.
+- `configuraciones_app` pasa a ser la fuente de verdad pública para anuncios remotos mediante la clave `app_remote_announcements`, reutilizando `backend/admin/app_config.php`.
+
 ## [2026-05-18] - Sesión robusta y arranque seguro
 
 ### Flutter App
@@ -336,7 +354,7 @@ docs/architecture/
 **Próximo paso**: Refactorizar otros features con misma estructura
 ## 2026-05-30 - Preparacion migracion VPS viaxcol.online
 
-- Se agrego `scripts/migrate_viax_to_new_vps.sh` para orquestar por shell la migracion del servidor actual `76.13.114.194` al nuevo VPS Ubuntu 24 `168.231.71.225`.
+- Se agrego `scripts/migrate_viax_to_new_vps.sh` para orquestar por shell la migracion historica del VPS anterior al VPS que hoy es produccion `168.231.71.225`.
 - Se documento el runbook en `docs/architecture/vps-migration-viaxcol.md`, incluyendo alcance, reglas de seguridad y checklist de corte.
 - Se actualizo la skill local de Viax con el contexto autorizado del nuevo VPS, dominio `viaxcol.online` y politicas obligatorias para migrar sin borrar ni detener el servidor actual.
 - Se incluyo preparacion SSL con Certbot antes de activar configuraciones HTTPS copiadas al nuevo servidor.

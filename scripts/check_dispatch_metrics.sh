@@ -16,7 +16,7 @@ set -euo pipefail
 #   invalid     -> mensajes no parseables reales que llegaron al canal
 #   total       -> suma de offers + no_driver para el dia consultado
 
-SERVER="root@76.13.114.194"
+SERVER="root@168.231.71.225"
 TARGET_DATE="${1:-$(date +%Y-%m-%d)}"
 
 REMOTE_QUERY="TARGET_DATE='$TARGET_DATE'; \

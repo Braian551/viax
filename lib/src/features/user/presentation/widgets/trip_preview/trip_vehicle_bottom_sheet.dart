@@ -266,8 +266,17 @@ class TripVehicleBottomSheet extends StatelessWidget {
                       );
                     },
                     child: isLoading
-                        ? const _SheetBodySlot(
-                            key: ValueKey<String>('trip-preview-loading'),
+                        ? _SheetBodySlot(
+                            key: const ValueKey<String>(
+                              'trip-preview-loading',
+                            ),
+                            // Reusar el mismo scroll del sheet mantiene el
+                            // shimmer visible y evita que el drag pierda su
+                            // acople mientras se refrescan las opciones.
+                            child: _VehicleLoadingList(
+                              isDark: isDark,
+                              scrollController: scrollController,
+                            ),
                           )
                         : noVehiclesAvailable
                         ? _SheetBodySlot(
@@ -483,8 +492,12 @@ class _SheetGrabHeader extends StatelessWidget {
 
 class _VehicleLoadingList extends StatelessWidget {
   final bool isDark;
+  final ScrollController scrollController;
 
-  const _VehicleLoadingList({required this.isDark});
+  const _VehicleLoadingList({
+    required this.isDark,
+    required this.scrollController,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -495,7 +508,10 @@ class _VehicleLoadingList extends StatelessWidget {
       highlightColor: palette.highlightColor,
       period: const Duration(milliseconds: 1400),
       child: ListView.separated(
-        physics: const NeverScrollableScrollPhysics(),
+        controller: scrollController,
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
         itemCount: 4,
         separatorBuilder: (context, index) => const SizedBox(height: 12),
@@ -671,30 +687,42 @@ class _SheetShimmerPalette {
 
   factory _SheetShimmerPalette.of(BuildContext context, {required bool isDark}) {
     final colorScheme = Theme.of(context).colorScheme;
+    final sheetSurface = isDark
+        ? colorScheme.surfaceContainerLow
+        : colorScheme.surface;
+    final cardSurfaceBase = isDark
+        ? colorScheme.surfaceContainerHigh
+        : colorScheme.surfaceContainerLow;
+    final shimmerBase = Color.alphaBlend(
+      colorScheme.onSurface.withValues(alpha: isDark ? 0.08 : 0.03),
+      cardSurfaceBase,
+    );
+    final shimmerHighlight = Color.alphaBlend(
+      colorScheme.onSurface.withValues(alpha: isDark ? 0.18 : 0.07),
+      isDark ? colorScheme.surfaceBright : colorScheme.surfaceContainerLowest,
+    );
+    final elevatedCardSurface = Color.alphaBlend(
+      colorScheme.onSurface.withValues(alpha: isDark ? 0.04 : 0.015),
+      cardSurfaceBase,
+    );
 
     return _SheetShimmerPalette(
-      baseColor: isDark
-          ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.92)
-          : colorScheme.surfaceContainerHighest.withValues(alpha: 0.96),
-      highlightColor: isDark
-          ? colorScheme.surfaceBright.withValues(alpha: 0.96)
-          : colorScheme.surfaceContainerLowest,
-      cardSurface: isDark
-          ? colorScheme.surfaceContainerHigh
-          : colorScheme.surfaceContainerLow,
+      // En oscuro el shimmer necesita más separación tonal para no fundirse
+      // con el fondo del panel durante los refrescos del drag.
+      baseColor: shimmerBase,
+      highlightColor: shimmerHighlight,
+      cardSurface: elevatedCardSurface,
       selectedSurface: Color.alphaBlend(
-        AppColors.primary.withValues(alpha: isDark ? 0.14 : 0.08),
-        isDark ? colorScheme.surfaceContainerHigh : colorScheme.surface,
+        AppColors.primary.withValues(alpha: isDark ? 0.2 : 0.08),
+        elevatedCardSurface,
       ),
       borderColor: colorScheme.outlineVariant.withValues(
-        alpha: isDark ? 0.44 : 0.35,
+        alpha: isDark ? 0.56 : 0.35,
       ),
       selectedBorderColor: AppColors.primary.withValues(
-        alpha: isDark ? 0.76 : 0.9,
+        alpha: isDark ? 0.82 : 0.9,
       ),
-      sheetSurface: isDark
-          ? colorScheme.surfaceContainerLow
-          : colorScheme.surface,
+      sheetSurface: sheetSurface,
     );
   }
 }
@@ -736,16 +764,13 @@ class _SkeletonBlock extends StatelessWidget {
 }
 
 class _SheetBodySlot extends StatelessWidget {
-  const _SheetBodySlot({super.key, this.child});
+  const _SheetBodySlot({super.key, required this.child});
 
-  final Widget? child;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return child ??
-        _VehicleLoadingList(
-          isDark: Theme.of(context).brightness == Brightness.dark,
-        );
+    return child;
   }
 }
 

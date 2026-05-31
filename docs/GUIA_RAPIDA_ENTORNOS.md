@@ -6,23 +6,24 @@
 - Ruta backend: `C:\laragon\www\viax\backend`
 
 ## Producción
-- Base URL: `http://76.13.114.194`
-- SSH: `ssh root@76.13.114.194`
+- Base URL: `http://168.231.71.225`
+- SSH: `ssh root@168.231.71.225`
 - Ruta backend: `/var/www/viax/backend`
 
 ## Cambio rápido
 1. `app_config.dart`: development/production.
 2. `API_BASE_URL`:
    - Local: `http://localhost/viax/backend`
-   - VPS: `http://76.13.114.194`
+   - VPS: `http://168.231.71.225`
 
 ## Verificación
 - Local: `http://localhost/viax/backend/health.php`
-- Producción: `http://76.13.114.194/health.php`
+- Producción: `http://168.231.71.225/health.php`
 
 ## Comandos clave producción
-- `ssh root@76.13.114.194`
+- `ssh root@168.231.71.225`
 - `cd /var/www/viax/backend`
 - `composer install --no-dev --optimize-autoloader`
-- `php migrations/run_migrations.php`
-- `curl http://76.13.114.194/health.php`
+- `php scripts/check_pending_migrations.php`
+- `php scripts/run_migrations.php` solo si hay migraciones pendientes
+- `curl http://168.231.71.225/health.php`

@@ -14,7 +14,7 @@
 #   errors        -> errores de calculo - debe ser 0 en produccion sana
 #   total         -> total de solicitudes procesadas
 
-SERVER="root@76.13.114.194"
+SERVER="root@168.231.71.225"
 DATE="${1:-$(date +%Y-%m-%d)}"
 
 echo "=== METRICAS PRICING-SERVICE - $DATE ==="

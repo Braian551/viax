@@ -2,8 +2,8 @@
 
 ## Estado actual
 - Entorno local: Laragon con `http://localhost/viax/backend`
-- Entorno producción: VPS `http://76.13.114.194`
-- Acceso producción: `ssh root@76.13.114.194`
+- Entorno producción: VPS `http://168.231.71.225`
+- Acceso producción: `ssh root@168.231.71.225`
 
 ## Archivos clave
 - `backend/config/database.php`
@@ -13,10 +13,11 @@
 
 ## Verificación
 - Local: `http://localhost/viax/backend/health.php`
-- Producción: `http://76.13.114.194/health.php`
+- Producción: `http://168.231.71.225/health.php`
 
 ## Nota
 - Se retiraron referencias antiguas de despliegue para mantener una única referencia de producción (VPS).
+- El VPS anterior queda solo como referencia histórica del servidor anterior.
 
 ## Actualización 2026-03-08 (Tarifas mototaxi)
 - Endpoint ajustado: `backend/company/pricing.php`.

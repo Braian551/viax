@@ -18,7 +18,7 @@
 - [Mapbox](mapbox/MAPBOX_SETUP.md)
 
 ## Produccion oficial
-- Host: `76.13.114.194`
-- SSH: `ssh root@76.13.114.194`
-- Backend URL: `http://76.13.114.194`
+- Host: `168.231.71.225`
+- SSH: `ssh root@168.231.71.225`
+- Backend URL: `http://168.231.71.225`
 - Backend path: `/var/www/viax/backend`

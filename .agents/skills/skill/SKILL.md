@@ -586,25 +586,14 @@ SECURITY POLICY (MANDATORY):
 
 ---
 
-# PRODUCTION SSH CONTEXT (AUTHORIZED)
+# CURRENT PRODUCTION SSH CONTEXT (AUTHORIZED)
 
-For this Viax production environment, use:
+For the current Viax production environment, use:
 
-ssh root@76.13.114.194
+ssh root@168.231.71.225
 
 The user has explicitly authorized backend updates on this host.
 All remaining security rules in this skill remain mandatory.
-
----
-
-# NEW VPS MIGRATION CONTEXT (AUTHORIZED)
-
-When the user requests migration of the full Viax backend infrastructure to the
-new VPS, use this destination:
-
-```bash
-ssh root@168.231.71.225
-```
 
 Domain context:
 
@@ -612,36 +601,24 @@ Domain context:
 viaxcol.online -> 168.231.71.225
 ```
 
-The old/current server remains:
+---
+
+# LEGACY VPS CONTEXT (HISTORICAL)
+
+The previous Viax production server was:
 
 ```bash
-ssh root@76.13.114.194
+ssh root@VPS_ANTERIOR
 ```
 
-Migration policy (MANDATORY):
+Do not treat the legacy VPS as the current production VPS.
+Use it only if the user explicitly requests a historical comparison,
+rollback review, or residual migration task against the legacy server.
 
-* The old server is the source of truth until the user confirms final cutover.
-* Do not delete, wipe, stop, or mutate destructive state on the old server.
-* Do not run Git commands on either server.
-* Prefer shell orchestration with the project script:
-  `bash scripts/migrate_viax_to_new_vps.sh --dry-run`
-  before any real execution.
-* Run `--apply` only after dry-run review or explicit user authorization.
-* Migration must include backend files, services, Docker assets, PostgreSQL data,
-  Redis snapshot, workers, Supervisor configs, Nginx configs, SSL readiness,
-  packages and validation.
-* For `viaxcol.online`, prepare Let's Encrypt on the new VPS before enabling
-  copied HTTPS Nginx configs when `/etc/letsencrypt/live/viaxcol.online/` does
-  not exist.
-* The target database must be empty before restore. If the target database has
-  tables, stop and ask for explicit approval before any overwrite strategy.
-* Always create a preventive backup of target `/var/www/viax` when it exists.
-* Redis migration must use a validated snapshot (`redis-cli SAVE` + `dump.rdb`)
-  and preserve any existing target snapshot before replacement.
-* After migration, verify: `redis-cli ping`, `supervisorctl status`, `nginx -t`,
-  `curl http://127.0.0.1/health.php`, and HTTPS for `viaxcol.online`.
-* Completion is valid only when the old server remains intact and the new server
-  passes health checks.
+If a historical migration review is required, treat:
+
+- `root@VPS_ANTERIOR` as legacy source/reference
+- `root@168.231.71.225` as current production destination
 
 Operational documentation:
 
@@ -1011,7 +988,7 @@ viax/
 └── scripts/          -> Scripts de utilidad del proyecto.
 ```
 
-## Rutas en produccion (VPS 76.13.114.194)
+## Rutas en produccion (VPS actual 168.231.71.225)
 
 ```text
 /var/www/viax/backend/           -> Core PHP desplegado
@@ -1052,16 +1029,16 @@ este flujo exacto:
 	`node --check services/{nombre}/src/*.js`
 
 2. Subir solo archivos modificados:
-	`scp services/{nombre}/src/{archivo}.js root@76.13.114.194:/var/www/viax/services/{nombre}/src/`
+   `scp services/{nombre}/src/{archivo}.js root@168.231.71.225:/var/www/viax/services/{nombre}/src/`
 
 3. Rebuild de imagen en servidor:
-	`ssh root@76.13.114.194 'cd /var/www/viax/services/{nombre} && docker build -t viax-{nombre}:latest .'`
+   `ssh root@168.231.71.225 'cd /var/www/viax/services/{nombre} && docker build -t viax-{nombre}:latest .'`
 
 4. Reiniciar contenedor:
-	`ssh root@76.13.114.194 'cd /var/www/viax/services/{nombre} && docker compose down && docker compose up -d'`
+   `ssh root@168.231.71.225 'cd /var/www/viax/services/{nombre} && docker compose down && docker compose up -d'`
 
 5. Verificar subscriber y logs:
-	`ssh root@76.13.114.194 'redis-cli PUBSUB NUMSUB dispatch:trip_queue && docker logs viax_{nombre}_service --tail 10'`
+   `ssh root@168.231.71.225 'redis-cli PUBSUB NUMSUB dispatch:trip_queue && docker logs viax_{nombre}_service --tail 10'`
 
 NO ejecutar `deploy.sh` para cambios en microservicios Node.
 `deploy.sh` es exclusivo del backend PHP.

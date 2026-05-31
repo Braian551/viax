@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:viax/src/global/announcements/announcement_models.dart';
 import 'package:viax/src/global/announcements/announcement_registry.dart';
+import 'package:viax/src/global/announcements/remote_announcement_service.dart';
 import 'package:viax/src/global/announcements/announcement_storage.dart';
 
 class AppAnnouncementGate extends StatefulWidget {
@@ -37,7 +38,15 @@ class _AppAnnouncementGateState extends State<AppAnnouncementGate> {
     }
 
     _evaluationStarted = true;
-    final candidates = AppAnnouncementRegistry.enabledFor(widget.viewer);
+    final localCandidates = AppAnnouncementRegistry.enabledFor(widget.viewer);
+    final remoteCandidates = await RemoteAnnouncementService.enabledFor(
+      widget.viewer,
+    );
+    if (!mounted) {
+      return;
+    }
+
+    final candidates = _mergeCandidates(localCandidates, remoteCandidates);
 
     for (final announcement in candidates) {
       final shouldShow = await _storage.shouldShow(announcement);
@@ -61,6 +70,20 @@ class _AppAnnouncementGateState extends State<AppAnnouncementGate> {
         await _storage.markSeen(announcement);
       }
     }
+  }
+
+  List<AppAnnouncement> _mergeCandidates(
+    List<AppAnnouncement> localCandidates,
+    List<AppAnnouncement> remoteCandidates,
+  ) {
+    final merged = <String, AppAnnouncement>{
+      for (final announcement in localCandidates) announcement.id: announcement,
+      for (final announcement in remoteCandidates) announcement.id: announcement,
+    };
+
+    final items = merged.values.toList(growable: false);
+    items.sort((left, right) => right.priority.compareTo(left.priority));
+    return items;
   }
 
   Future<bool> _presentAnnouncement(AppAnnouncement announcement) async {

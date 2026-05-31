@@ -1,22 +1,24 @@
-# Migracion de infraestructura Viax a nuevo VPS
+# Migracion de infraestructura Viax al VPS actual
 
 Fecha: 2026-05-30
 
 ## Contexto
 
-El dominio `viaxcol.online` ya apunta al nuevo VPS Ubuntu LTS 24:
+El VPS actual de produccion de Viax es el Ubuntu LTS 24:
 
 ```text
 root@168.231.71.225
 ```
 
-El servidor actual de produccion sigue siendo la fuente de verdad durante la preparacion:
+El dominio `viaxcol.online` apunta a este mismo servidor.
+
+El VPS anterior queda solo como referencia historica del origen de migracion:
 
 ```text
-root@76.13.114.194
+root@VPS_ANTERIOR
 ```
 
-La migracion debe preparar el nuevo servidor y copiar infraestructura, codigo, base de datos, Redis, workers, servicios, Docker, Nginx y Supervisor sin borrar nada del servidor actual.
+Este documento queda como runbook historico de la migracion que llevo la operacion a `168.231.71.225` sin borrar ni apagar el servidor anterior durante el corte.
 
 La app movil queda apuntando por defecto a:
 
@@ -27,7 +29,7 @@ API_BASE_URL=https://viaxcol.online/api
 `https://viaxcol.online/` sirve el sitio web publico.
 El backend expuesto para la app y clientes HTTP queda bajo `https://viaxcol.online/api/`.
 
-## Script operativo
+## Script operativo historico
 
 El script principal esta en:
 
@@ -36,10 +38,10 @@ bash scripts/migrate_viax_to_new_vps.sh --dry-run
 bash scripts/migrate_viax_to_new_vps.sh --apply
 ```
 
-Variables admitidas:
+Variables admitidas en el proceso historico de migracion:
 
 ```bash
-SOURCE_HOST=root@76.13.114.194
+SOURCE_HOST=root@VPS_ANTERIOR
 TARGET_HOST=root@168.231.71.225
 DOMAIN=viaxcol.online
 LETSENCRYPT_EMAIL=admin@viaxcol.online
@@ -50,7 +52,7 @@ TARGET_APP_DIR=/var/www/viax
 ## Reglas de seguridad
 
 - No ejecutar Git en ningun servidor.
-- No borrar ni apagar el servidor origen.
+- No borrar ni apagar el servidor origen mientras se valide el nuevo VPS.
 - Ejecutar primero `--dry-run` y revisar cada accion.
 - Antes de copiar archivos, crear respaldo del destino si ya existe `/var/www/viax`.
 - La base de datos destino debe estar vacia; si ya tiene tablas, el script se detiene.
@@ -81,9 +83,9 @@ No incluido automaticamente:
 - Borrar datos del servidor anterior.
 - Forzar restauracion sobre una base destino con tablas.
 - Resolver bloqueos externos de Certbot, limites de Let's Encrypt o problemas de DNS/puerto 80.
-- Cambios de DNS, porque el dominio ya apunta al nuevo VPS segun el contexto operativo.
+- Cambios de DNS posteriores, porque `viaxcol.online` ya quedo apuntando al VPS actual segun el contexto operativo.
 
-## Checklist de corte
+## Checklist historico de corte
 
 1. Ejecutar `bash scripts/migrate_viax_to_new_vps.sh --dry-run`.
 2. Revisar paquetes, rutas, dominio y servicios detectados.
@@ -96,3 +98,9 @@ No incluido automaticamente:
 9. Validar endpoints criticos bajo `/api/` con errores de validacion, no errores 5xx.
 10. Ejecutar `flutter analyze` despues del cambio de `AppConfig`.
 11. Mantener el servidor anterior intacto hasta confirmar estabilidad.
+
+## Estado vigente
+
+- Produccion actual: `root@168.231.71.225`
+- Dominio operativo: `viaxcol.online`
+- VPS anterior/historico: `root@VPS_ANTERIOR`

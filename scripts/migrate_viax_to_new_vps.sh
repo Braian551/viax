@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Migra infraestructura Viax del VPS actual al VPS nuevo sin borrar el servidor origen.
 # Uso seguro:
-#   bash scripts/migrate_viax_to_new_vps.sh --dry-run
-#   bash scripts/migrate_viax_to_new_vps.sh --apply
+#   SOURCE_HOST=root@VPS_LEGADO bash scripts/migrate_viax_to_new_vps.sh --dry-run
+#   SOURCE_HOST=root@VPS_LEGADO bash scripts/migrate_viax_to_new_vps.sh --apply
 #
 # Este script esta pensado para ejecutarse desde una terminal tipo bash con ssh/scp disponibles.
+# SOURCE_HOST debe indicarse de forma explicita porque la migracion desde el VPS legado
+# es un proceso historico y no debe depender de una IP antigua hardcodeada.
 
 set -euo pipefail
 
-SOURCE_HOST="${SOURCE_HOST:-root@76.13.114.194}"
+SOURCE_HOST="${SOURCE_HOST:-}"
 TARGET_HOST="${TARGET_HOST:-root@168.231.71.225}"
 DOMAIN="${DOMAIN:-viaxcol.online}"
 LETSENCRYPT_EMAIL="${LETSENCRYPT_EMAIL:-admin@$DOMAIN}"
@@ -26,6 +28,11 @@ SCP_OPTS=(-o StrictHostKeyChecking=accept-new)
 
 if [[ "$MODE" != "--dry-run" && "$MODE" != "--apply" ]]; then
   echo "Uso: $0 --dry-run | --apply"
+  exit 2
+fi
+
+if [[ -z "$SOURCE_HOST" ]]; then
+  echo "Debes definir SOURCE_HOST con el VPS legado de origen para usar este script historico."
   exit 2
 fi
 

@@ -6,7 +6,7 @@
 #   bash scripts/check_tracking_metrics.sh            -> metricas de hoy
 #   bash scripts/check_tracking_metrics.sh 2026-05-03 -> fecha especifica
 
-SERVER="root@76.13.114.194"
+SERVER="root@168.231.71.225"
 DATE="${1:-$(date +%Y-%m-%d)}"
 
 echo "=== METRICAS TRACKING-SERVICE - $DATE ==="
