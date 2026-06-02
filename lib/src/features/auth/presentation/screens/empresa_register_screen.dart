@@ -49,6 +49,7 @@ class _EmpresaRegisterScreenState extends State<EmpresaRegisterScreen> {
   List<City> _cities = [];
   Department? _selectedDepartment;
   City? _selectedCity;
+  final List<Map<String, String>> _operationMunicipalities = [];
   bool _isLoadingDepartments = false;
   bool _isLoadingCities = false;
 
@@ -223,6 +224,11 @@ class _EmpresaRegisterScreenState extends State<EmpresaRegisterScreen> {
           _showError('Selecciona un municipio');
           return false;
         }
+        _ensurePrimaryOperationMunicipality();
+        if (_operationMunicipalities.isEmpty) {
+          _showError('Agrega al menos un municipio de operación');
+          return false;
+        }
         return true;
       case 3: // Representante
         if (_representanteNombreController.text.trim().isEmpty) {
@@ -283,6 +289,7 @@ class _EmpresaRegisterScreenState extends State<EmpresaRegisterScreen> {
         direccion: _direccionController.text.trim(),
         municipio: _selectedCity?.name ?? '', // Use selected city name
         departamento: _selectedDepartment?.name ?? '', // Use selected department name
+        municipiosOperacion: _operationMunicipalities,
         representanteNombre: _representanteNombreController.text.trim(),
         representanteApellido: _representanteApellidoController.text.trim(),
         representanteTelefono: _normalizedPhone(
@@ -461,6 +468,76 @@ class _EmpresaRegisterScreenState extends State<EmpresaRegisterScreen> {
       dialCode: country.dialCode,
       rawPhone: controller.text,
     );
+  }
+
+  void _ensurePrimaryOperationMunicipality() {
+    final department = _selectedDepartment?.name;
+    final city = _selectedCity?.name;
+    if (department == null || city == null) return;
+
+    final exists = _operationMunicipalities.any(
+      (item) => item['departamento'] == department && item['municipio'] == city,
+    );
+    if (!exists) {
+      _operationMunicipalities.insert(0, {
+        'departamento': department,
+        'municipio': city,
+      });
+    }
+  }
+
+  Future<void> _addOperationMunicipality() async {
+    if (_departments.isEmpty) {
+      await _loadDepartments();
+    }
+    if (!mounted || _departments.isEmpty) return;
+
+    Department? selectedDepartment;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => SearchableDropdownSheet<Department>(
+        title: 'Departamento de operación',
+        items: _departments,
+        itemLabel: (dep) => dep.name,
+        onSelected: (dep) => selectedDepartment = dep,
+        searchHint: 'Buscar departamento...',
+      ),
+    );
+    final department = selectedDepartment;
+    if (department == null || !mounted) return;
+
+    final cities = await _locationService.getCitiesByDepartment(department.id);
+    if (!mounted || cities.isEmpty) return;
+
+    City? selectedCity;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => SearchableDropdownSheet<City>(
+        title: 'Municipio de operación',
+        items: cities,
+        itemLabel: (city) => city.name,
+        onSelected: (city) => selectedCity = city,
+        searchHint: 'Buscar municipio...',
+      ),
+    );
+    final city = selectedCity;
+    if (city == null) return;
+
+    setState(() {
+      final exists = _operationMunicipalities.any(
+        (item) => item['departamento'] == department.name && item['municipio'] == city.name,
+      );
+      if (!exists) {
+        _operationMunicipalities.add({
+          'departamento': department.name,
+          'municipio': city.name,
+        });
+      }
+    });
   }
 
   @override
@@ -993,12 +1070,88 @@ class _EmpresaRegisterScreenState extends State<EmpresaRegisterScreen> {
           onChanged: (newValue) {
             setState(() {
               _selectedCity = newValue;
+              _ensurePrimaryOperationMunicipality();
             });
           },
         ),
 
+        _buildOperationMunicipalitiesSection(isDark),
+
         const SizedBox(height: 20),
       ],
+    );
+  }
+
+  Widget _buildOperationMunicipalitiesSection(bool isDark) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final primaryDepartment = _selectedDepartment?.name;
+    final primaryCity = _selectedCity?.name;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark
+            ? colorScheme.surface.withValues(alpha: 0.85)
+            : colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.travel_explore_rounded, color: colorScheme.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Lugares de operación',
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _addOperationMunicipality,
+                icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+                label: const Text('Agregar'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_operationMunicipalities.isEmpty)
+            Text(
+              'Agrega los municipios donde tu empresa prestará servicio.',
+              style: textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _operationMunicipalities.map((item) {
+                final isPrimary = item['departamento'] == primaryDepartment &&
+                    item['municipio'] == primaryCity;
+                return InputChip(
+                  label: Text('${item['municipio']} · ${item['departamento']}'),
+                  avatar: Icon(
+                    isPrimary ? Icons.home_work_outlined : Icons.location_city_outlined,
+                    size: 18,
+                  ),
+                  onDeleted: isPrimary
+                      ? null
+                      : () {
+                          setState(() => _operationMunicipalities.remove(item));
+                        },
+                );
+              }).toList(),
+            ),
+        ],
+      ),
     );
   }
 

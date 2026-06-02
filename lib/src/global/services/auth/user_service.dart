@@ -517,6 +517,42 @@ class UserService {
     return null;
   }
 
+  static Map<String, dynamic> _mergeResolvedSessionData(
+    Map<String, dynamic> session,
+    Map<String, dynamic> resolvedUser,
+  ) {
+    final merged = Map<String, dynamic>.from(session)..addAll(resolvedUser);
+    _mergeAuthTokens(merged, session);
+
+    final resolvedRole = normalizeUserRole(merged['tipo_usuario']);
+    if (resolvedRole != null) {
+      merged['tipo_usuario'] = resolvedRole;
+    }
+
+    return merged;
+  }
+
+  static Future<Map<String, dynamic>?> reconcileActiveSession() async {
+    final session = await getActiveSession();
+    if (session == null) {
+      return null;
+    }
+
+    final profile = await getProfile(
+      userId: session['id'] as int?,
+      email: session['email'] as String?,
+    );
+
+    if (profile != null && profile['success'] == true && profile['user'] is Map) {
+      final resolvedUser = Map<String, dynamic>.from(profile['user'] as Map);
+      final mergedSession = _mergeResolvedSessionData(session, resolvedUser);
+      await saveActiveSession(mergedSession);
+      return mergedSession;
+    }
+
+    return session;
+  }
+
   static Future<int?> getCurrentEmpresaId() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getInt(_kUserEmpresaId);

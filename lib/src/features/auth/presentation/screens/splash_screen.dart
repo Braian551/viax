@@ -206,7 +206,9 @@ class _SplashScreenState extends State<SplashScreen>
     _configureStartupFlow();
   }
 
-  Future<_StartupRouteDecision> _resolveStartupRouteDecision() async {
+  Future<_StartupRouteDecision> _resolveStartupRouteDecision({
+    Map<String, dynamic>? resolvedSession,
+  }) async {
     final prefs = await SharedPreferences.getInstance();
     final onboardingCompleted = prefs.getBool('onboarding_completed') ?? false;
 
@@ -214,7 +216,7 @@ class _SplashScreenState extends State<SplashScreen>
       return const _StartupRouteDecision(RouteNames.onboarding);
     }
 
-    final session = await UserService.getActiveSession();
+    final session = resolvedSession ?? await UserService.getActiveSession();
     if (session == null) {
       return const _StartupRouteDecision(RouteNames.welcome);
     }
@@ -324,7 +326,7 @@ class _SplashScreenState extends State<SplashScreen>
     }
 
     // 1. Obtener sesión actual (para fallback de IDs)
-    final session = await UserService.getActiveSession();
+    final session = await UserService.reconcileActiveSession();
     int? sessionUserId;
     String? sessionUserRole;
 
@@ -552,7 +554,10 @@ class _SplashScreenState extends State<SplashScreen>
 
     if (!mounted || !_isCurrentRoute) return;
 
-    final startupDecision = await _resolveStartupRouteDecision();
+    // La ruta final se decide con la sesión reconciliada después de cargar todo.
+    final startupDecision = await _resolveStartupRouteDecision(
+      resolvedSession: session,
+    );
     _navigateToStartupDecision(startupDecision);
   }
 

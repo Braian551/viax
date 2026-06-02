@@ -16,6 +16,7 @@ class EmpresaRegisterService {
     String? direccion,
     String? municipio,
     String? departamento,
+    List<Map<String, String>>? municipiosOperacion,
     required String representanteNombre,
     required String representanteApellido, // New required parameter
     String? representanteTelefono,
@@ -50,6 +51,9 @@ class EmpresaRegisterService {
         if (direccion != null && direccion.isNotEmpty) request.fields['direccion'] = direccion;
         if (municipio != null && municipio.isNotEmpty) request.fields['municipio'] = municipio;
         if (departamento != null && departamento.isNotEmpty) request.fields['departamento'] = departamento;
+        if (municipiosOperacion != null && municipiosOperacion.isNotEmpty) {
+          request.fields['municipios_operacion'] = json.encode(municipiosOperacion);
+        }
         if (representanteTelefono != null && representanteTelefono.isNotEmpty) {
           request.fields['representante_telefono'] = representanteTelefono;
         }
@@ -97,6 +101,9 @@ class EmpresaRegisterService {
         if (direccion != null && direccion.isNotEmpty) body['direccion'] = direccion;
         if (municipio != null && municipio.isNotEmpty) body['municipio'] = municipio;
         if (departamento != null && departamento.isNotEmpty) body['departamento'] = departamento;
+        if (municipiosOperacion != null && municipiosOperacion.isNotEmpty) {
+          body['municipios_operacion'] = municipiosOperacion;
+        }
         if (representanteTelefono != null && representanteTelefono.isNotEmpty) {
           body['representante_telefono'] = representanteTelefono;
         }
