@@ -428,7 +428,15 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
       backgroundColor: Colors.transparent,
       builder: (context) => UserEditSheet(
         user: user,
-        onSave: (nombre, apellido, telefono, tipoUsuario, empresaId, empresaNombre) async {
+        onSave: (
+          nombre,
+          apellido,
+          telefono,
+          tipoUsuario,
+          empresaId,
+          empresaNombre,
+          confirmRoleDowngrade,
+        ) async {
           final success = await provider.updateUser(
             userId: user['id'],
             nombre: nombre,
@@ -437,6 +445,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
             tipoUsuario: tipoUsuario,
             empresaId: empresaId,
             empresaNombre: empresaNombre,
+            confirmRoleDowngrade: confirmRoleDowngrade,
           );
           
           

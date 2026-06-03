@@ -305,6 +305,8 @@ class _SplashScreenState extends State<SplashScreen>
       '[TripRecovery] ts=${recoveryStartedAt.toIso8601String()} tripId=0 latency_ms=0 result=start',
     );
 
+    Map<String, dynamic>? session;
+
     // Esperar la animación completa solo en el primer arranque.
     if (!skipAnimationDelay) {
       await Future.delayed(const Duration(milliseconds: 3000));
@@ -314,7 +316,11 @@ class _SplashScreenState extends State<SplashScreen>
     if (!_isCurrentRoute) return;
 
     if (skipAnimationDelay) {
-      final startupDecision = await _resolveStartupRouteDecision();
+      // Reconciliar primero evita redirigir con un rol obsoleto guardado en cache.
+      session = await UserService.reconcileActiveSession();
+      final startupDecision = await _resolveStartupRouteDecision(
+        resolvedSession: session,
+      );
       final savedTrip = await TripPersistenceService().getActiveTrip();
 
       if (!mounted || !_isCurrentRoute) return;
@@ -326,7 +332,7 @@ class _SplashScreenState extends State<SplashScreen>
     }
 
     // 1. Obtener sesión actual (para fallback de IDs)
-    final session = await UserService.reconcileActiveSession();
+    session ??= await UserService.reconcileActiveSession();
     int? sessionUserId;
     String? sessionUserRole;
 

@@ -46,6 +46,7 @@ class AdminUserRepositoryImpl implements AdminUserRepository {
     bool? esActivo,
     bool? esVerificado,
     int? empresaId,
+    bool confirmRoleDowngrade = false,
   }) async {
     try {
       final result = await remoteDataSource.updateUser(
@@ -58,6 +59,7 @@ class AdminUserRepositoryImpl implements AdminUserRepository {
         esActivo: esActivo,
         esVerificado: esVerificado,
         empresaId: empresaId,
+        confirmRoleDowngrade: confirmRoleDowngrade,
       );
       return Right(result);
     } on ServerException catch (e) {

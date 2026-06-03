@@ -35,6 +35,7 @@ import 'package:viax/src/global/services/active_trip_navigation_service.dart';
 import 'package:viax/src/global/widgets/map_focus_button.dart';
 import '../../services/conductor_background_session_service.dart';
 import 'package:viax/src/global/services/country_availability_service.dart';
+import 'package:viax/src/core/realtime/realtime_service.dart';
 
 /// Pantalla principal del conductor - Diseño profesional y minimalista
 /// Inspirado en Uber/Didi pero con identidad propia
@@ -72,6 +73,9 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
 
   // Variables para búsqueda de solicitudes
   bool _isSearchingRequests = false;
+  bool _isOpeningIncomingRequest = false;
+  RealtimeSubscription? _driverRealtimeSub;
+  StreamSubscription<RealtimeEvent>? _driverRealtimeStreamSub;
 
   // Variables para zonas de demanda (surge pricing)
   List<DemandZone> _demandZones = [];
@@ -114,6 +118,7 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
     _loadUnreadNotifications();
     _startNotificationPolling();
     _initializeBackgroundSessionGuards();
+    _bindDriverRealtimeOffers();
 
     // Cargar datos iniciales sin forzar estado de mapa listo.
     Future.delayed(const Duration(milliseconds: 300), () {
@@ -376,6 +381,89 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
         _isOnline = false;
         _isSearchingRequests = false;
       });
+    }
+  }
+
+  void _bindDriverRealtimeOffers() {
+    final conductorId = _conductorUserId;
+    if (conductorId == null) return;
+
+    _driverRealtimeStreamSub?.cancel();
+    _driverRealtimeSub?.cancel();
+
+    _driverRealtimeSub = RealtimeService.instance.subscribeToDriver(conductorId);
+    if (_driverRealtimeSub?.isWebSocketBacked != true) {
+      return;
+    }
+
+    _driverRealtimeStreamSub = _driverRealtimeSub!.stream.listen(
+      _handleDriverRealtimeEvent,
+      onError: (error) {
+        debugPrint('❌ Error realtime conductor: $error');
+      },
+    );
+  }
+
+  void _handleDriverRealtimeEvent(RealtimeEvent event) {
+    if (event.type != 'request.new') {
+      return;
+    }
+
+    unawaited(_openRealtimeOfferedRequest(event.payload));
+  }
+
+  // Resolver la oferta dirigida evita depender solo del polling legacy.
+  Future<void> _openRealtimeOfferedRequest(Map<String, dynamic> payload) async {
+    if (_isDisposed || !mounted || !_isOnline || _isOpeningIncomingRequest) {
+      return;
+    }
+
+    if ((ModalRoute.of(context)?.isCurrent ?? true) == false) {
+      return;
+    }
+
+    final conductorId = _conductorUserId;
+    final currentPosition = _currentPosition;
+    final payloadDriverId = _extractRequestId({
+      'id': payload['driver_id'],
+    });
+    final requestId = _extractRequestId({
+      'id': payload['request_id'] ?? payload['trip_id'],
+    });
+
+    if (conductorId == null || currentPosition == null || requestId == null) {
+      return;
+    }
+
+    if (payloadDriverId != null && payloadDriverId != conductorId) {
+      return;
+    }
+
+    _isOpeningIncomingRequest = true;
+    try {
+      final request = await TripRequestSearchService.fetchRequestById(
+        conductorId: conductorId,
+        currentLat: currentPosition.latitude,
+        currentLng: currentPosition.longitude,
+        requestId: requestId,
+      );
+
+      if (!mounted || _isDisposed || request == null) {
+        return;
+      }
+
+      if (!_isAppInForeground) {
+        if (_backgroundModeEnabled) {
+          await _showTripRequestBackgroundNotification(request, 1);
+        }
+        return;
+      }
+
+      _onRequestsFound([request]);
+    } catch (e) {
+      debugPrint('❌ Error resolviendo oferta realtime: $e');
+    } finally {
+      _isOpeningIncomingRequest = false;
     }
   }
 
@@ -1162,6 +1250,8 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
   void dispose() {
     _isDisposed = true;
     WidgetsBinding.instance.removeObserver(this);
+    _driverRealtimeStreamSub?.cancel();
+    _driverRealtimeSub?.cancel();
     _pulseController.dispose();
     _connectionController.dispose();
     _fadeController.dispose();

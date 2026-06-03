@@ -25,6 +25,7 @@ abstract class AdminRemoteDataSource {
     bool? esActivo,
     bool? esVerificado,
     int? empresaId,
+    bool confirmRoleDowngrade = false,
   });
 
   Future<bool> deleteUser({
@@ -111,6 +112,7 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
     bool? esActivo,
     bool? esVerificado,
     int? empresaId,
+    bool confirmRoleDowngrade = false,
   }) async {
     final Map<String, dynamic> requestData = {
       'admin_id': adminId,
@@ -123,6 +125,7 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
     if (tipoUsuario != null) requestData['tipo_usuario'] = tipoUsuario;
     if (esActivo != null) requestData['es_activo'] = esActivo ? 1 : 0;
     if (esVerificado != null) requestData['es_verificado'] = esVerificado ? 1 : 0;
+    if (confirmRoleDowngrade) requestData['confirm_role_downgrade'] = true;
     if (empresaId != null) {
       // Para conductores, empresa_id es obligatorio (ya no se permite -1 para "sin empresa")
       // Valor -1 ahora significa "mantener empresa actual" no "sin empresa"
@@ -149,7 +152,10 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        return data['success'] == true;
+        if (data['success'] == true) {
+          return true;
+        }
+        throw ServerException(data['message']?.toString() ?? 'Error al actualizar usuario');
       } else {
         throw ServerException('Error al actualizar usuario: ${response.statusCode}');
       }

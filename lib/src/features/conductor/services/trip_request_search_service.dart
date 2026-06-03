@@ -76,6 +76,62 @@ class TripRequestSearchService {
     print('Cache de solicitudes procesadas limpiado');
   }
 
+  static Future<Map<String, dynamic>?> fetchRequestById({
+    required int conductorId,
+    required double currentLat,
+    required double currentLng,
+    required int requestId,
+  }) async {
+    if (_processedRequestIds.contains(requestId)) {
+      return null;
+    }
+
+    final response = await _postWithFallback(
+      path: '/conductor/get_solicitudes_pendientes.php',
+      body: {
+        'conductor_id': conductorId,
+        'latitud_actual': currentLat,
+        'longitud_actual': currentLng,
+        'radio_km': searchRadiusKm,
+        'request_id': requestId,
+      },
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception('Error del servidor: ${response.statusCode}');
+    }
+
+    final data = jsonDecode(response.body);
+    if (data['success'] != true) {
+      return null;
+    }
+
+    final solicitudes = _filterUnprocessedRequests(data['solicitudes']);
+    for (final solicitud in solicitudes) {
+      if (_extractRequestId(solicitud) == requestId) {
+        return solicitud;
+      }
+    }
+
+    return null;
+  }
+
+  static int? _extractRequestId(Map<String, dynamic> solicitud) {
+    final raw = solicitud['id'] ?? solicitud['solicitud_id'] ?? solicitud['request_id'];
+    if (raw is int) return raw;
+    if (raw is num) return raw.toInt();
+    return int.tryParse(raw?.toString() ?? '');
+  }
+
+  static List<Map<String, dynamic>> _filterUnprocessedRequests(dynamic rawSolicitudes) {
+    final solicitudes = List<Map<String, dynamic>>.from(rawSolicitudes ?? const <Map<String, dynamic>>[]);
+
+    return solicitudes.where((solicitud) {
+      final id = _extractRequestId(solicitud);
+      return id != null && !_processedRequestIds.contains(id);
+    }).toList();
+  }
+
   static Future<void> _searchRequests({
     required int conductorId,
     required double currentLat,
@@ -101,11 +157,9 @@ class TripRequestSearchService {
           final solicitudes = List<Map<String, dynamic>>.from(
             data['solicitudes'] ?? [],
           );
-          
-          final filteredSolicitudes = solicitudes.where((solicitud) {
-            final id = solicitud['id'] as int?;
-            return id != null && !_processedRequestIds.contains(id);
-          }).toList();
+          final filteredSolicitudes = _filterUnprocessedRequests(
+            data['solicitudes'],
+          );
           
           print('Encontradas ${solicitudes.length} solicitudes totales, ${filteredSolicitudes.length} nuevas');
           onRequestsFound(filteredSolicitudes);

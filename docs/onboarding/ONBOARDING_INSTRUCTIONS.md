@@ -28,11 +28,18 @@ final onboardingCompleted = false; // Siempre mostrará onboarding
 1. **Splash Screen** (3.5 segundos) - Logo con animación
 2. **Auth Wrapper** - Verifica:
    - Si es primera vez → **Onboarding**
-   - Si hay sesión activa → **Home**
+   - Si hay sesión activa → reconcilia el rol real con backend antes de redirigir
+   - Cliente → **Home**
+   - Conductor → **ConductorHome**
+   - Empresa/Admin/Soporte → su vista correspondiente
    - Si no hay sesión → **Welcome**
 3. **Onboarding** (5 pantallas con sliders)
 4. **Welcome/Login/Register** - Proceso de autenticación
 5. **Home** - Pantalla principal de la app
+
+## Nota de comportamiento
+
+- En relanzamientos sin animación larga, `SplashScreen` reconcilia la sesión antes del fast-path de navegación para evitar abrir la vista de cliente cuando el perfil backend ya cambió a conductor.
 
 ## Características del Onboarding
 

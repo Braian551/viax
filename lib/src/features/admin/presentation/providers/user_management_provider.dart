@@ -135,6 +135,7 @@ class AdminUserManagementProvider with ChangeNotifier {
     String? tipoUsuario,
     int? empresaId,
     String? empresaNombre,
+    bool confirmRoleDowngrade = false,
   }) async {
     _setLoading(true);
     
@@ -149,6 +150,7 @@ class AdminUserManagementProvider with ChangeNotifier {
         telefono: telefono,
         tipoUsuario: tipoUsuario,
         empresaId: empresaId,
+        confirmRoleDowngrade: confirmRoleDowngrade,
       );
 
       return result.fold(
@@ -170,9 +172,10 @@ class AdminUserManagementProvider with ChangeNotifier {
               if (tipoUsuario != null) updatedUser['tipo_usuario'] = tipoUsuario;
               
               if (empresaId != null && empresaId > 0) {
-                // Para conductores, empresa_id es obligatorio
-                // Solo actualizar si se proporciona un ID válido
                 updatedUser['empresa_id'] = empresaId;
+              } else if (empresaId != null && empresaId <= 0) {
+                updatedUser['empresa_id'] = null;
+                updatedUser['empresa_nombre'] = null;
               }
               if (empresaNombre != null) updatedUser['empresa_nombre'] = empresaNombre;
               
