@@ -1,21 +1,22 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_map/flutter_map.dart';
+import 'package:flutter_compass/flutter_compass.dart';
 import 'package:geolocator/geolocator.dart' as geo;
-import 'package:latlong2/latlong.dart';
-import 'package:viax/src/features/conductor/presentation/widgets/route_3d_overlay.dart';
+import 'package:latlong2/latlong.dart' as ll;
+import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
+import 'package:viax/src/features/conductor/presentation/widgets/active_trip/speed_indicator.dart';
 import 'package:viax/src/global/models/simple_location.dart';
-import 'package:viax/src/global/services/flutter_map_tile_provider_service.dart';
-import 'package:viax/src/global/services/mapbox_service.dart';
+import 'package:viax/src/global/services/app_secrets_service.dart';
 import 'package:viax/src/theme/app_colors.dart';
 
 /// Navegacion temporal de Lancha sobre la geometria fluvial ya calculada.
 ///
-/// Esta pantalla no crea viajes ni toca realtime/backend. Reutiliza el estilo
-/// de navegacion del conductor para seguir la ruta maritima localmente con GPS.
+/// Reutiliza el patron de viaje activo del conductor: Mapbox nativo, pitch 3D,
+/// puck con rumbo y camara en seguimiento. No crea viaje ni publica tracking.
 class TemporaryBoatNavigationScreen extends StatefulWidget {
   const TemporaryBoatNavigationScreen({
     super.key,
@@ -26,7 +27,7 @@ class TemporaryBoatNavigationScreen extends StatefulWidget {
 
   final SimpleLocation origin;
   final SimpleLocation destination;
-  final List<LatLng> routePoints;
+  final List<ll.LatLng> routePoints;
 
   @override
   State<TemporaryBoatNavigationScreen> createState() =>
@@ -34,18 +35,44 @@ class TemporaryBoatNavigationScreen extends StatefulWidget {
 }
 
 class _TemporaryBoatNavigationScreenState
-    extends State<TemporaryBoatNavigationScreen>
-    with SingleTickerProviderStateMixin {
-  final MapController _mapController = MapController();
-  final Distance _distance = const Distance();
-  late final AnimationController _pulseController;
-  StreamSubscription<geo.Position>? _positionSub;
+    extends State<TemporaryBoatNavigationScreen> {
+  static bool _mapboxInitialized = false;
+  static const String _routeSourceId = 'temporary-boat-route-source';
+  static const String _routeOutlineLayerId = 'temporary-boat-route-outline';
+  static const String _routeGlowLayerId = 'temporary-boat-route-glow';
+  static const String _routeLayerId = 'temporary-boat-route-line';
+  static const String _guideConnectorSourceId =
+      'temporary-boat-guide-connector-source';
+  static const String _guideConnectorLayerId =
+      'temporary-boat-guide-connector-layer';
+  static const String _destinationSourceId =
+      'temporary-boat-destination-source';
+  static const String _destinationLayerId = 'temporary-boat-destination-layer';
+  static const String _mapStyleUri = 'mapbox://styles/mapbox/streets-v12';
+  static const Duration _cameraUpdateThrottle = Duration(milliseconds: 900);
+  static const Duration _statusVisibleDuration = Duration(seconds: 5);
+  static const Duration _staleGpsNoticeCooldown = Duration(minutes: 2);
+  static const ll.Distance _distance = ll.Distance();
 
-  LatLng? _currentLocation;
+  MapboxMap? _mapboxMap;
+  StreamSubscription<geo.Position>? _positionSub;
+  StreamSubscription<CompassEvent>? _compassSub;
+  Timer? _staleLocationTimer;
+  Timer? _locationMessageTimer;
+  DateTime? _lastLocationAt;
+  DateTime? _lastStaleGpsNoticeAt;
+
+  ll.LatLng? _currentLocation;
+  ll.LatLng? _rawLocation;
   String? _locationMessage;
   bool _mapReady = false;
   bool _followUser = true;
   bool _is3DMode = true;
+  bool _mapError = false;
+  bool _isCameraAnimating = false;
+  double _currentSpeedKmh = 0;
+  double _currentHeading = 0;
+  DateTime _lastCameraUpdate = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
@@ -53,25 +80,104 @@ class _TemporaryBoatNavigationScreenState
     _currentLocation = widget.routePoints.isNotEmpty
         ? widget.routePoints.first
         : widget.origin.toLatLng();
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1500),
-      lowerBound: 0.85,
-      upperBound: 1.18,
-    )..repeat(reverse: true);
+    _rawLocation = _currentLocation;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _fitRoute();
       unawaited(_startLocationTracking());
+      _startCompassTracking();
+      _startStaleLocationWatch();
     });
   }
 
   @override
   void dispose() {
     _positionSub?.cancel();
-    _pulseController.dispose();
+    _compassSub?.cancel();
+    _staleLocationTimer?.cancel();
+    _locationMessageTimer?.cancel();
+    _disableLocationPuck();
+    _mapboxMap = null;
     super.dispose();
+  }
+
+  Future<void> _ensureMapboxInitialized() async {
+    if (_mapboxInitialized) return;
+    final token = AppSecretsService.instance.mapboxToken;
+    if (token.isNotEmpty) {
+      MapboxOptions.setAccessToken(token);
+      _mapboxInitialized = true;
+    }
+  }
+
+  Future<void> _onMapCreated(MapboxMap map) async {
+    await _ensureMapboxInitialized();
+    _mapboxMap = map;
+    await _hideMapOrnaments();
+  }
+
+  Future<void> _onStyleLoaded() async {
+    _mapReady = true;
+    _mapError = false;
+    await _enableLocationPuck();
+    await _drawBoatRoute();
+    await _drawDestinationMarker();
+    await _drawCurrentGuide();
+    await _moveCameraToNavigation(animated: false);
+    if (mounted) setState(() {});
+  }
+
+  void _onMapLoadError(MapLoadingErrorEventData eventData) {
+    if (!mounted) return;
+    if (eventData.type == MapLoadErrorType.TILE) {
+      _setLocationMessage('Conexion inestable: la ruta fluvial sigue activa.');
+      return;
+    }
+    setState(() {
+      _mapError = true;
+      _locationMessage = 'No se pudo cargar el mapa 3D.';
+    });
+  }
+
+  Future<void> _hideMapOrnaments() async {
+    final map = _mapboxMap;
+    if (map == null) return;
+    try {
+      await Future.wait([
+        map.compass.updateSettings(CompassSettings(enabled: false)),
+        map.scaleBar.updateSettings(ScaleBarSettings(enabled: false)),
+        map.logo.updateSettings(
+          LogoSettings(marginLeft: -100, marginBottom: -100),
+        ),
+        map.attribution.updateSettings(
+          AttributionSettings(marginLeft: -100, marginBottom: -100),
+        ),
+      ]);
+    } catch (_) {}
+  }
+
+  Future<void> _enableLocationPuck() async {
+    final map = _mapboxMap;
+    if (map == null) return;
+    try {
+      await map.location.updateSettings(
+        LocationComponentSettings(
+          enabled: true,
+          pulsingEnabled: true,
+          showAccuracyRing: false,
+          puckBearingEnabled: true,
+          puckBearing: PuckBearing.HEADING,
+        ),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _disableLocationPuck() async {
+    try {
+      await _mapboxMap?.location.updateSettings(
+        LocationComponentSettings(enabled: false),
+      );
+    } catch (_) {}
   }
 
   Future<void> _startLocationTracking() async {
@@ -107,34 +213,91 @@ class _TemporaryBoatNavigationScreenState
         geo.Geolocator.getPositionStream(
           locationSettings: const geo.LocationSettings(
             accuracy: geo.LocationAccuracy.bestForNavigation,
-            distanceFilter: 5,
+            distanceFilter: 3,
           ),
         ).listen(
           _applyPosition,
-          onError: (_) {
-            _setLocationMessage('No se pudo actualizar la ubicacion.');
-          },
+          onError: (_) =>
+              _setLocationMessage('No se pudo actualizar la ubicacion.'),
         );
+  }
+
+  void _startCompassTracking() {
+    _compassSub?.cancel();
+    _compassSub = FlutterCompass.events?.listen((event) {
+      final heading = event.heading;
+      if (!mounted || heading == null || !heading.isFinite) return;
+      // El compas mantiene la camara alineada con la direccion real del equipo.
+      setState(
+        () => _currentHeading = _smoothHeading(_currentHeading, heading),
+      );
+      if (_followUser && _mapReady) {
+        unawaited(_moveCameraToNavigation());
+      }
+    });
+  }
+
+  void _startStaleLocationWatch() {
+    _staleLocationTimer?.cancel();
+    _staleLocationTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (!mounted || _lastLocationAt == null) return;
+      final stale = DateTime.now().difference(_lastLocationAt!).inSeconds > 18;
+      if (stale) {
+        _showStaleGpsMessage();
+      }
+    });
   }
 
   void _applyPosition(geo.Position position) {
     if (!mounted) return;
-    final raw = LatLng(position.latitude, position.longitude);
+    final raw = ll.LatLng(position.latitude, position.longitude);
     final snapped = _snapToRoute(raw);
+    final speedKmh = position.speed.isFinite
+        ? math.max(0.0, position.speed * 3.6)
+        : 0.0;
+    final gpsHeading = position.heading.isFinite && position.heading >= 0
+        ? position.heading
+        : null;
+
+    // La camara navega sobre la linea fluvial, pero el puck nativo muestra el GPS real.
     setState(() {
+      _rawLocation = raw;
       _currentLocation = snapped;
+      _currentSpeedKmh = speedKmh;
+      _currentHeading = _smoothHeading(
+        _currentHeading,
+        gpsHeading ?? _currentHeadingIfValid(snapped),
+      );
       _locationMessage = null;
+      _lastLocationAt = DateTime.now();
     });
 
     if (_followUser && _mapReady) {
-      _mapController.move(snapped, _is3DMode ? 17.2 : 15.5);
+      unawaited(_moveCameraToNavigation());
+    }
+    if (_mapReady) {
+      unawaited(_drawCurrentGuide());
     }
   }
 
-  LatLng _snapToRoute(LatLng point) {
+  double _smoothHeading(double current, double next) {
+    final normalizedCurrent = ((current % 360) + 360) % 360;
+    final normalizedNext = ((next % 360) + 360) % 360;
+    final delta = ((normalizedNext - normalizedCurrent + 540) % 360) - 180;
+    return (normalizedCurrent + delta * 0.35 + 360) % 360;
+  }
+
+  double _currentHeadingIfValid(ll.LatLng point) {
+    if (_currentHeading.isFinite && _currentHeading >= 0) {
+      return _currentHeading;
+    }
+    return _bearingFromRoute(point);
+  }
+
+  ll.LatLng _snapToRoute(ll.LatLng point) {
     if (widget.routePoints.length < 2) return point;
 
-    LatLng best = widget.routePoints.first;
+    var best = widget.routePoints.first;
     var bestDistance = double.infinity;
     for (var i = 0; i < widget.routePoints.length - 1; i++) {
       final projected = _projectPointOnSegment(
@@ -142,7 +305,7 @@ class _TemporaryBoatNavigationScreenState
         widget.routePoints[i],
         widget.routePoints[i + 1],
       );
-      final distance = _distance.as(LengthUnit.Meter, point, projected);
+      final distance = _distance.as(ll.LengthUnit.Meter, point, projected);
       if (distance < bestDistance) {
         bestDistance = distance;
         best = projected;
@@ -152,7 +315,11 @@ class _TemporaryBoatNavigationScreenState
     return bestDistance <= 450 ? best : point;
   }
 
-  LatLng _projectPointOnSegment(LatLng target, LatLng start, LatLng end) {
+  ll.LatLng _projectPointOnSegment(
+    ll.LatLng target,
+    ll.LatLng start,
+    ll.LatLng end,
+  ) {
     final centerLat = ((start.latitude + end.latitude) / 2) * math.pi / 180;
     final metersPerLat = 111320.0;
     final metersPerLng = metersPerLat * math.cos(centerLat);
@@ -171,10 +338,45 @@ class _TemporaryBoatNavigationScreenState
 
     final t = (((px - ax) * dx) + ((py - ay) * dy)) / lengthSquared;
     final clampedT = t.clamp(0.0, 1.0);
-    return LatLng(
+    return ll.LatLng(
       start.latitude + (end.latitude - start.latitude) * clampedT,
       start.longitude + (end.longitude - start.longitude) * clampedT,
     );
+  }
+
+  double _bearingFromRoute(ll.LatLng point) {
+    if (widget.routePoints.length < 2) return 0;
+
+    var bestIndex = 0;
+    var bestDistance = double.infinity;
+    for (var i = 0; i < widget.routePoints.length - 1; i++) {
+      final projected = _projectPointOnSegment(
+        point,
+        widget.routePoints[i],
+        widget.routePoints[i + 1],
+      );
+      final distance = _distance.as(ll.LengthUnit.Meter, point, projected);
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        bestIndex = i;
+      }
+    }
+
+    return _bearing(
+      widget.routePoints[bestIndex],
+      widget.routePoints[bestIndex + 1],
+    );
+  }
+
+  double _bearing(ll.LatLng start, ll.LatLng end) {
+    final startLat = start.latitude * math.pi / 180;
+    final endLat = end.latitude * math.pi / 180;
+    final deltaLng = (end.longitude - start.longitude) * math.pi / 180;
+    final y = math.sin(deltaLng) * math.cos(endLat);
+    final x =
+        math.cos(startLat) * math.sin(endLat) -
+        math.sin(startLat) * math.cos(endLat) * math.cos(deltaLng);
+    return (math.atan2(y, x) * 180 / math.pi + 360) % 360;
   }
 
   double _remainingDistanceMeters() {
@@ -185,7 +387,7 @@ class _TemporaryBoatNavigationScreenState
     var bestDistance = double.infinity;
     for (var i = 0; i < widget.routePoints.length; i++) {
       final distance = _distance.as(
-        LengthUnit.Meter,
+        ll.LengthUnit.Meter,
         current,
         widget.routePoints[i],
       );
@@ -198,7 +400,7 @@ class _TemporaryBoatNavigationScreenState
     var total = bestDistance;
     for (var i = bestIndex; i < widget.routePoints.length - 1; i++) {
       total += _distance.as(
-        LengthUnit.Meter,
+        ll.LengthUnit.Meter,
         widget.routePoints[i],
         widget.routePoints[i + 1],
       );
@@ -211,18 +413,243 @@ class _TemporaryBoatNavigationScreenState
     return math.max(1, (meters / boatMetersPerSecond / 60).round());
   }
 
-  void _setLocationMessage(String message) {
-    if (!mounted) return;
-    setState(() => _locationMessage = message);
+  Future<void> _moveCameraToNavigation({bool animated = true}) async {
+    final map = _mapboxMap;
+    final current = _currentLocation;
+    if (map == null || current == null || !_mapReady) return;
+    final now = DateTime.now();
+    if (animated &&
+        (_isCameraAnimating ||
+            now.difference(_lastCameraUpdate) < _cameraUpdateThrottle)) {
+      return;
+    }
+    _lastCameraUpdate = now;
+
+    final options = CameraOptions(
+      center: Point(coordinates: Position(current.longitude, current.latitude)),
+      zoom: _is3DMode ? 17.5 : 16.2,
+      pitch: _is3DMode ? 55 : 0,
+      bearing: _is3DMode ? _currentHeading : 0,
+    );
+
+    try {
+      if (animated) {
+        _isCameraAnimating = true;
+        await map.easeTo(options, MapAnimationOptions(duration: 650));
+      } else {
+        await map.setCamera(options);
+      }
+    } catch (_) {
+    } finally {
+      _isCameraAnimating = false;
+    }
   }
 
-  void _fitRoute() {
-    if (!_mapReady || widget.routePoints.length < 2) return;
-    _mapController.fitCamera(
-      CameraFit.bounds(
-        bounds: LatLngBounds.fromPoints(widget.routePoints),
-        padding: const EdgeInsets.fromLTRB(42, 150, 42, 230),
+  Future<void> _fitRoute() async {
+    final map = _mapboxMap;
+    if (map == null || !_mapReady || widget.routePoints.length < 2) return;
+    try {
+      final bounds = _routeBounds();
+      final camera = await map.cameraForCoordinateBounds(
+        bounds,
+        MbxEdgeInsets(top: 190, left: 46, bottom: 260, right: 46),
+        null,
+        null,
+        null,
+        null,
+      );
+      await map.easeTo(camera, MapAnimationOptions(duration: 850));
+    } catch (_) {}
+  }
+
+  CoordinateBounds _routeBounds() {
+    var south = double.infinity;
+    var west = double.infinity;
+    var north = double.negativeInfinity;
+    var east = double.negativeInfinity;
+
+    for (final point in widget.routePoints) {
+      south = math.min(south, point.latitude);
+      west = math.min(west, point.longitude);
+      north = math.max(north, point.latitude);
+      east = math.max(east, point.longitude);
+    }
+
+    return CoordinateBounds(
+      southwest: Point(coordinates: Position(west, south)),
+      northeast: Point(coordinates: Position(east, north)),
+      infiniteBounds: false,
+    );
+  }
+
+  Future<void> _drawBoatRoute() async {
+    final map = _mapboxMap;
+    if (map == null || widget.routePoints.length < 2) return;
+    final style = map.style;
+    try {
+      await _safeRemoveLayer(style, _routeLayerId);
+      await _safeRemoveLayer(style, _routeOutlineLayerId);
+      await _safeRemoveLayer(style, _routeGlowLayerId);
+      await _safeRemoveSource(style, _routeSourceId);
+
+      final coordinates = widget.routePoints
+          .map((point) => [point.longitude, point.latitude])
+          .toList();
+      final geoJson = jsonEncode({
+        'type': 'Feature',
+        'properties': const <String, dynamic>{},
+        'geometry': {'type': 'LineString', 'coordinates': coordinates},
+      });
+
+      await style.addSource(GeoJsonSource(id: _routeSourceId, data: geoJson));
+      await style.addLayer(
+        LineLayer(
+          id: _routeGlowLayerId,
+          sourceId: _routeSourceId,
+          lineColor: 0x6600B7D8,
+          lineWidth: 14.0,
+          lineCap: LineCap.ROUND,
+          lineJoin: LineJoin.ROUND,
+        ),
+      );
+      await style.addLayer(
+        LineLayer(
+          id: _routeOutlineLayerId,
+          sourceId: _routeSourceId,
+          lineColor: 0xFF003D5B,
+          lineWidth: 8.5,
+          lineCap: LineCap.ROUND,
+          lineJoin: LineJoin.ROUND,
+        ),
+      );
+      await style.addLayer(
+        LineLayer(
+          id: _routeLayerId,
+          sourceId: _routeSourceId,
+          lineColor: 0xFF19D3FF,
+          lineWidth: 5.2,
+          lineCap: LineCap.ROUND,
+          lineJoin: LineJoin.ROUND,
+        ),
+      );
+    } catch (error) {
+      _setLocationMessage('Ruta fluvial activa, mapa recuperando estilo.');
+    }
+  }
+
+  Future<void> _drawDestinationMarker() async {
+    final map = _mapboxMap;
+    if (map == null) return;
+    final style = map.style;
+    try {
+      await _safeRemoveLayer(style, _destinationLayerId);
+      await _safeRemoveSource(style, _destinationSourceId);
+      final destination = widget.destination.toLatLng();
+      final geoJson = jsonEncode({
+        'type': 'Feature',
+        'geometry': {
+          'type': 'Point',
+          'coordinates': [destination.longitude, destination.latitude],
+        },
+        'properties': const <String, dynamic>{},
+      });
+      await style.addSource(
+        GeoJsonSource(id: _destinationSourceId, data: geoJson),
+      );
+      await style.addLayer(
+        CircleLayer(
+          id: _destinationLayerId,
+          sourceId: _destinationSourceId,
+          circleRadius: 10,
+          circleColor: 0xFF2196F3,
+          circleStrokeColor: 0xFFFFFFFF,
+          circleStrokeWidth: 3,
+        ),
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _drawCurrentGuide() async {
+    final map = _mapboxMap;
+    final current = _currentLocation;
+    if (map == null || current == null || !_mapReady) return;
+    final style = map.style;
+
+    try {
+      await _safeRemoveLayer(style, _guideConnectorLayerId);
+      await _safeRemoveSource(style, _guideConnectorSourceId);
+
+      await _drawGpsToRiverConnector(style);
+    } catch (_) {}
+  }
+
+  Future<void> _drawGpsToRiverConnector(StyleManager style) async {
+    final raw = _rawLocation;
+    final current = _currentLocation;
+    if (raw == null || current == null) return;
+
+    final gapMeters = _distance.as(ll.LengthUnit.Meter, raw, current);
+    if (gapMeters < 12 || gapMeters > 1200) return;
+
+    // El conector evita que el punto guiado sobre el rio se vea suelto del GPS real.
+    final connectorGeoJson = jsonEncode({
+      'type': 'Feature',
+      'properties': const <String, dynamic>{},
+      'geometry': {
+        'type': 'LineString',
+        'coordinates': [
+          [raw.longitude, raw.latitude],
+          [current.longitude, current.latitude],
+        ],
+      },
+    });
+    await style.addSource(
+      GeoJsonSource(id: _guideConnectorSourceId, data: connectorGeoJson),
+    );
+    await style.addLayer(
+      LineLayer(
+        id: _guideConnectorLayerId,
+        sourceId: _guideConnectorSourceId,
+        lineColor: 0xCC00A8E8,
+        lineWidth: 4.5,
+        lineCap: LineCap.ROUND,
+        lineJoin: LineJoin.ROUND,
       ),
+    );
+  }
+
+  Future<void> _safeRemoveLayer(StyleManager style, String layerId) async {
+    try {
+      await style.removeStyleLayer(layerId);
+    } catch (_) {}
+  }
+
+  Future<void> _safeRemoveSource(StyleManager style, String sourceId) async {
+    try {
+      await style.removeStyleSource(sourceId);
+    } catch (_) {}
+  }
+
+  void _setLocationMessage(String message) {
+    if (!mounted) return;
+    _locationMessageTimer?.cancel();
+    setState(() => _locationMessage = message);
+    _locationMessageTimer = Timer(_statusVisibleDuration, () {
+      if (!mounted || _locationMessage != message) return;
+      setState(() => _locationMessage = null);
+    });
+  }
+
+  void _showStaleGpsMessage() {
+    final now = DateTime.now();
+    final lastNotice = _lastStaleGpsNoticeAt;
+    if (lastNotice != null &&
+        now.difference(lastNotice) < _staleGpsNoticeCooldown) {
+      return;
+    }
+    _lastStaleGpsNoticeAt = now;
+    _setLocationMessage(
+      'GPS sin actualizacion reciente. Manteniendo la ruta fluvial.',
     );
   }
 
@@ -236,6 +663,8 @@ class _TemporaryBoatNavigationScreenState
         ? '${remainingMeters.round()} m'
         : '${(remainingMeters / 1000).toStringAsFixed(1)} km';
     final eta = _etaMinutes(remainingMeters);
+    final controlBottom = MediaQuery.of(context).padding.bottom + 218;
+    final headingLabel = _headingLabel(_currentHeading);
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
@@ -254,7 +683,7 @@ class _TemporaryBoatNavigationScreenState
                       onBack: () => Navigator.of(context).pop(),
                       onFitRoute: () {
                         setState(() => _followUser = false);
-                        _fitRoute();
+                        unawaited(_fitRoute());
                       },
                     ),
                     const SizedBox(height: 12),
@@ -262,7 +691,7 @@ class _TemporaryBoatNavigationScreenState
                       distanceLabel: distanceLabel,
                       etaMinutes: eta,
                       destination: widget.destination.displayName,
-                      isDark: isDark,
+                      headingLabel: headingLabel,
                     ),
                   ],
                 ),
@@ -280,7 +709,7 @@ class _TemporaryBoatNavigationScreenState
               ),
             Positioned(
               right: 16,
-              bottom: 188,
+              bottom: controlBottom,
               child: Column(
                 children: [
                   _MapRoundButton(
@@ -289,10 +718,7 @@ class _TemporaryBoatNavigationScreenState
                     isActive: _followUser,
                     onTap: () {
                       setState(() => _followUser = true);
-                      final current = _currentLocation;
-                      if (current != null) {
-                        _mapController.move(current, _is3DMode ? 17.2 : 15.5);
-                      }
+                      unawaited(_moveCameraToNavigation());
                     },
                   ),
                   const SizedBox(height: 10),
@@ -302,13 +728,18 @@ class _TemporaryBoatNavigationScreenState
                     isActive: _is3DMode,
                     onTap: () {
                       setState(() => _is3DMode = !_is3DMode);
-                      final current = _currentLocation;
-                      if (current != null) {
-                        _mapController.move(current, _is3DMode ? 17.2 : 15.5);
-                      }
+                      unawaited(_moveCameraToNavigation());
                     },
                   ),
                 ],
+              ),
+            ),
+            Positioned(
+              left: 16,
+              bottom: controlBottom,
+              child: SpeedIndicator(
+                currentSpeed: _currentSpeedKmh,
+                isDark: isDark,
               ),
             ),
             Positioned(
@@ -330,73 +761,48 @@ class _TemporaryBoatNavigationScreenState
   }
 
   Widget _buildMap(bool isDark) {
-    final routeOverlay = Route3DOverlay(
-      routePoints: widget.routePoints,
-      isDark: isDark,
-      primaryColor: const Color(0xFF00B7D8),
-      strokeWidth: _is3DMode ? 6.8 : 5.2,
-      showDirectionArrow: false,
-    );
-
-    return FlutterMap(
-      mapController: _mapController,
-      options: MapOptions(
-        initialCenter: widget.routePoints.isNotEmpty
-            ? widget.routePoints.first
-            : widget.origin.toLatLng(),
-        initialZoom: 14,
-        minZoom: 4,
-        maxZoom: 18,
-        onMapReady: () {
-          _mapReady = true;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted) return;
-            _fitRoute();
-          });
-        },
-        onPositionChanged: (_, hasGesture) {
-          if (hasGesture && _followUser) {
-            setState(() => _followUser = false);
-          }
-        },
-        interactionOptions: const InteractionOptions(
-          flags: InteractiveFlag.drag | InteractiveFlag.pinchZoom,
-        ),
-      ),
-      children: [
-        TileLayer(
-          urlTemplate: MapboxService.getTileUrl(isDarkMode: isDark),
-          userAgentPackageName:
-              FlutterMapTileProviderService.userAgentPackageName,
-          tileProvider: FlutterMapTileProviderService.provider,
-        ),
-        ...routeOverlay.buildLayers(),
-        MarkerLayer(
-          markers: [
-            Marker(
-              point: widget.destination.toLatLng(),
-              width: 58,
-              height: 72,
-              alignment: Alignment.topCenter,
-              child: RouteMarkers.buildClientMarker(
-                pulseAnimation: _pulseController,
-                animate: false,
-              ),
+    if (_mapError) {
+      return Container(
+        color: isDark ? const Color(0xFF101010) : const Color(0xFFEAF6FB),
+        child: Center(
+          child: Text(
+            'Recuperando mapa 3D...',
+            style: TextStyle(
+              color: isDark ? Colors.white70 : Colors.black54,
+              fontWeight: FontWeight.w700,
             ),
-            if (_currentLocation != null)
-              Marker(
-                point: _currentLocation!,
-                width: 76,
-                height: 76,
-                child: _BoatUserMarker(
-                  isDark: isDark,
-                  pulseAnimation: _pulseController,
-                ),
-              ),
-          ],
+          ),
         ),
-      ],
+      );
+    }
+
+    final current = _currentLocation ?? widget.origin.toLatLng();
+    return MapWidget(
+      key: const ValueKey<String>('temporary_boat_mapbox_navigation'),
+      cameraOptions: CameraOptions(
+        center: Point(
+          coordinates: Position(current.longitude, current.latitude),
+        ),
+        zoom: 17.0,
+        pitch: 55,
+        bearing: _currentHeading,
+      ),
+      styleUri: _mapStyleUri,
+      textureView: true,
+      // Mantiene el mismo hosting Android usado por la navegacion del conductor.
+      // ignore: experimental_member_use
+      androidHostingMode: AndroidPlatformViewHostingMode.TLHC_HC,
+      onMapCreated: (map) => unawaited(_onMapCreated(map)),
+      onStyleLoadedListener: (_) => unawaited(_onStyleLoaded()),
+      onMapLoadErrorListener: _onMapLoadError,
     );
+  }
+
+  String _headingLabel(double heading) {
+    const labels = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
+    final normalized = ((heading % 360) + 360) % 360;
+    final index = ((normalized + 22.5) ~/ 45) % labels.length;
+    return 'Mirando ${labels[index]}';
   }
 }
 
@@ -472,13 +878,13 @@ class _RiverNavigationCard extends StatelessWidget {
     required this.distanceLabel,
     required this.etaMinutes,
     required this.destination,
-    required this.isDark,
+    required this.headingLabel,
   });
 
   final String distanceLabel;
   final int etaMinutes;
   final String destination;
-  final bool isDark;
+  final String headingLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -535,17 +941,41 @@ class _RiverNavigationCard extends StatelessWidget {
             ),
           ),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.20),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Text(
-              '$etaMinutes min',
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-              ),
+            constraints: const BoxConstraints(minWidth: 82),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.20),
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: Text(
+                    '$etaMinutes min',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  headingLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.86),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -571,13 +1001,13 @@ class _BottomRoutePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bottomPadding = MediaQuery.of(context).padding.bottom + 16;
+    final bottomPadding = MediaQuery.of(context).padding.bottom + 14;
     final background = isDark
         ? Theme.of(context).colorScheme.surfaceContainerLow
         : Theme.of(context).colorScheme.surface;
 
     return Container(
-      padding: EdgeInsets.fromLTRB(20, 12, 20, bottomPadding),
+      padding: EdgeInsets.fromLTRB(20, 10, 20, bottomPadding),
       decoration: BoxDecoration(
         color: background,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
@@ -603,7 +1033,7 @@ class _BottomRoutePanel extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Text(
             'Modo fluvial',
             style: TextStyle(
@@ -612,11 +1042,11 @@ class _BottomRoutePanel extends StatelessWidget {
               fontSize: 13,
             ),
           ),
-          const SizedBox(height: 10),
-          _RouteAddressRow(icon: Icons.radio_button_checked, label: origin),
           const SizedBox(height: 8),
+          _RouteAddressRow(icon: Icons.radio_button_checked, label: origin),
+          const SizedBox(height: 6),
           _RouteAddressRow(icon: Icons.flag_rounded, label: destination),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
@@ -732,58 +1162,6 @@ class _MapRoundButton extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _BoatUserMarker extends StatelessWidget {
-  const _BoatUserMarker({required this.isDark, required this.pulseAnimation});
-
-  final bool isDark;
-  final Animation<double> pulseAnimation;
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: pulseAnimation,
-      builder: (context, child) {
-        return Stack(
-          alignment: Alignment.center,
-          children: [
-            Container(
-              width: 68 * pulseAnimation.value,
-              height: 68 * pulseAnimation.value,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(
-                  0xFF00B7D8,
-                ).withValues(alpha: 0.22 / pulseAnimation.value),
-              ),
-            ),
-            Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkCard : Colors.white,
-                shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFF00B7D8), width: 3.5),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF00B7D8).withValues(alpha: 0.35),
-                    blurRadius: 14,
-                    spreadRadius: 2,
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.directions_boat_filled_rounded,
-                color: Color(0xFF0077B6),
-                size: 26,
-              ),
-            ),
-          ],
-        );
-      },
     );
   }
 }

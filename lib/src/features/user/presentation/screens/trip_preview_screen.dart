@@ -146,6 +146,9 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
   List<LatLng> _animatedRoutePoints = [];
   String? _lastRouteGeometryHash;
   int _lastAnimatedRouteCount = -1;
+  LatLng? _temporaryBoatFinalOrigin;
+  LatLng? _temporaryBoatFinalDestination;
+  String _temporaryBoatRouteFailureReason = 'not_started';
 
   // Valores animados del precio
   double _animatedPrice = 0;
@@ -226,6 +229,14 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
       final waypoints = _buildWaypoints();
       final routeMode = widget.temporaryBoatMode ? 'fluvial' : 'navigation';
       final cacheKey = _routePreviewCacheKey(waypoints, routeMode: routeMode);
+      if (widget.temporaryBoatMode) {
+        debugPrint(
+          '[RoutePreview] mode=fluvial origin_source=raw_gps_or_water_snap',
+        );
+        debugPrint(
+          '[RoutePreview] mode=fluvial destination_source=selected_place_or_water_snap',
+        );
+      }
       debugPrint('[RoutePreview] mode=$routeMode cache_key=$cacheKey');
       debugPrint(
         '[BoatRoute] mode=fluvial blocked_navigation_fallback=${widget.temporaryBoatMode}',
@@ -284,12 +295,39 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     final waypoints = _buildWaypoints();
     if (waypoints.length < 2) return null;
 
-    final riverRoute = await _temporaryBoatRiverRouteService
-        .buildRiverRoute(waypoints)
-        .timeout(const Duration(seconds: 10), onTimeout: () => null);
+    final riverResult = await _temporaryBoatRiverRouteService
+        .buildRiverRouteResult(
+          waypoints,
+          originDisplayAddress: widget.origin.address,
+          destinationDisplayAddress: widget.destination.address,
+        )
+        .timeout(
+          const Duration(seconds: 10),
+          onTimeout: () {
+            _temporaryBoatRouteFailureReason = 'overpass_temporary_error';
+            return null;
+          },
+        );
 
-    if (riverRoute != null && riverRoute.length > 1) {
+    if (riverResult != null && riverResult.route.length > 1) {
+      final riverRoute = riverResult.route;
       final distanceMeters = _measureRouteDistance(riverRoute);
+      _temporaryBoatFinalOrigin = riverResult.originSnap.snapped;
+      _temporaryBoatFinalDestination = riverResult.destinationSnap.snapped;
+      _temporaryBoatRouteFailureReason = 'ok';
+      final finalCacheKey = _routePreviewCacheKey(
+        riverResult.finalWaypoints,
+        routeMode: 'fluvial',
+      );
+      debugPrint(
+        '[RoutePreview] mode=fluvial cache_key=$finalCacheKey source=temporary_boat_osm_waterway',
+      );
+      debugPrint(
+        '[RoutePreview] mode=fluvial origin_source=raw_gps_or_water_snap',
+      );
+      debugPrint(
+        '[RoutePreview] mode=fluvial destination_source=selected_place_or_water_snap',
+      );
       debugPrint('[BoatRoute] source=temporary_boat_osm_waterway');
       debugPrint('[BoatRoute] points=${riverRoute.length}');
       return baseRoute.copyWith(
@@ -302,6 +340,8 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
 
     debugPrint('[BoatRoute] source=none');
     debugPrint('[BoatRoute] points=0');
+    _temporaryBoatRouteFailureReason =
+        _temporaryBoatRiverRouteService.lastFinalFailReason;
     return null;
   }
 
@@ -355,7 +395,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
         _isLoadingRoute = false;
         _animatedRoutePoints = const [];
         _lastAnimatedRouteCount = 0;
-        _errorMessage = 'Sin ruta fluvial disponible en esta zona.';
+        _errorMessage = _temporaryBoatErrorMessage();
       });
       _scheduleMapActivation();
       if (!_slideAnimationController.isCompleted) {
@@ -719,9 +759,8 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     List<LatLng> waypoints,
     Stopwatch loadWatch,
   ) async {
-    final cacheKey = _routePreviewCacheKey(waypoints, routeMode: 'fluvial');
     debugPrint(
-      '[RoutePreview] mode=fluvial cache_key=$cacheKey source=temporary_boat_osm_waterway',
+      '[RoutePreview] mode=fluvial raw_waypoints=${waypoints.length} source=temporary_boat_osm_waterway',
     );
 
     final baseRoute = MapboxRoute(
@@ -740,7 +779,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
         _isLoadingQuote = false;
         _animatedRoutePoints = const [];
         _lastAnimatedRouteCount = 0;
-        _errorMessage = 'Sin ruta fluvial disponible en esta zona.';
+        _errorMessage = _temporaryBoatErrorMessage();
       });
       _scheduleMapActivation();
       if (!_slideAnimationController.isCompleted) {
@@ -757,6 +796,24 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     await _prepareRouteForRendering(route);
     await _loadQuoteForRoute(route, loadWatch);
     debugPrint('[RoutePreview] done ms=${loadWatch.elapsedMilliseconds}');
+  }
+
+  String _temporaryBoatErrorMessage() {
+    return switch (_temporaryBoatRouteFailureReason) {
+      'origin_far_from_water' =>
+        'Tu punto de origen no esta cerca de una ruta fluvial.',
+      'destination_far_from_water' =>
+        'El destino no esta cerca de una ruta fluvial.',
+      'overpass_temporary_error' ||
+      'overpass_status_504' ||
+      'overpass_status_503' ||
+      'overpass_status_502' ||
+      'overpass_status_500' =>
+        'No se pudo consultar la red fluvial en este momento.',
+      'no_path' || 'segment_0_no_path' || 'single_geometry_no_candidate' =>
+        'No encontramos un camino fluvial confiable entre esos puntos.',
+      _ => 'Sin ruta fluvial disponible en esta zona.',
+    };
   }
 
   Future<void> _loadCompanyVehicles(
@@ -1597,6 +1654,20 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     return 'En $pickupMinutes min';
   }
 
+  LatLng get _previewOriginPoint {
+    if (widget.temporaryBoatMode && _temporaryBoatFinalOrigin != null) {
+      return _temporaryBoatFinalOrigin!;
+    }
+    return widget.origin.toLatLng();
+  }
+
+  LatLng get _previewDestinationPoint {
+    if (widget.temporaryBoatMode && _temporaryBoatFinalDestination != null) {
+      return _temporaryBoatFinalDestination!;
+    }
+    return widget.destination.toLatLng();
+  }
+
   String _buildDestinationBadgeLabel() {
     if (!_shouldShowTripTimeBadges || _route == null) {
       return _bestLocationLabel(widget.destination);
@@ -1636,7 +1707,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
                     _buildMapBadgeOverlay(
                       context: context,
                       overlaySize: overlaySize,
-                      point: widget.origin.toLatLng(),
+                      point: _previewOriginPoint,
                       label: _buildOriginBadgeLabel(),
                       emphasized: showTripTimeBadges,
                       preferRightSide: true,
@@ -1647,7 +1718,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
                     _buildMapBadgeOverlay(
                       context: context,
                       overlaySize: overlaySize,
-                      point: widget.destination.toLatLng(),
+                      point: _previewDestinationPoint,
                       label: _buildDestinationBadgeLabel(),
                       emphasized: showTripTimeBadges,
                       preferRightSide: false,
@@ -1951,7 +2022,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
                 key: mapKey,
                 mapController: _mapController,
                 options: MapOptions(
-                  initialCenter: widget.origin.toLatLng(),
+                  initialCenter: _previewOriginPoint,
                   initialZoom: 14,
                   minZoom: 4,
                   maxZoom: 18,
@@ -2027,7 +2098,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
                     markers: [
                       // Origen
                       Marker(
-                        point: widget.origin.toLatLng(),
+                        point: _previewOriginPoint,
                         width: 80,
                         height: 80,
                         child: AnimatedBuilder(
@@ -2151,7 +2222,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
 
                       // Destino con pin moderno
                       Marker(
-                        point: widget.destination.toLatLng(),
+                        point: _previewDestinationPoint,
                         width: 50,
                         height: 70,
                         alignment: Alignment.topCenter,

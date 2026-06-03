@@ -33,9 +33,22 @@ class TemporaryBoatRiverRouteService {
   String _lastConnectedFailReason = 'not_started';
   String _lastMaskFailReason = 'not_started';
   String _lastOverpassFailReason = 'not_started';
+  String _lastFinalFailReason = 'not_started';
 
   Future<List<LatLng>?> buildRiverRoute(List<LatLng> waypoints) async {
+    final result = await buildRiverRouteResult(waypoints);
+    return result?.route;
+  }
+
+  String get lastFinalFailReason => _lastFinalFailReason;
+
+  Future<TemporaryBoatRiverRouteResult?> buildRiverRouteResult(
+    List<LatLng> waypoints, {
+    String? originDisplayAddress,
+    String? destinationDisplayAddress,
+  }) async {
     if (waypoints.length < 2) return null;
+    _lastFinalFailReason = 'not_started';
 
     final waterways = await _loadWaterways(waypoints);
     debugPrint('[BoatRoute] overpass_features=${waterways.length}');
@@ -43,6 +56,7 @@ class TemporaryBoatRiverRouteService {
       debugPrint('[BoatRoute] final_source=none');
       debugPrint('[BoatRoute] final_points=0');
       debugPrint('[BoatRoute] final_reason=$_lastOverpassFailReason');
+      _lastFinalFailReason = _lastOverpassFailReason;
       return null;
     }
 
@@ -55,12 +69,25 @@ class TemporaryBoatRiverRouteService {
       '[BoatRoute] end_nearest_water_m=${_nearestSegmentDistance(waypoints.last, allSegments).toStringAsFixed(1)}',
     );
 
+    final snappedWaypoints = _snapFluvialWaypoints(
+      waypoints: waypoints,
+      segments: allSegments,
+      originDisplayAddress: originDisplayAddress,
+      destinationDisplayAddress: destinationDisplayAddress,
+    );
+    if (snappedWaypoints == null) {
+      debugPrint('[BoatRoute] final_source=none');
+      debugPrint('[BoatRoute] final_points=0');
+      debugPrint('[BoatRoute] final_reason=$_lastFinalFailReason');
+      return null;
+    }
+
     final route = <LatLng>[];
     var finalReason = 'ok';
-    for (var i = 0; i < waypoints.length - 1; i++) {
+    for (var i = 0; i < snappedWaypoints.finalWaypoints.length - 1; i++) {
       final segment = _buildPaintedWaterway(
-        start: waypoints[i],
-        end: waypoints[i + 1],
+        start: snappedWaypoints.finalWaypoints[i],
+        end: snappedWaypoints.finalWaypoints[i + 1],
         waterways: waterways,
       );
 
@@ -69,6 +96,7 @@ class TemporaryBoatRiverRouteService {
         debugPrint('[BoatRoute] final_source=none');
         debugPrint('[BoatRoute] final_points=0');
         debugPrint('[BoatRoute] final_reason=$finalReason');
+        _lastFinalFailReason = finalReason;
         return null;
       }
       if (route.isNotEmpty) {
@@ -79,14 +107,20 @@ class TemporaryBoatRiverRouteService {
     }
 
     final result = route.length > 1 ? route : null;
+    _lastFinalFailReason = result == null ? 'empty_route' : finalReason;
     debugPrint(
       '[BoatRoute] final_source=${result == null ? 'none' : 'temporary_boat_osm_waterway'}',
     );
     debugPrint('[BoatRoute] final_points=${result?.length ?? 0}');
-    debugPrint(
-      '[BoatRoute] final_reason=${result == null ? 'empty_route' : finalReason}',
+    debugPrint('[BoatRoute] final_reason=$_lastFinalFailReason');
+    if (result == null) return null;
+
+    return TemporaryBoatRiverRouteResult(
+      route: result,
+      finalWaypoints: snappedWaypoints.finalWaypoints,
+      originSnap: snappedWaypoints.originSnap,
+      destinationSnap: snappedWaypoints.destinationSnap,
     );
-    return result;
   }
 
   Future<List<_WaterwayFeature>> _loadWaterways(List<LatLng> waypoints) async {
@@ -170,6 +204,125 @@ class TemporaryBoatRiverRouteService {
     _lastOverpassFailReason = 'overpass_empty_or_parse_empty';
     _cache[cacheKey] = const [];
     return const [];
+  }
+
+  _SnappedFluvialWaypoints? _snapFluvialWaypoints({
+    required List<LatLng> waypoints,
+    required List<_WaterSegment> segments,
+    String? originDisplayAddress,
+    String? destinationDisplayAddress,
+  }) {
+    final finalWaypoints = <LatLng>[];
+    TemporaryBoatWaterSnap? originSnap;
+    TemporaryBoatWaterSnap? destinationSnap;
+
+    for (var i = 0; i < waypoints.length; i++) {
+      final raw = waypoints[i];
+      final snap = _snapPointToWater(raw, segments);
+      final isOrigin = i == 0;
+      final isDestination = i == waypoints.length - 1;
+
+      if (isOrigin) {
+        _logOriginSnap(
+          raw: raw,
+          displayAddress: originDisplayAddress,
+          snap: snap,
+        );
+      } else if (isDestination) {
+        _logDestinationSnap(raw: raw, snap: snap);
+      }
+
+      if (snap == null) {
+        _lastFinalFailReason = isOrigin
+            ? 'origin_far_from_water'
+            : isDestination
+            ? 'destination_far_from_water'
+            : 'stop_far_from_water';
+        return null;
+      }
+
+      finalWaypoints.add(snap.snapped);
+      if (isOrigin) originSnap = snap;
+      if (isDestination) destinationSnap = snap;
+    }
+
+    if (originSnap == null || destinationSnap == null) {
+      _lastFinalFailReason = 'snap_missing_endpoint';
+      return null;
+    }
+
+    return _SnappedFluvialWaypoints(
+      finalWaypoints: finalWaypoints,
+      originSnap: originSnap,
+      destinationSnap: destinationSnap,
+    );
+  }
+
+  TemporaryBoatWaterSnap? _snapPointToWater(
+    LatLng raw,
+    List<_WaterSegment> segments,
+  ) {
+    if (segments.isEmpty) return null;
+
+    _ProjectedSegment? best;
+    for (final segment in segments) {
+      final projected = _projectPointOnSegment(raw, segment.start, segment.end);
+      final distanceMeters = _distance.as(LengthUnit.Meter, raw, projected);
+      if (best == null || distanceMeters < best.distanceMeters) {
+        best = _ProjectedSegment(
+          segment: segment,
+          point: projected,
+          distanceMeters: distanceMeters,
+        );
+      }
+    }
+
+    if (best == null || best.distanceMeters > _maxSingleSnapMeters) {
+      return null;
+    }
+
+    return TemporaryBoatWaterSnap(
+      raw: raw,
+      snapped: best.point,
+      distanceMeters: best.distanceMeters,
+      snappedToWater: best.distanceMeters > 2,
+    );
+  }
+
+  void _logOriginSnap({
+    required LatLng raw,
+    required String? displayAddress,
+    required TemporaryBoatWaterSnap? snap,
+  }) {
+    debugPrint('[BoatOrigin] mode=fluvial');
+    debugPrint('[BoatOrigin] raw_gps=${_formatPoint(raw)}');
+    debugPrint('[BoatOrigin] display_address=${displayAddress ?? ''}');
+    debugPrint('[BoatOrigin] geocoder_used_for_coordinates=false');
+    debugPrint('[BoatOrigin] snapped_to_water=${snap != null}');
+    debugPrint(
+      '[BoatOrigin] snap_distance_m=${snap?.distanceMeters.toStringAsFixed(1) ?? 'inf'}',
+    );
+    debugPrint(
+      '[BoatOrigin] final_origin=${snap == null ? _formatPoint(raw) : _formatPoint(snap.snapped)}',
+    );
+  }
+
+  void _logDestinationSnap({
+    required LatLng raw,
+    required TemporaryBoatWaterSnap? snap,
+  }) {
+    debugPrint('[BoatDestination] raw_selected=${_formatPoint(raw)}');
+    debugPrint('[BoatDestination] snapped_to_water=${snap != null}');
+    debugPrint(
+      '[BoatDestination] snap_distance_m=${snap?.distanceMeters.toStringAsFixed(1) ?? 'inf'}',
+    );
+    debugPrint(
+      '[BoatDestination] final_destination=${snap == null ? _formatPoint(raw) : _formatPoint(snap.snapped)}',
+    );
+  }
+
+  String _formatPoint(LatLng point) {
+    return '${point.latitude.toStringAsFixed(5)},${point.longitude.toStringAsFixed(5)}';
   }
 
   Future<http.Response?> _postOverpassQuery(
@@ -1316,6 +1469,46 @@ class _Bounds {
       east: (east + lngPadding).clamp(-180.0, 180.0),
     );
   }
+}
+
+class TemporaryBoatRiverRouteResult {
+  const TemporaryBoatRiverRouteResult({
+    required this.route,
+    required this.finalWaypoints,
+    required this.originSnap,
+    required this.destinationSnap,
+  });
+
+  final List<LatLng> route;
+  final List<LatLng> finalWaypoints;
+  final TemporaryBoatWaterSnap originSnap;
+  final TemporaryBoatWaterSnap destinationSnap;
+}
+
+class TemporaryBoatWaterSnap {
+  const TemporaryBoatWaterSnap({
+    required this.raw,
+    required this.snapped,
+    required this.distanceMeters,
+    required this.snappedToWater,
+  });
+
+  final LatLng raw;
+  final LatLng snapped;
+  final double distanceMeters;
+  final bool snappedToWater;
+}
+
+class _SnappedFluvialWaypoints {
+  const _SnappedFluvialWaypoints({
+    required this.finalWaypoints,
+    required this.originSnap,
+    required this.destinationSnap,
+  });
+
+  final List<LatLng> finalWaypoints;
+  final TemporaryBoatWaterSnap originSnap;
+  final TemporaryBoatWaterSnap destinationSnap;
 }
 
 class _CandidateRoute {
