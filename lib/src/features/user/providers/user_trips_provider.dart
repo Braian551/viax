@@ -15,6 +15,7 @@ class UserTripsProvider extends ChangeNotifier {
   DateTime? _endDate;
   int _currentPage = 1;
   bool _hasMore = true;
+  bool _disposed = false;
 
   // Getters
   List<UserTripModel> get trips => _trips;
@@ -33,19 +34,16 @@ class UserTripsProvider extends ChangeNotifier {
   int get cancelledTrips => _trips.where((t) => t.isCancelado).length;
 
   /// Cargar viajes del usuario
-  Future<void> loadTrips({
-    required int userId,
-    bool refresh = false,
-  }) async {
+  Future<void> loadTrips({required int userId, bool refresh = false}) async {
     if (refresh) {
       _currentPage = 1;
       _hasMore = true;
     }
 
     if (_loadState == LoadState.loading && !refresh) return;
-    
+
     _loadState = LoadState.loading;
-    notifyListeners();
+    _safeNotifyListeners();
 
     final result = await UserTripsService.getHistorial(
       userId: userId,
@@ -54,10 +52,11 @@ class UserTripsProvider extends ChangeNotifier {
       fechaInicio: _startDate,
       fechaFin: _endDate,
     );
+    if (_disposed) return;
 
     if (result['success'] == true) {
       final viajes = result['viajes'] as List<UserTripModel>;
-      
+
       if (refresh || _currentPage == 1) {
         _trips = viajes;
       } else {
@@ -79,7 +78,7 @@ class UserTripsProvider extends ChangeNotifier {
       _errorMessage = result['error'] ?? 'Error al cargar viajes';
     }
 
-    notifyListeners();
+    _safeNotifyListeners();
   }
 
   /// Cargar más viajes (paginación)
@@ -96,9 +95,10 @@ class UserTripsProvider extends ChangeNotifier {
       fechaInicio: _startDate?.toIso8601String().split('T')[0],
       fechaFin: _endDate?.toIso8601String().split('T')[0],
     );
+    if (_disposed) return;
     if (summary != null) {
       _paymentSummary = summary;
-      notifyListeners();
+      _safeNotifyListeners();
     }
   }
 
@@ -134,6 +134,18 @@ class UserTripsProvider extends ChangeNotifier {
     _selectedFilter = 'all';
     _currentPage = 1;
     _hasMore = true;
-    notifyListeners();
+    _safeNotifyListeners();
+  }
+
+  void _safeNotifyListeners() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }

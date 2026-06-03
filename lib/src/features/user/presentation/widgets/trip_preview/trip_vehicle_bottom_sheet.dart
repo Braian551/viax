@@ -28,6 +28,10 @@ class TripVehicleBottomSheet extends StatelessWidget {
     this.noVehiclesAvailable = false,
     this.noVehiclesMessage,
     this.isLoading = false,
+    this.lockDrag = false,
+    this.modeLabel,
+    this.navigationActionLabel,
+    this.onNavigationTap,
   });
 
   final DraggableScrollableController controller;
@@ -53,6 +57,10 @@ class TripVehicleBottomSheet extends StatelessWidget {
   final bool noVehiclesAvailable;
   final String? noVehiclesMessage;
   final bool isLoading;
+  final bool lockDrag;
+  final String? modeLabel;
+  final String? navigationActionLabel;
+  final VoidCallback? onNavigationTap;
 
   static const double collapsedSheetSize = 0.30;
   static const double middleSheetSize = 0.56;
@@ -123,8 +131,10 @@ class TripVehicleBottomSheet extends StatelessWidget {
     if (primaryDelta == null || !controller.isAttached) return;
 
     final delta = -primaryDelta / 340;
-    final newSize =
-        (controller.size + delta).clamp(collapsedSheetSize, expandedSheetSize);
+    final newSize = (controller.size + delta).clamp(
+      collapsedSheetSize,
+      expandedSheetSize,
+    );
     controller.jumpTo(newSize);
   }
 
@@ -151,9 +161,9 @@ class TripVehicleBottomSheet extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final selectedCardProgress = Curves.easeOutCubic.transform(
       ((currentSheetSize - collapsedSheetSize) /
-          (expandedSheetSize - collapsedSheetSize))
-        .clamp(0.0, 1.0)
-        .toDouble(),
+              (expandedSheetSize - collapsedSheetSize))
+          .clamp(0.0, 1.0)
+          .toDouble(),
     );
     final listProgress =
         ((currentSheetSize - compactModeThreshold) /
@@ -162,9 +172,9 @@ class TripVehicleBottomSheet extends StatelessWidget {
     final easedListProgress = Curves.easeOutCubic.transform(listProgress);
     final listRevealProgress = Curves.easeOutCubic.transform(
       ((currentSheetSize - compactModeThreshold) /
-          (middleSheetSize - compactModeThreshold))
-        .clamp(0.0, 1.0)
-        .toDouble(),
+              (middleSheetSize - compactModeThreshold))
+          .clamp(0.0, 1.0)
+          .toDouble(),
     );
     final compactMode =
         currentSheetSize <= compactModeThreshold &&
@@ -174,10 +184,10 @@ class TripVehicleBottomSheet extends StatelessWidget {
     return DraggableScrollableSheet(
       controller: controller,
       initialChildSize: middleSheetSize,
-      minChildSize: collapsedSheetSize,
-      maxChildSize: expandedSheetSize,
-      snap: true,
-      snapSizes: const <double>[middleSheetSize],
+      minChildSize: lockDrag ? middleSheetSize : collapsedSheetSize,
+      maxChildSize: lockDrag ? middleSheetSize : expandedSheetSize,
+      snap: !lockDrag,
+      snapSizes: lockDrag ? null : const <double>[middleSheetSize],
       snapAnimationDuration: const Duration(milliseconds: 240),
       builder: (context, scrollController) {
         return SlideTransition(
@@ -203,6 +213,10 @@ class TripVehicleBottomSheet extends StatelessWidget {
                 _SheetGrabHeader(
                   controller: controller,
                   isDark: isDark,
+                  lockDrag: lockDrag,
+                  modeLabel: modeLabel,
+                  navigationActionLabel: navigationActionLabel,
+                  onNavigationTap: onNavigationTap,
                   title: isLoading
                       ? 'Cargando opciones de viaje'
                       : noVehiclesAvailable
@@ -223,9 +237,7 @@ class TripVehicleBottomSheet extends StatelessWidget {
                       final stackedChildren = <Widget>[
                         if (previousChildren.isNotEmpty)
                           Positioned.fill(
-                            child: IgnorePointer(
-                              child: previousChildren.last,
-                            ),
+                            child: IgnorePointer(child: previousChildren.last),
                           ),
                         if (currentChild != null)
                           Positioned.fill(child: currentChild),
@@ -248,8 +260,9 @@ class TripVehicleBottomSheet extends StatelessWidget {
                         animation: animation,
                         child: child,
                         builder: (context, animatedChild) {
-                          final safeProgress =
-                              animation.value.clamp(0.0, 1.0).toDouble();
+                          final safeProgress = animation.value
+                              .clamp(0.0, 1.0)
+                              .toDouble();
 
                           return Opacity(
                             opacity: safeProgress,
@@ -267,9 +280,7 @@ class TripVehicleBottomSheet extends StatelessWidget {
                     },
                     child: isLoading
                         ? _SheetBodySlot(
-                            key: const ValueKey<String>(
-                              'trip-preview-loading',
-                            ),
+                            key: const ValueKey<String>('trip-preview-loading'),
                             // Reusar el mismo scroll del sheet mantiene el
                             // shimmer visible y evita que el drag pierda su
                             // acople mientras se refrescan las opciones.
@@ -401,11 +412,19 @@ class _SheetGrabHeader extends StatelessWidget {
   const _SheetGrabHeader({
     required this.controller,
     required this.isDark,
+    required this.lockDrag,
+    this.modeLabel,
+    this.navigationActionLabel,
+    this.onNavigationTap,
     required this.title,
   });
 
   final DraggableScrollableController controller;
   final bool isDark;
+  final bool lockDrag;
+  final String? modeLabel;
+  final String? navigationActionLabel;
+  final VoidCallback? onNavigationTap;
   final String title;
 
   @override
@@ -417,6 +436,7 @@ class _SheetGrabHeader extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
       onTap: () {
+        if (lockDrag) return;
         try {
           final currentAnchor = TripVehicleBottomSheet.nearestSheetAnchor(
             controller.size,
@@ -439,6 +459,7 @@ class _SheetGrabHeader extends StatelessWidget {
         }
       },
       onVerticalDragUpdate: (details) {
+        if (lockDrag) return;
         try {
           TripVehicleBottomSheet.handleGestureDragUpdate(
             controller: controller,
@@ -449,6 +470,7 @@ class _SheetGrabHeader extends StatelessWidget {
         }
       },
       onVerticalDragEnd: (details) {
+        if (lockDrag) return;
         try {
           TripVehicleBottomSheet.handleGestureDragEnd(
             controller: controller,
@@ -475,6 +497,35 @@ class _SheetGrabHeader extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 14),
+            if (modeLabel != null || onNavigationTap != null) ...[
+              Row(
+                children: [
+                  if (modeLabel != null)
+                    Expanded(
+                      child: Text(
+                        modeLabel!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    )
+                  else
+                    const Spacer(),
+                  if (onNavigationTap != null) ...[
+                    const SizedBox(width: 10),
+                    _SheetNavigationButton(
+                      label: navigationActionLabel ?? 'Navegar',
+                      onTap: onNavigationTap!,
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 6),
+            ],
             Text(
               title,
               style: TextStyle(
@@ -484,6 +535,47 @@ class _SheetGrabHeader extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetNavigationButton extends StatelessWidget {
+  const _SheetNavigationButton({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.primary,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.navigation_rounded,
+                color: Colors.white,
+                size: 16,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -515,10 +607,8 @@ class _VehicleLoadingList extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
         itemCount: 4,
         separatorBuilder: (context, index) => const SizedBox(height: 12),
-        itemBuilder: (context, index) => _VehicleLoadingItem(
-          palette: palette,
-          isSelected: index == 0,
-        ),
+        itemBuilder: (context, index) =>
+            _VehicleLoadingItem(palette: palette, isSelected: index == 0),
       ),
     );
   }
@@ -613,11 +703,7 @@ class _VehicleLoadingItem extends StatelessWidget {
                   ),
                   if (isSelected) ...[
                     const SizedBox(height: 8),
-                    const _SkeletonBlock(
-                      width: 52,
-                      height: 10,
-                      radius: 999,
-                    ),
+                    const _SkeletonBlock(width: 52, height: 10, radius: 999),
                   ],
                 ],
               ),
@@ -685,7 +771,10 @@ class _SheetShimmerPalette {
   final Color selectedBorderColor;
   final Color sheetSurface;
 
-  factory _SheetShimmerPalette.of(BuildContext context, {required bool isDark}) {
+  factory _SheetShimmerPalette.of(
+    BuildContext context, {
+    required bool isDark,
+  }) {
     final colorScheme = Theme.of(context).colorScheme;
     final sheetSurface = isDark
         ? colorScheme.surfaceContainerLow
@@ -847,10 +936,8 @@ class _VehicleSelectionList extends StatelessWidget {
           },
           companies: typeCompanies,
           selectedCompanyId: selectedCompanyId,
-          onOpenPicker: () => onOpenCompanyPicker?.call(
-            vehicle.type,
-            typeCompanies,
-          ),
+          onOpenPicker: () =>
+              onOpenCompanyPicker?.call(vehicle.type, typeCompanies),
         );
       },
     );
@@ -966,10 +1053,10 @@ class _VehicleListItem extends StatelessWidget {
     final selectionDetailSpacing = 12 + (4 * listProgress);
     final selectionDividerSpacing = 8 + (2 * listProgress);
     final selectedDetailProgress = isSelected
-      ? Curves.easeOutCubic.transform(
-        ((listProgress - 0.08) / 0.34).clamp(0.0, 1.0),
-        )
-      : 0.0;
+        ? Curves.easeOutCubic.transform(
+            ((listProgress - 0.08) / 0.34).clamp(0.0, 1.0),
+          )
+        : 0.0;
     final selectedCompany = (companies.isNotEmpty && selectedCompanyId != null)
         ? companies.firstWhere(
             (c) => c.id == selectedCompanyId,
@@ -1168,10 +1255,9 @@ class _VehicleListItem extends StatelessWidget {
                                   // continuo para que el cambio de tamaño de la
                                   // tarjeta seleccionada no se sienta brusco.
                                   InkWell(
-                                    onTap:
-                                        companies.isNotEmpty
-                                            ? onOpenPicker
-                                            : null,
+                                    onTap: companies.isNotEmpty
+                                        ? onOpenPicker
+                                        : null,
                                     borderRadius: BorderRadius.circular(8),
                                     child: Padding(
                                       padding: EdgeInsets.symmetric(
@@ -1179,13 +1265,14 @@ class _VehicleListItem extends StatelessWidget {
                                         horizontal: 4,
                                       ),
                                       child: Row(
-                                        mainAxisSize:
-                                            MainAxisSize.min, // Mantenerlo compacto.
+                                        mainAxisSize: MainAxisSize
+                                            .min, // Mantenerlo compacto.
                                         children: [
                                           Text(
                                             'Operado por:',
                                             style: TextStyle(
-                                              fontSize: 12 + (0.4 * listProgress),
+                                              fontSize:
+                                                  12 + (0.4 * listProgress),
                                               color: isDark
                                                   ? Colors.white54
                                                   : Colors.black45,
@@ -1198,14 +1285,19 @@ class _VehicleListItem extends StatelessWidget {
                                               size: 16 + listProgress,
                                               color: AppColors.primary,
                                             )
-                                          else if (selectedCompany.logoUrl != null &&
-                                              selectedCompany.logoUrl!.isNotEmpty)
+                                          else if (selectedCompany.logoUrl !=
+                                                  null &&
+                                              selectedCompany
+                                                  .logoUrl!
+                                                  .isNotEmpty)
                                             SizedBox(
                                               width: 20 + (2 * listProgress),
                                               height: 20 + (2 * listProgress),
                                               child: CompanyLogo(
-                                                logoKey: selectedCompany.logoUrl,
-                                                nombreEmpresa: selectedCompany.nombre,
+                                                logoKey:
+                                                    selectedCompany.logoUrl,
+                                                nombreEmpresa:
+                                                    selectedCompany.nombre,
                                                 size: 20 + (2 * listProgress),
                                                 fontSize: 10,
                                               ),
@@ -1222,12 +1314,16 @@ class _VehicleListItem extends StatelessWidget {
                                           SizedBox(width: 6 + listProgress),
                                           Text(
                                             selectedCompany?.nombre ??
-                                                (quote?.isRandomEstimate == true &&
-                                                        (quote?.randomCompanyCount ?? 0) > 1
+                                                (quote?.isRandomEstimate ==
+                                                            true &&
+                                                        (quote?.randomCompanyCount ??
+                                                                0) >
+                                                            1
                                                     ? 'Al azar (promedio)'
                                                     : 'Al azar'),
                                             style: TextStyle(
-                                              fontSize: 13 + (0.5 * listProgress),
+                                              fontSize:
+                                                  13 + (0.5 * listProgress),
                                               fontWeight: FontWeight.w600,
                                               color: isDark
                                                   ? Colors.white70
@@ -1244,7 +1340,8 @@ class _VehicleListItem extends StatelessWidget {
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
-                                                  fontSize: 11 + (0.4 * listProgress),
+                                                  fontSize:
+                                                      11 + (0.4 * listProgress),
                                                   color: isDark
                                                       ? Colors.white54
                                                       : Colors.black45,
@@ -1254,16 +1351,21 @@ class _VehicleListItem extends StatelessWidget {
                                           ],
 
                                           if (selectedCompany != null &&
-                                              selectedCompany.calificacion > 0) ...[
+                                              selectedCompany.calificacion >
+                                                  0) ...[
                                             SizedBox(width: 8 + listProgress),
                                             Container(
                                               padding: EdgeInsets.symmetric(
                                                 horizontal: 6 + listProgress,
-                                                vertical: 2 + (0.5 * listProgress),
+                                                vertical:
+                                                    2 + (0.5 * listProgress),
                                               ),
                                               decoration: BoxDecoration(
-                                                color: const Color(0xFFFFB300), // Ámbar 600.
-                                                borderRadius: BorderRadius.circular(6),
+                                                color: const Color(
+                                                  0xFFFFB300,
+                                                ), // Ámbar 600.
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
                                                 boxShadow: [
                                                   BoxShadow(
                                                     color: const Color(
@@ -1279,16 +1381,25 @@ class _VehicleListItem extends StatelessWidget {
                                                 children: [
                                                   Icon(
                                                     Icons.star_rounded,
-                                                    size: 12 + (0.4 * listProgress),
+                                                    size:
+                                                        12 +
+                                                        (0.4 * listProgress),
                                                     color: Colors.white,
                                                   ),
-                                                  SizedBox(width: 3 + (0.3 * listProgress)),
+                                                  SizedBox(
+                                                    width:
+                                                        3 +
+                                                        (0.3 * listProgress),
+                                                  ),
                                                   Text(
                                                     selectedCompany.calificacion
                                                         .toStringAsFixed(1),
                                                     style: TextStyle(
-                                                      fontSize: 11 + (0.4 * listProgress),
-                                                      fontWeight: FontWeight.w800,
+                                                      fontSize:
+                                                          11 +
+                                                          (0.4 * listProgress),
+                                                      fontWeight:
+                                                          FontWeight.w800,
                                                       color: Colors.white,
                                                     ),
                                                   ),
@@ -1302,12 +1413,15 @@ class _VehicleListItem extends StatelessWidget {
                                             Text(
                                               'Cambiar',
                                               style: TextStyle(
-                                                fontSize: 12 + (0.4 * listProgress),
+                                                fontSize:
+                                                    12 + (0.4 * listProgress),
                                                 fontWeight: FontWeight.w600,
                                                 color: AppColors.primary,
                                               ),
                                             ),
-                                            SizedBox(width: 2 + (0.3 * listProgress)),
+                                            SizedBox(
+                                              width: 2 + (0.3 * listProgress),
+                                            ),
                                             Icon(
                                               Icons.keyboard_arrow_right,
                                               size: 16 + listProgress,

@@ -26,6 +26,7 @@ import 'saved_place_name_screen.dart';
 import 'trip_preview_screen.dart';
 
 enum _WaypointFocusTarget { origin, destination }
+
 enum _FavoriteShortcutAction { add, manage }
 
 /// Pantalla de selección de destino - Diseño moderno y minimalista
@@ -34,11 +35,13 @@ enum _FavoriteShortcutAction { add, manage }
 class EnhancedDestinationScreen extends StatefulWidget {
   final String? initialSelection;
   final Position? preloadedPosition; // Posición precargada desde home
+  final bool temporaryBoatMode;
 
   const EnhancedDestinationScreen({
     super.key,
     this.initialSelection,
     this.preloadedPosition,
+    this.temporaryBoatMode = false,
   });
 
   @override
@@ -178,7 +181,10 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
 
     String? savedName;
     if (type == SavedPlaceType.favorite) {
-      savedName = await _requestFavoriteName(location: location, existing: existing);
+      savedName = await _requestFavoriteName(
+        location: location,
+        existing: existing,
+      );
       if (savedName == null || savedName.trim().isEmpty) {
         return null;
       }
@@ -239,7 +245,9 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
             decoration: BoxDecoration(
               color: colorScheme.surface,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(28),
+              ),
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -276,10 +284,8 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
                   child: ListView.separated(
                     shrinkWrap: true,
                     itemCount: _savedPlaces.favorites.length,
-                    separatorBuilder: (context, index) => Divider(
-                      color: colorScheme.outlineVariant,
-                      height: 1,
-                    ),
+                    separatorBuilder: (context, index) =>
+                        Divider(color: colorScheme.outlineVariant, height: 1),
                     itemBuilder: (context, index) {
                       final place = _savedPlaces.favorites[index];
                       return ListTile(
@@ -817,9 +823,14 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
       _selectedDestination!.toLatLng(),
     ];
 
-    final preloadedRoute = await RoutePreviewCache.instance
-        .getOrFetchRoute(waypoints: waypoints)
-        .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
+    final preloadedRoute = widget.temporaryBoatMode
+        ? null
+        : await RoutePreviewCache.instance
+              .getOrFetchRoute(waypoints: waypoints, routeMode: 'navigation')
+              .timeout(
+                const Duration(milliseconds: 500),
+                onTimeout: () => null,
+              );
 
     if (!mounted) return;
 
@@ -833,6 +844,7 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
               stops: validStops,
               vehicleType: 'auto',
               preloadedRoute: preloadedRoute,
+              temporaryBoatMode: widget.temporaryBoatMode,
             ),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return FadeTransition(

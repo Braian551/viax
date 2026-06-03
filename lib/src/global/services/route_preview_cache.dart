@@ -45,9 +45,10 @@ class RoutePreviewCache {
 
   RoutePreviewCacheEntry? getCachedRoute({
     required List<LatLng> waypoints,
+    String routeMode = 'navigation',
   }) {
     _pruneExpired();
-    final key = _keyForWaypoints(waypoints);
+    final key = _keyForWaypoints(waypoints, routeMode: routeMode);
     final entry = _cache[key];
 
     if (entry != null && entry.isFresh(_ttl)) {
@@ -61,22 +62,26 @@ class RoutePreviewCache {
 
   Future<MapboxRoute?> prefetchRoute({
     required List<LatLng> waypoints,
+    String routeMode = 'navigation',
   }) async {
     if (waypoints.length < 2) return null;
 
-    final cached = getCachedRoute(waypoints: waypoints);
+    final cached = getCachedRoute(waypoints: waypoints, routeMode: routeMode);
     if (cached != null) {
       return cached.route;
     }
 
-    final key = _keyForWaypoints(waypoints);
+    final key = _keyForWaypoints(waypoints, routeMode: routeMode);
     final watch = Stopwatch()..start();
     debugPrint('[RoutePreview] prefetch_start key=$key');
 
     final backendRoute = await _fetchRouteFromBackend(waypoints: waypoints);
-    final route = backendRoute ?? await MapboxService.getRoute(waypoints: waypoints);
+    final route =
+        backendRoute ?? await MapboxService.getRoute(waypoints: waypoints);
     if (route == null) {
-      debugPrint('[RoutePreview] prefetch_complete key=$key ok=false duration_ms=${watch.elapsedMilliseconds}');
+      debugPrint(
+        '[RoutePreview] prefetch_complete key=$key ok=false duration_ms=${watch.elapsedMilliseconds}',
+      );
       return null;
     }
 
@@ -156,13 +161,14 @@ class RoutePreviewCache {
 
   Future<MapboxRoute?> getOrFetchRoute({
     required List<LatLng> waypoints,
+    String routeMode = 'navigation',
   }) async {
-    final cached = getCachedRoute(waypoints: waypoints);
+    final cached = getCachedRoute(waypoints: waypoints, routeMode: routeMode);
     if (cached != null) {
       return cached.route;
     }
 
-    return prefetchRoute(waypoints: waypoints);
+    return prefetchRoute(waypoints: waypoints, routeMode: routeMode);
   }
 
   void _pruneExpired() {
@@ -178,13 +184,14 @@ class RoutePreviewCache {
     }
   }
 
-  String _keyForWaypoints(List<LatLng> waypoints) {
-    return waypoints
+  String _keyForWaypoints(List<LatLng> waypoints, {required String routeMode}) {
+    final pointsKey = waypoints
         .map(
           (point) =>
               '${point.latitude.toStringAsFixed(5)},${point.longitude.toStringAsFixed(5)}',
         )
         .join('|');
+    return '$routeMode|$pointsKey';
   }
 
   List<LatLng> _decodePolyline(String encoded) {

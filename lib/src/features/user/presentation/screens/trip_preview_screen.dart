@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'dart:async';
@@ -19,6 +19,8 @@ import '../widgets/trip_preview/trip_preview_top_overlay.dart';
 import '../widgets/trip_preview/trip_vehicle_bottom_sheet.dart';
 import '../widgets/trip_preview/company_picker_sheet.dart';
 import '../widgets/trip_preview/trip_vehicle_detail_sheet.dart';
+import '../temporary/boat/temporary_boat_navigation_screen.dart';
+import '../temporary/boat/temporary_boat_river_route_service.dart';
 import 'pickup_selection_screen.dart';
 
 class TripPreviewEditTarget {
@@ -36,6 +38,7 @@ class TripPreviewScreen extends StatefulWidget {
   final List<SimpleLocation> stops;
   final String vehicleType;
   final MapboxRoute? preloadedRoute;
+  final bool temporaryBoatMode;
 
   const TripPreviewScreen({
     super.key,
@@ -44,6 +47,7 @@ class TripPreviewScreen extends StatefulWidget {
     this.stops = const [],
     required this.vehicleType,
     this.preloadedRoute,
+    this.temporaryBoatMode = false,
   });
 
   @override
@@ -53,6 +57,8 @@ class TripPreviewScreen extends StatefulWidget {
 class _TripPreviewScreenState extends State<TripPreviewScreen>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   final MapController _mapController = MapController();
+  final TemporaryBoatRiverRouteService _temporaryBoatRiverRouteService =
+      TemporaryBoatRiverRouteService();
 
   MapboxRoute? _route;
   TripQuote? _quote;
@@ -218,10 +224,21 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
       }
 
       final waypoints = _buildWaypoints();
-      final cached = RoutePreviewCache.instance.getCachedRoute(
-        waypoints: waypoints,
+      final routeMode = widget.temporaryBoatMode ? 'fluvial' : 'navigation';
+      final cacheKey = _routePreviewCacheKey(waypoints, routeMode: routeMode);
+      debugPrint('[RoutePreview] mode=$routeMode cache_key=$cacheKey');
+      debugPrint(
+        '[BoatRoute] mode=fluvial blocked_navigation_fallback=${widget.temporaryBoatMode}',
       );
-      final preloaded = widget.preloadedRoute ?? cached?.route;
+      final cached = widget.temporaryBoatMode
+          ? null
+          : RoutePreviewCache.instance.getCachedRoute(
+              waypoints: waypoints,
+              routeMode: routeMode,
+            );
+      final preloaded = widget.temporaryBoatMode
+          ? null
+          : widget.preloadedRoute ?? cached?.route;
 
       if (preloaded != null) {
         debugPrint(
@@ -248,24 +265,121 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     ];
   }
 
+  String _routePreviewCacheKey(
+    List<LatLng> waypoints, {
+    required String routeMode,
+  }) {
+    final pointsKey = waypoints
+        .map(
+          (point) =>
+              '${point.latitude.toStringAsFixed(5)},${point.longitude.toStringAsFixed(5)}',
+        )
+        .join('|');
+    return '$routeMode|$pointsKey';
+  }
+
+  Future<MapboxRoute?> _buildTemporaryBoatRoute(MapboxRoute baseRoute) async {
+    debugPrint('[BoatRoute] mode=fluvial');
+    debugPrint('[BoatRoute] blocked_navigation_fallback=true');
+    final waypoints = _buildWaypoints();
+    if (waypoints.length < 2) return null;
+
+    final riverRoute = await _temporaryBoatRiverRouteService
+        .buildRiverRoute(waypoints)
+        .timeout(const Duration(seconds: 10), onTimeout: () => null);
+
+    if (riverRoute != null && riverRoute.length > 1) {
+      final distanceMeters = _measureRouteDistance(riverRoute);
+      debugPrint('[BoatRoute] source=temporary_boat_osm_waterway');
+      debugPrint('[BoatRoute] points=${riverRoute.length}');
+      return baseRoute.copyWith(
+        distance: distanceMeters,
+        duration: distanceMeters / 4.2,
+        geometry: riverRoute,
+        routeSummary: 'Ruta fluvial temporal OSM',
+      );
+    }
+
+    debugPrint('[BoatRoute] source=none');
+    debugPrint('[BoatRoute] points=0');
+    return null;
+  }
+
+  double _measureRouteDistance(List<LatLng> points) {
+    const distance = Distance();
+    var total = 0.0;
+    for (var i = 0; i < points.length - 1; i++) {
+      total += distance.as(LengthUnit.Meter, points[i], points[i + 1]);
+    }
+    return total;
+  }
+
+  void _openTemporaryBoatNavigation() {
+    final route = _route;
+    if (!widget.temporaryBoatMode ||
+        route == null ||
+        route.geometry.length < 2) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Primero se necesita una ruta fluvial disponible.'),
+        ),
+      );
+      return;
+    }
+
+    debugPrint(
+      '[BoatRoute] open_navigation points=${route.geometry.length} source=temporary_boat_osm_waterway',
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => TemporaryBoatNavigationScreen(
+          origin: widget.origin,
+          destination: widget.destination,
+          routePoints: List<LatLng>.from(route.geometry),
+        ),
+      ),
+    );
+  }
+
   Future<void> _prepareRouteForRendering(MapboxRoute route) async {
     if (!mounted) return;
 
-    final routeHash = _hashRouteGeometry(route.geometry);
+    final presentationRoute = widget.temporaryBoatMode
+        ? route.routeSummary == 'Ruta fluvial temporal OSM'
+              ? route
+              : await _buildTemporaryBoatRoute(route)
+        : route;
+    if (presentationRoute == null) {
+      _setStateSafe(() {
+        _route = null;
+        _isLoadingRoute = false;
+        _animatedRoutePoints = const [];
+        _lastAnimatedRouteCount = 0;
+        _errorMessage = 'Sin ruta fluvial disponible en esta zona.';
+      });
+      _scheduleMapActivation();
+      if (!_slideAnimationController.isCompleted) {
+        _slideAnimationController.forward();
+      }
+      return;
+    }
+    final routeHash = _hashRouteGeometry(presentationRoute.geometry);
     final shouldRefreshGeometry = routeHash != _lastRouteGeometryHash;
     _lastRouteGeometryHash = routeHash;
 
     _setStateSafe(() {
-      _route = route;
+      _route = presentationRoute;
       _isLoadingRoute = false;
       if (shouldRefreshGeometry) {
-        _animatedRoutePoints = List<LatLng>.from(route.geometry);
+        _animatedRoutePoints = List<LatLng>.from(presentationRoute.geometry);
         _lastAnimatedRouteCount = _animatedRoutePoints.length;
       }
       _errorMessage = null;
     });
 
-    debugPrint('[RoutePreview] route_rendered points=${route.geometry.length}');
+    debugPrint(
+      '[RoutePreview] route_rendered points=${presentationRoute.geometry.length} temporary_boat=${widget.temporaryBoatMode}',
+    );
 
     // Priorizar la ruta y la cotización antes de montar el mapa completo hace
     // que la entrada al preview se sienta inmediata incluso con rutas nuevas.
@@ -544,9 +658,13 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
 
     try {
       final waypoints = _buildWaypoints();
+      if (widget.temporaryBoatMode) {
+        await _loadTemporaryBoatRouteAndQuote(waypoints, loadWatch);
+        return;
+      }
 
       final route = await RoutePreviewCache.instance
-          .getOrFetchRoute(waypoints: waypoints)
+          .getOrFetchRoute(waypoints: waypoints, routeMode: 'navigation')
           .timeout(
             const Duration(seconds: 12),
             onTimeout: () {
@@ -595,6 +713,50 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     } finally {
       loadWatch.stop();
     }
+  }
+
+  Future<void> _loadTemporaryBoatRouteAndQuote(
+    List<LatLng> waypoints,
+    Stopwatch loadWatch,
+  ) async {
+    final cacheKey = _routePreviewCacheKey(waypoints, routeMode: 'fluvial');
+    debugPrint(
+      '[RoutePreview] mode=fluvial cache_key=$cacheKey source=temporary_boat_osm_waterway',
+    );
+
+    final baseRoute = MapboxRoute(
+      distance: _measureRouteDistance(waypoints),
+      duration: _measureRouteDistance(waypoints) / 4.2,
+      geometry: const [],
+      routeSummary: 'Ruta fluvial temporal',
+    );
+    final route = await _buildTemporaryBoatRoute(baseRoute);
+
+    if (route == null) {
+      if (!mounted) return;
+      _setStateSafe(() {
+        _route = null;
+        _isLoadingRoute = false;
+        _isLoadingQuote = false;
+        _animatedRoutePoints = const [];
+        _lastAnimatedRouteCount = 0;
+        _errorMessage = 'Sin ruta fluvial disponible en esta zona.';
+      });
+      _scheduleMapActivation();
+      if (!_slideAnimationController.isCompleted) {
+        _slideAnimationController.forward();
+      }
+      return;
+    }
+
+    if (!mounted) return;
+    debugPrint(
+      '[RoutePreview] route_ready ms=${loadWatch.elapsedMilliseconds} points=${route.geometry.length} km=${route.distanceKm.toStringAsFixed(2)}',
+    );
+
+    await _prepareRouteForRendering(route);
+    await _loadQuoteForRoute(route, loadWatch);
+    debugPrint('[RoutePreview] done ms=${loadWatch.elapsedMilliseconds}');
   }
 
   Future<void> _loadCompanyVehicles(
@@ -1406,6 +1568,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
   }
 
   bool get _shouldShowTripTimeBadges {
+    if (widget.temporaryBoatMode) return false;
     return _nearbyDriversInLargeRadius > 0 && _quote?.pickupEtaMinutes != null;
   }
 
@@ -1600,8 +1763,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     // preview y mantiene viva la caché visual del tab principal.
     if (navigator.canPop()) {
       navigator.popUntil(
-        (route) =>
-            route.settings.name == RouteNames.home || route.isFirst,
+        (route) => route.settings.name == RouteNames.home || route.isFirst,
       );
       return;
     }
@@ -1705,6 +1867,17 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
                       noVehiclesAvailable: _noVehiclesAvailable,
                       noVehiclesMessage: _noVehiclesMessage,
                       isLoading: _isLoadingQuote || _isRefreshingVehicleOptions,
+                      lockDrag: widget.temporaryBoatMode,
+                      modeLabel: widget.temporaryBoatMode
+                          ? 'Modo fluvial'
+                          : null,
+                      navigationActionLabel: widget.temporaryBoatMode
+                          ? 'Navegar'
+                          : null,
+                      onNavigationTap:
+                          widget.temporaryBoatMode && _route != null
+                          ? _openTemporaryBoatNavigation
+                          : null,
                     );
                   },
                 );
@@ -1760,6 +1933,12 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
 
   Widget _buildMap(bool isDark) {
     final showTripTimeBadges = _shouldShowTripTimeBadges;
+    final routeColor = widget.temporaryBoatMode
+        ? const Color(0xFF00B7D8)
+        : AppColors.primary;
+    final routeGradientColors = widget.temporaryBoatMode
+        ? const [Color(0xFF45E0FF), Color(0xFF00B7D8), Color(0xFF0077B6)]
+        : [AppColors.primaryLight, AppColors.primary, AppColors.primaryDark];
 
     return MapRetryWrapper(
       key: const ValueKey<String>('trip-preview-live-map'),
@@ -1836,13 +2015,9 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
                         Polyline(
                           points: _animatedRoutePoints,
                           strokeWidth: _routeLineStrokeWidth,
-                          color: AppColors.primary,
+                          color: routeColor,
                           borderStrokeWidth: 0,
-                          gradientColors: [
-                            AppColors.primaryLight,
-                            AppColors.primary,
-                            AppColors.primaryDark,
-                          ],
+                          gradientColors: routeGradientColors,
                         ),
                       ],
                     ),
@@ -2392,14 +2567,14 @@ class _RouteLoaderState extends State<_RouteLoader>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Animated Icon Area
+                // Área animada del icono
                 SizedBox(
                   width: 120,
                   height: 120,
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      // Ripples
+                      // Ondas
                       AnimatedBuilder(
                         animation: _rippleController,
                         builder: (context, child) {
@@ -2491,7 +2666,7 @@ class _RipplePainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final maxRadius = size.width / 2;
 
-    // Draw 3 ripples
+    // Dibujar 3 ondas
     for (int i = 0; i < 3; i++) {
       final delay = i * 0.35;
       double value = (animationValue - delay) % 1.0;
@@ -2503,11 +2678,11 @@ class _RipplePainter extends CustomPainter {
       final paint = Paint()
         ..color = color.withValues(alpha: opacity * 0.3)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2; // Thin sleek lines
+        ..strokeWidth = 2; // Líneas delgadas y limpias
 
       canvas.drawCircle(center, radius, paint);
 
-      // Fill
+      // Relleno
       final fillPaint = Paint()
         ..color = color.withValues(alpha: opacity * 0.05)
         ..style = PaintingStyle.fill;

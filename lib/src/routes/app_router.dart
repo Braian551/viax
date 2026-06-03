@@ -11,6 +11,7 @@ import 'package:viax/src/features/user/presentation/screens/user_active_trip_scr
 import 'package:viax/src/features/user/presentation/screens/user_trip_accepted_screen.dart';
 import 'package:viax/src/features/user/presentation/screens/searching_driver_screen.dart';
 import 'package:viax/src/features/user/presentation/screens/searching_driver/searching_driver_state.dart';
+import 'package:viax/src/features/user/presentation/temporary/boat/boat_destination_screen.dart';
 import 'package:viax/src/theme/screens/appearance_settings_screen.dart';
 import 'package:viax/src/features/auth/presentation/screens/login_screen.dart';
 import 'package:viax/src/features/auth/presentation/screens/register_screen.dart';
@@ -268,15 +269,16 @@ class AppRouter {
                   returnResultOnAccept: args?['returnResultOnAccept'] == true,
                   isBlocking: args?['isBlocking'] != false,
                 ),
-            transitionsBuilder: (context, animation, secondaryAnimation, child) {
-              final fade = CurvedAnimation(
-                parent: animation,
-                curve: Curves.easeOutCubic,
-                reverseCurve: Curves.easeInCubic,
-              );
+            transitionsBuilder:
+                (context, animation, secondaryAnimation, child) {
+                  final fade = CurvedAnimation(
+                    parent: animation,
+                    curve: Curves.easeOutCubic,
+                    reverseCurve: Curves.easeInCubic,
+                  );
 
-              return FadeTransition(opacity: fade, child: child);
-            },
+                  return FadeTransition(opacity: fade, child: child);
+                },
           );
         }
       case RouteNames.backgroundLocationDisclosure:
@@ -321,6 +323,17 @@ class AppRouter {
           final args = settings.arguments as Map<String, dynamic>?;
           return FadeSlidePageRoute(
             page: EnhancedDestinationScreen(
+              initialSelection: args?['selecting'],
+              preloadedPosition: args?['currentPosition'],
+            ),
+            settings: settings,
+          );
+        }
+      case RouteNames.boatRequestTrip:
+        {
+          final args = settings.arguments as Map<String, dynamic>?;
+          return FadeSlidePageRoute(
+            page: BoatDestinationScreen(
               initialSelection: args?['selecting'],
               preloadedPosition: args?['currentPosition'],
             ),
