@@ -12,8 +12,9 @@ La funcionalidad reutiliza el flujo existente de destino y preview de viaje:
 En el preview temporal se cambia solo la presentacion:
 
 - la geometria dibujada pinta agua OSM consultada por Overpass POST en fases: `waterway=river|canal`, luego `stream` y superficies `water=river|canal`, y finalmente superficies de rio/`riverbank`
-- si Overpass responde 406, 429, 5xx o timeout, se prueban endpoints alternos y ese fallo no se cachea como una ruta vacia
-- el trazado temporal evita cache y fallback de navegacion normal; primero intenta un grafo OSM de agua conectado y luego una mascara A* de agua
+- la consulta fluvial se divide por corredor en bounds pequenos entre origen/destino; cada parte se cachea como red fluvial y luego se deduplica por id/geometria OSM
+- si Overpass responde 406, 429, 5xx, 504 o timeout, se prueban endpoints alternos y ese fallo no se cachea como una ruta vacia
+- el trazado temporal evita cache y fallback de navegacion normal; primero intenta un grafo OSM de agua conectado, no dirigido y bidireccional, y luego una mascara A* de agua
 - si no hay geometria fluvial confiable, no pinta ruta y muestra estado de no disponibilidad
 - el servicio fluvial registra diagnostico de features Overpass, segmentos, distancia al agua y motivo de descarte antes de devolver `null`
 - no dibuja conectores rectos entre origen/destino y el cauce cuando hay datos OSM suficientes

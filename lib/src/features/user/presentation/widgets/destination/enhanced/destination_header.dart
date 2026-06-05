@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import '../../../../../../theme/app_colors.dart';
 
@@ -7,6 +6,7 @@ class DestinationHeader extends StatelessWidget {
   final int stopsCount;
   final VoidCallback onBack;
   final VoidCallback onAddStop;
+  final String title;
 
   const DestinationHeader({
     super.key,
@@ -14,6 +14,7 @@ class DestinationHeader extends StatelessWidget {
     required this.stopsCount,
     required this.onBack,
     required this.onAddStop,
+    this.title = '¿A dónde vamos?',
   });
 
   @override
@@ -26,7 +27,7 @@ class DestinationHeader extends StatelessWidget {
           const SizedBox(width: 16),
           Expanded(
             child: Text(
-              '¿A dónde vamos?',
+              title,
               style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.w800,

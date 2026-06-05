@@ -18,29 +18,29 @@ class LocationSuggestionService {
   static const int _cacheMaxSize = 50;
   static const int _maxRecentSuggestions = 8;
   static int? _cachedUserId;
-  
+
   // UUID generator para session tokens de Google Places
   static final Uuid _uuid = Uuid();
   String? _currentSessionToken;
-  
+
   LatLng? userLocation;
   String countryCode;
   String? userCity;
   LatLng? referencePoint;
-  
+
   LocationSuggestionService({
     this.userLocation,
     this.countryCode = 'co',
     this.userCity,
     this.referencePoint,
   });
-  
+
   /// Genera un nuevo session token para agrupar requests de autocomplete
   /// Esto optimiza los costos de Google Places API
   void _refreshSessionToken() {
     _currentSessionToken = _uuid.v4();
   }
-  
+
   void setUserContext({
     LatLng? location,
     String? country,
@@ -52,11 +52,11 @@ class LocationSuggestionService {
     userCity = city ?? userCity;
     referencePoint = reference ?? referencePoint;
   }
-  
+
   void setReferencePoint(LatLng? point) {
     referencePoint = point;
   }
-  
+
   /// Busca sugerencias usando Google Places Autocomplete para mayor precisión
   Future<List<SimpleLocation>> searchSuggestions({
     required String query,
@@ -66,17 +66,18 @@ class LocationSuggestionService {
     if (query.trim().length < 2) {
       return getRecentSuggestions(limit: limit);
     }
-    
+
     final distanceRef = referencePoint ?? userLocation;
-    final cacheKey = '${query.toLowerCase()}_${distanceRef?.latitude}_${distanceRef?.longitude}_${countryCode}_$limit';
-    
+    final cacheKey =
+        '${query.toLowerCase()}_${distanceRef?.latitude}_${distanceRef?.longitude}_${countryCode}_$limit';
+
     if (_cache.containsKey(cacheKey)) {
       return _cache[cacheKey]!;
     }
-    
+
     // Generar session token si no existe
     _currentSessionToken ??= _uuid.v4();
-    
+
     try {
       // Usar Google Places Autocomplete
       final places = await GooglePlacesService.searchPlaces(
@@ -87,17 +88,17 @@ class LocationSuggestionService {
         country: countryCode,
         sessionToken: _currentSessionToken,
       );
-      
+
       debugPrint('GooglePlaces returned ${places.length} results for "$query"');
-      
+
       if (places.isEmpty) {
         return [];
       }
-      
+
       // Convertir GooglePlace a SimpleLocation SIN obtener detalles (más rápido)
       // Los detalles se obtienen cuando el usuario selecciona
       final results = _convertGooglePlacesToLocationsQuick(places, distanceRef);
-      
+
       // Ordenar por distancia si hay punto de referencia
       if (distanceRef != null && results.isNotEmpty) {
         results.sort((a, b) {
@@ -106,21 +107,21 @@ class LocationSuggestionService {
           return distA.compareTo(distB);
         });
       }
-      
+
       final limitedResults = results.take(limit).toList();
       _addToCache(cacheKey, limitedResults);
-      
+
       return limitedResults;
     } catch (e) {
       debugPrint('LocationSuggestionService error: $e');
       return [];
     }
   }
-  
+
   /// Convierte los resultados de Google Places a SimpleLocation rápidamente
   /// Sin hacer llamadas adicionales a la API (los detalles se obtienen al seleccionar)
   List<SimpleLocation> _convertGooglePlacesToLocationsQuick(
-    List<GooglePlace> places, 
+    List<GooglePlace> places,
     LatLng? referencePoint,
   ) {
     return places.map((place) {
@@ -132,28 +133,29 @@ class LocationSuggestionService {
         subtitle: place.secondaryText,
         distanceKm: place.distanceKm,
         placeType: place.isPoi ? 'poi' : 'address',
-        placeId: place.placeId, // Guardar el placeId para obtener detalles después
+        placeId:
+            place.placeId, // Guardar el placeId para obtener detalles después
       );
     }).toList();
   }
-  
+
   /// Obtener los detalles completos (coordenadas) de un lugar seleccionado
   Future<SimpleLocation?> getPlaceDetails(SimpleLocation place) async {
     if (place.placeId == null || place.placeId!.isEmpty) {
       saveRecentSelection(place);
       return place; // Ya tiene coordenadas
     }
-    
+
     try {
       final details = await GooglePlacesService.getPlaceDetails(
         placeId: place.placeId!,
         language: 'es',
         sessionToken: _currentSessionToken,
       );
-      
+
       // Refrescar session token después de obtener detalles
       _refreshSessionToken();
-      
+
       if (details != null) {
         final resolved = SimpleLocation(
           latitude: details.coordinates.latitude,
@@ -169,21 +171,21 @@ class LocationSuggestionService {
     } catch (e) {
       debugPrint('Error getting place details: $e');
     }
-    
+
     return null;
   }
-  
+
   void _addToCache(String key, List<SimpleLocation> results) {
     if (_cache.length >= _cacheMaxSize) {
       _cache.remove(_cache.keys.first);
     }
     _cache[key] = results;
   }
-  
+
   static void clearCache() {
     _cache.clear();
   }
-  
+
   /// Notificar que el usuario seleccionó un lugar
   /// Esto refresca el session token para la próxima búsqueda
   void onPlaceSelected() {
@@ -200,10 +202,12 @@ class LocationSuggestionService {
 
     try {
       final uri = Uri.parse('${AppConfig.baseUrl}/user/get_recent_searches.php')
-          .replace(queryParameters: {
-            'user_id': '$userId',
-            '_ts': DateTime.now().millisecondsSinceEpoch.toString(),
-          });
+          .replace(
+            queryParameters: {
+              'user_id': '$userId',
+              '_ts': DateTime.now().millisecondsSinceEpoch.toString(),
+            },
+          );
       final response = await http
           .get(uri, headers: {'Content-Type': 'application/json'})
           .timeout(const Duration(seconds: 8));
@@ -213,19 +217,21 @@ class LocationSuggestionService {
       final data = jsonDecode(response.body);
       if (data is! Map<String, dynamic> || data['success'] != true) return [];
 
-      final rows = (data['recent_searches'] as List<dynamic>?) ??
+      final rows =
+          (data['recent_searches'] as List<dynamic>?) ??
           (data['places'] as List<dynamic>?) ??
           <dynamic>[];
 
-        final parsed = rows
+      final parsed = rows
           .map((row) {
             if (row is! Map) return null;
             final map = Map<String, dynamic>.from(row);
             final lat = _toDouble(map['lat'] ?? map['latitud']);
             final lng = _toDouble(map['lng'] ?? map['longitud']);
-            final address = (map['address'] ?? map['direccion'] ?? map['name'] ?? '')
-                .toString()
-                .trim();
+            final address =
+                (map['address'] ?? map['direccion'] ?? map['name'] ?? '')
+                    .toString()
+                    .trim();
             if (lat == null || lng == null || address.isEmpty) return null;
 
             final parts = address.split(',').map((e) => e.trim()).toList();
@@ -338,7 +344,7 @@ class LocationSuggestionService {
       // No bloquear UX por fallas de red en sincronización de recientes.
     }
   }
-  
+
   /// Geocodificación inversa usando Google Places
   Future<String?> reverseGeocode(double lat, double lon) async {
     try {
@@ -347,20 +353,22 @@ class LocationSuggestionService {
         position: LatLng(lat, lon),
         language: 'es',
       );
-      
+
       if (details != null) {
         return details.formattedAddress;
       }
-      
+
       // Fallback a Mapbox si Google falla
-      final place = await MapboxService.reverseGeocode(position: LatLng(lat, lon));
+      final place = await MapboxService.reverseGeocode(
+        position: LatLng(lat, lon),
+      );
       return place?.placeName;
     } catch (e) {
       debugPrint('Reverse geocode error: $e');
     }
     return null;
   }
-  
+
   static LocationInfo parseAddress(String fullAddress) {
     final parts = fullAddress.split(',').map((e) => e.trim()).toList();
     return LocationInfo(
@@ -375,7 +383,7 @@ class LocationInfo {
   final String name;
   final String subtitle;
   final String fullAddress;
-  
+
   const LocationInfo({
     required this.name,
     required this.subtitle,

@@ -19,6 +19,8 @@ class TemporaryBoatRiverRouteService {
   static const double _maxSingleSnapMeters = 6500;
   static const double _maxCombinedSnapMeters = 11000;
   static const double _maxSegmentJoinMeters = 650;
+  static const double _corridorPartTargetMeters = 30000;
+  static const double _corridorPaddingMeters = 6500;
   static const _overpassEndpoints = [
     'https://overpass-api.de/api/interpreter',
     'https://overpass.kumi.systems/api/interpreter',
@@ -34,6 +36,7 @@ class TemporaryBoatRiverRouteService {
   String _lastMaskFailReason = 'not_started';
   String _lastOverpassFailReason = 'not_started';
   String _lastFinalFailReason = 'not_started';
+  bool _lastNetworkHadPartialTemporaryError = false;
 
   Future<List<LatLng>?> buildRiverRoute(List<LatLng> waypoints) async {
     final result = await buildRiverRouteResult(waypoints);
@@ -92,7 +95,9 @@ class TemporaryBoatRiverRouteService {
       );
 
       if (segment == null || segment.length < 2) {
-        finalReason = 'segment_${i}_no_path';
+        finalReason = _lastNetworkHadPartialTemporaryError
+            ? 'overpass_partial_temporary_error'
+            : 'segment_${i}_no_path';
         debugPrint('[BoatRoute] final_source=none');
         debugPrint('[BoatRoute] final_points=0');
         debugPrint('[BoatRoute] final_reason=$finalReason');
@@ -124,17 +129,69 @@ class TemporaryBoatRiverRouteService {
   }
 
   Future<List<_WaterwayFeature>> _loadWaterways(List<LatLng> waypoints) async {
-    final bounds = _Bounds.fromPoints(waypoints).expandedByMeters(22000);
+    final corridorParts = _corridorBounds(waypoints);
+    debugPrint('[BoatNetwork] corridor_parts=${corridorParts.length}');
+    _lastOverpassFailReason = 'not_started';
+    _lastNetworkHadPartialTemporaryError = false;
+
+    final merged = <String, _WaterwayFeature>{};
+    var hadTemporaryError = false;
+    var hadRejectedQuery = false;
+
+    for (var i = 0; i < corridorParts.length; i++) {
+      final bounds = corridorParts[i];
+      debugPrint('[BoatNetwork] part=${i + 1} bounds=${bounds.cacheKey}');
+      final result = await _loadWaterwaysForBounds(bounds);
+      if (result.temporaryError) hadTemporaryError = true;
+      if (result.reason == 'overpass_rejected_query') hadRejectedQuery = true;
+
+      debugPrint(
+        '[BoatNetwork] part=${i + 1} features=${result.features.length}',
+      );
+      debugPrint('[BoatNetwork] part=${i + 1} part_status=${result.status}');
+      for (final feature in result.features) {
+        merged[_featureCacheKey(feature)] = feature;
+      }
+    }
+
+    final features = merged.values.toList();
+    debugPrint('[BoatNetwork] merged_features=${features.length}');
+    debugPrint('[BoatNetwork] partial_failure=$hadTemporaryError');
+    if (features.isNotEmpty) {
+      _lastNetworkHadPartialTemporaryError = hadTemporaryError;
+      _lastOverpassFailReason = hadTemporaryError
+          ? 'overpass_partial_temporary_error'
+          : 'ok';
+      debugPrint('[BoatNetwork] final_reason=$_lastOverpassFailReason');
+      return features;
+    }
+
+    if (hadTemporaryError) {
+      _lastOverpassFailReason = 'overpass_temporary_error';
+      debugPrint('[BoatNetwork] final_reason=$_lastOverpassFailReason');
+      return const [];
+    }
+    if (hadRejectedQuery) {
+      _lastOverpassFailReason = 'overpass_rejected_query';
+      debugPrint('[BoatNetwork] final_reason=$_lastOverpassFailReason');
+      return const [];
+    }
+
+    _lastOverpassFailReason = 'overpass_empty_or_parse_empty';
+    debugPrint('[BoatNetwork] final_reason=$_lastOverpassFailReason');
+    return const [];
+  }
+
+  Future<_OverpassLoadResult> _loadWaterwaysForBounds(_Bounds bounds) async {
     final cacheKey = bounds.cacheKey;
     final cached = _cache[cacheKey];
     debugPrint('[BoatRoute] overpass_bounds=$cacheKey');
-    _lastOverpassFailReason = 'not_started';
     if (cached != null) {
       debugPrint('[BoatRoute] overpass_cache_hit=true');
-      _lastOverpassFailReason = cached.isEmpty
-          ? 'overpass_empty_or_parse_empty'
-          : 'ok';
-      return cached;
+      return _OverpassLoadResult(
+        features: cached,
+        reason: cached.isEmpty ? 'overpass_empty_or_parse_empty' : 'ok',
+      );
     }
 
     var hadRejectedQuery = false;
@@ -161,11 +218,13 @@ class TemporaryBoatRiverRouteService {
           );
           if (parsed.isNotEmpty) {
             _cache[cacheKey] = parsed;
-            _lastOverpassFailReason = 'ok';
-            return parsed;
+            return _OverpassLoadResult(
+              features: parsed,
+              reason: hadTemporaryError ? 'ok_after_temporary_error' : 'ok',
+              temporaryError: hadTemporaryError,
+            );
           }
 
-          _lastOverpassFailReason = 'overpass_empty_or_parse_empty';
           break;
         }
 
@@ -175,35 +234,40 @@ class TemporaryBoatRiverRouteService {
         if (response.statusCode == 406) {
           hadRejectedQuery = true;
           phaseHadTransportError = true;
-          _lastOverpassFailReason = 'overpass_rejected_query';
           continue;
         }
         if (_isRetriableOverpassStatus(response.statusCode)) {
           hadTemporaryError = true;
           phaseHadTransportError = true;
-          _lastOverpassFailReason = 'overpass_temporary_error';
           continue;
         }
 
-        _lastOverpassFailReason = 'overpass_status_${response.statusCode}';
-        return const [];
+        final reason = 'overpass_status_${response.statusCode}';
+        return _OverpassLoadResult(features: const [], reason: reason);
       }
 
       if (phaseHadTransportError) continue;
     }
 
     if (hadRejectedQuery) {
-      _lastOverpassFailReason = 'overpass_rejected_query';
-      return const [];
+      return const _OverpassLoadResult(
+        features: [],
+        reason: 'overpass_rejected_query',
+      );
     }
     if (hadTemporaryError) {
-      _lastOverpassFailReason = 'overpass_temporary_error';
-      return const [];
+      return const _OverpassLoadResult(
+        features: [],
+        reason: 'overpass_temporary_error',
+        temporaryError: true,
+      );
     }
 
-    _lastOverpassFailReason = 'overpass_empty_or_parse_empty';
     _cache[cacheKey] = const [];
-    return const [];
+    return const _OverpassLoadResult(
+      features: [],
+      reason: 'overpass_empty_or_parse_empty',
+    );
   }
 
   _SnappedFluvialWaypoints? _snapFluvialWaypoints({
@@ -325,6 +389,65 @@ class TemporaryBoatRiverRouteService {
     return '${point.latitude.toStringAsFixed(5)},${point.longitude.toStringAsFixed(5)}';
   }
 
+  List<_Bounds> _corridorBounds(List<LatLng> waypoints) {
+    final bounds = <_Bounds>[];
+    if (waypoints.length < 2) return bounds;
+
+    for (var i = 0; i < waypoints.length - 1; i++) {
+      final start = waypoints[i];
+      final end = waypoints[i + 1];
+      final legDistance = _distance.as(LengthUnit.Meter, start, end);
+      final parts = (legDistance / _corridorPartTargetMeters).ceil().clamp(
+        2,
+        8,
+      );
+
+      for (var part = 0; part < parts; part++) {
+        final fromT = part / parts;
+        final toT = (part + 1) / parts;
+        final from = _interpolate(start, end, fromT);
+        final to = _interpolate(start, end, toT);
+        bounds.add(
+          _Bounds.fromPoints([
+            from,
+            to,
+          ]).expandedByMeters(_corridorPaddingMeters),
+        );
+      }
+    }
+
+    return _dedupeBounds(bounds);
+  }
+
+  List<_Bounds> _dedupeBounds(List<_Bounds> bounds) {
+    final seen = <String>{};
+    final result = <_Bounds>[];
+    for (final item in bounds) {
+      if (seen.add(item.cacheKey)) result.add(item);
+    }
+    return result;
+  }
+
+  LatLng _interpolate(LatLng start, LatLng end, double t) {
+    return LatLng(
+      start.latitude + (end.latitude - start.latitude) * t,
+      start.longitude + (end.longitude - start.longitude) * t,
+    );
+  }
+
+  String _featureCacheKey(_WaterwayFeature feature) {
+    final first = feature.points.first;
+    final last = feature.points.last;
+    final id = feature.id ?? 'geometry';
+    return [
+      id,
+      feature.type ?? 'unknown',
+      _formatPoint(first),
+      _formatPoint(last),
+      feature.points.length,
+    ].join('|');
+  }
+
   Future<http.Response?> _postOverpassQuery(
     String endpoint,
     String query,
@@ -399,7 +522,8 @@ out geom;
     return statusCode == 429 ||
         statusCode == 500 ||
         statusCode == 502 ||
-        statusCode == 503;
+        statusCode == 503 ||
+        statusCode == 504;
   }
 
   String _responsePreview(String body) {
@@ -559,6 +683,12 @@ out geom;
     for (final match in endMatches) {
       _connectProjectionToGraph(match, endNode, nodeForPoint, addEdge);
     }
+
+    final edgeCount =
+        adjacency.values.fold<int>(0, (total, edges) => total + edges.length) ~/
+        2;
+    debugPrint('[BoatRoute] graph_nodes=${nodes.length}');
+    debugPrint('[BoatRoute] graph_edges=$edgeCount');
 
     final pathIndexes = _shortestPath(
       start: startNode,
@@ -1338,6 +1468,7 @@ out geom;
         .whereType<Map>()
         .expand((element) {
           final tags = element['tags'];
+          final elementId = element['id']?.toString();
           return _extractGeometries(element).map((geometry) {
             final points = geometry
                 .whereType<Map>()
@@ -1347,6 +1478,7 @@ out geom;
             if (points.length < 2) return null;
 
             return _WaterwayFeature(
+              id: elementId,
               points: points,
               type: _featureType(tags),
               lengthMeters: _measureLength(points),
@@ -1530,13 +1662,33 @@ class _OverpassQueryPhase {
   final String query;
 }
 
+class _OverpassLoadResult {
+  const _OverpassLoadResult({
+    required this.features,
+    required this.reason,
+    this.temporaryError = false,
+  });
+
+  final List<_WaterwayFeature> features;
+  final String reason;
+  final bool temporaryError;
+
+  String get status {
+    if (features.isNotEmpty) return temporaryError ? 'ok_partial' : 'ok';
+    if (temporaryError) return 'temporary_error';
+    return reason == 'overpass_empty_or_parse_empty' ? 'empty' : reason;
+  }
+}
+
 class _WaterwayFeature {
   const _WaterwayFeature({
+    required this.id,
     required this.points,
     required this.type,
     required this.lengthMeters,
   });
 
+  final String? id;
   final List<LatLng> points;
   final String? type;
   final double lengthMeters;

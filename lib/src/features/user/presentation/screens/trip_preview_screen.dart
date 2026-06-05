@@ -300,13 +300,6 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
           waypoints,
           originDisplayAddress: widget.origin.address,
           destinationDisplayAddress: widget.destination.address,
-        )
-        .timeout(
-          const Duration(seconds: 10),
-          onTimeout: () {
-            _temporaryBoatRouteFailureReason = 'overpass_temporary_error';
-            return null;
-          },
         );
 
     if (riverResult != null && riverResult.route.length > 1) {
@@ -809,7 +802,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
       'overpass_status_503' ||
       'overpass_status_502' ||
       'overpass_status_500' =>
-        'No se pudo consultar la red fluvial en este momento.',
+        'No se pudo consultar la red fluvial en este momento. Intenta nuevamente.',
       'no_path' || 'segment_0_no_path' || 'single_geometry_no_candidate' =>
         'No encontramos un camino fluvial confiable entre esos puntos.',
       _ => 'Sin ruta fluvial disponible en esta zona.',

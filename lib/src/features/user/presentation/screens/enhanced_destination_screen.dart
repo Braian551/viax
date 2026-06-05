@@ -51,6 +51,8 @@ class EnhancedDestinationScreen extends StatefulWidget {
 
 class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
     with TickerProviderStateMixin {
+  static const double _maxTemporaryBoatDestinationDistanceMeters = 80000;
+
   // Controladores
   final TextEditingController _originController = TextEditingController();
   final TextEditingController _destinationController = TextEditingController();
@@ -78,6 +80,9 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
   late AnimationController _mainAnimationController;
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;
+
+  LatLng? get _temporaryBoatReferencePoint =>
+      _selectedOrigin?.toLatLng() ?? _userLocation;
 
   @override
   void initState() {
@@ -175,6 +180,8 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
       suggestionService: _suggestionService,
       isOrigin: false,
       otherLocation: _selectedOrigin,
+      temporaryBoatMode: widget.temporaryBoatMode,
+      fluvialReferencePoint: _temporaryBoatReferencePoint,
     );
 
     if (location == null || !mounted) return null;
@@ -643,6 +650,64 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
     }
   }
 
+  bool _validateTemporaryBoatDestination(SimpleLocation location) {
+    if (!widget.temporaryBoatMode) return true;
+
+    final distanceMeters = _temporaryBoatDestinationDistance(location);
+    final accepted =
+        distanceMeters != null &&
+        distanceMeters <= _maxTemporaryBoatDestinationDistanceMeters;
+    final reason = distanceMeters == null
+        ? 'missing_coordinates_or_distance'
+        : accepted
+        ? 'within_fluvial_context'
+        : 'too_far_from_fluvial_origin';
+
+    _logTemporaryBoatDestination(
+      location: location,
+      distanceMeters: distanceMeters,
+      accepted: accepted,
+      reason: reason,
+    );
+
+    if (!accepted) {
+      _showError(
+        distanceMeters == null
+            ? 'Ese destino no tiene una ubicacion fluvial valida. Selecciona un punto en el mapa o cerca del rio.'
+            : 'El destino seleccionado esta lejos del corredor fluvial actual.',
+      );
+    }
+    return accepted;
+  }
+
+  double? _temporaryBoatDestinationDistance(SimpleLocation location) {
+    final reference = _temporaryBoatReferencePoint;
+    if (reference == null) {
+      return location.distanceKm == null ? null : location.distanceKm! * 1000;
+    }
+    return const Distance().as(
+      LengthUnit.Meter,
+      reference,
+      LatLng(location.latitude, location.longitude),
+    );
+  }
+
+  void _logTemporaryBoatDestination({
+    required SimpleLocation location,
+    required double? distanceMeters,
+    required bool accepted,
+    required String reason,
+  }) {
+    debugPrint('[BoatSearch] query=selection');
+    debugPrint(
+      '[BoatSearch] candidate=${location.address} distance_to_origin_m=${distanceMeters?.toStringAsFixed(1) ?? 'unknown'}',
+    );
+    debugPrint('[BoatSearch] accepted=$accepted reason=$reason');
+    if (!accepted) {
+      debugPrint('[BoatSearch] rejected_reason=$reason');
+    }
+  }
+
   void _onOriginSelected(SimpleLocation location) {
     setState(() {
       _selectedOrigin = location;
@@ -656,6 +721,8 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
   }
 
   void _onDestinationSelected(SimpleLocation location) {
+    if (!_validateTemporaryBoatDestination(location)) return;
+
     setState(() {
       _selectedDestination = location;
       _destinationController.text = location.address;
@@ -714,6 +781,8 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
       suggestionService: _suggestionService,
       isOrigin: true,
       otherLocation: _selectedDestination, // Para validar duplicados
+      temporaryBoatMode: widget.temporaryBoatMode,
+      fluvialReferencePoint: _temporaryBoatReferencePoint,
     );
 
     if (result != null && mounted) {
@@ -724,7 +793,7 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
   Future<void> _openDestinationSheet() async {
     final result = await showLocationSearchSheet(
       context: context,
-      title: 'Destino',
+      title: widget.temporaryBoatMode ? 'Destino fluvial' : 'Destino',
       icon: Icons.flag_rounded,
       accentColor: AppColors.primaryDark,
       currentValue: _selectedDestination,
@@ -732,6 +801,8 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
       suggestionService: _suggestionService,
       isOrigin: false,
       otherLocation: _selectedOrigin, // Para validar duplicados
+      temporaryBoatMode: widget.temporaryBoatMode,
+      fluvialReferencePoint: _temporaryBoatReferencePoint,
     );
 
     if (result != null && mounted) {
@@ -810,6 +881,7 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
 
   Future<void> _goToTripPreview() async {
     if (_selectedOrigin == null || _selectedDestination == null) return;
+    if (!_validateTemporaryBoatDestination(_selectedDestination!)) return;
 
     HapticFeedback.mediumImpact();
     final validStops = _stops
@@ -947,6 +1019,12 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
       openOriginMap: _openMapForOrigin,
       openDestinationMap: _openMapForDestination,
       activeFieldAccessoryBuilder: (_) => _buildSavedLocationsRow(isDark),
+      destinationPlaceholder: widget.temporaryBoatMode
+          ? 'Destino fluvial - ¿A dónde navegas?'
+          : 'Destino - ¿A dónde?',
+      temporaryBoatMode: widget.temporaryBoatMode,
+      fluvialReferencePoint: _temporaryBoatReferencePoint,
+      canSelectDestination: _validateTemporaryBoatDestination,
     );
   }
 
@@ -962,6 +1040,9 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
       onDestinationTap: _openDestinationSheet,
       onStopTap: _openStopSheet,
       onRemoveStop: _removeStop,
+      destinationPlaceholder: widget.temporaryBoatMode
+          ? '¿A dónde navegas?'
+          : '¿A dónde vamos?',
     );
   }
 
@@ -1015,6 +1096,9 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
                 DestinationHeader(
                   isDark: isDark,
                   stopsCount: _stops.length,
+                  title: widget.temporaryBoatMode
+                      ? '¿A dónde navegas?'
+                      : '¿A dónde vamos?',
                   onBack: () {
                     HapticFeedback.lightImpact();
                     Navigator.pop(context);

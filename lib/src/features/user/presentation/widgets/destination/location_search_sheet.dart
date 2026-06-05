@@ -17,8 +17,11 @@ class LocationSearchSheet extends StatefulWidget {
   final LatLng? userLocation;
   final LocationSuggestionService suggestionService;
   final bool isOrigin;
+
   /// Ubicación del otro campo (origen si esto es destino, y viceversa) para validar duplicados
   final SimpleLocation? otherLocation;
+  final bool temporaryBoatMode;
+  final LatLng? fluvialReferencePoint;
 
   const LocationSearchSheet({
     super.key,
@@ -30,6 +33,8 @@ class LocationSearchSheet extends StatefulWidget {
     required this.suggestionService,
     this.isOrigin = false,
     this.otherLocation,
+    this.temporaryBoatMode = false,
+    this.fluvialReferencePoint,
   });
 
   @override
@@ -37,11 +42,19 @@ class LocationSearchSheet extends StatefulWidget {
 }
 
 class _LocationSearchSheetState extends State<LocationSearchSheet> {
+  static const double _maxFluvialDestinationDistanceMeters = 80000;
+
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   List<SimpleLocation> _suggestions = [];
   bool _isLoading = false;
   Timer? _debounce;
+
+  bool get _isFluvialDestination =>
+      widget.temporaryBoatMode && !widget.isOrigin;
+
+  LatLng? get _fluvialReference =>
+      widget.fluvialReferencePoint ?? widget.userLocation;
 
   @override
   void initState() {
@@ -62,12 +75,12 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
 
   void _onSearchChanged(String query) {
     _debounce?.cancel();
-    
+
     if (query.trim().length < 2) {
       _loadRecentSuggestions();
       return;
     }
-    
+
     _debounce = Timer(const Duration(milliseconds: 400), () {
       _searchSuggestions(query.trim());
     });
@@ -77,14 +90,22 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
     setState(() => _isLoading = true);
 
     try {
+      if (_isFluvialDestination) {
+        debugPrint('[BoatSearch] query=$query');
+        widget.suggestionService.setReferencePoint(_fluvialReference);
+      }
+
       final results = await widget.suggestionService.searchSuggestions(
         query: query,
         limit: 8,
         localFirst: true,
       );
+      final visibleResults = _isFluvialDestination
+          ? await _resolveAndFilterFluvialCandidates(query, results)
+          : results;
 
       if (mounted) {
-        setState(() => _suggestions = results);
+        setState(() => _suggestions = visibleResults);
       }
     } catch (e) {
       debugPrint('Search error: $e');
@@ -96,9 +117,22 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
   Future<void> _loadRecentSuggestions() async {
     setState(() => _isLoading = true);
     try {
-      final recents = await widget.suggestionService.getRecentSuggestions(limit: 6);
+      final recents = await widget.suggestionService.getRecentSuggestions(
+        limit: 6,
+      );
+      final visibleRecents = _isFluvialDestination
+          ? recents
+                .where(
+                  (candidate) => _validateFluvialCandidate(
+                    candidate,
+                    query: 'recientes',
+                    showMessage: false,
+                  ),
+                )
+                .toList()
+          : recents;
       if (mounted && _searchController.text.trim().length < 2) {
-        setState(() => _suggestions = recents);
+        setState(() => _suggestions = visibleRecents);
       }
     } catch (e) {
       debugPrint('Recent search sheet error: $e');
@@ -109,11 +143,13 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
 
   void _selectLocation(SimpleLocation location) async {
     HapticFeedback.selectionClick();
-    
+
     // Si el lugar necesita obtener detalles (coordenadas), hacerlo ahora
     SimpleLocation finalLocation = location;
     if (location.needsDetails) {
-      final detailedLocation = await widget.suggestionService.getPlaceDetails(location);
+      final detailedLocation = await widget.suggestionService.getPlaceDetails(
+        location,
+      );
       if (detailedLocation != null) {
         finalLocation = detailedLocation;
       } else {
@@ -121,8 +157,18 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
       }
     }
 
+    if (!_validateFluvialCandidate(
+      finalLocation,
+      query: _searchController.text.trim().isEmpty
+          ? 'selection'
+          : _searchController.text.trim(),
+      showMessage: true,
+    )) {
+      return;
+    }
+
     widget.suggestionService.saveRecentSelection(finalLocation);
-    
+
     // VALIDACIÓN: Verificar que no sea igual al otro campo
     if (widget.otherLocation != null && mounted) {
       final distance = const Distance().as(
@@ -130,22 +176,26 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
         LatLng(finalLocation.latitude, finalLocation.longitude),
         LatLng(widget.otherLocation!.latitude, widget.otherLocation!.longitude),
       );
-      
-      debugPrint('📍 LocationSearchSheet: Distancia al otro punto: ${distance}m');
-      
+
+      debugPrint(
+        '📍 LocationSearchSheet: Distancia al otro punto: ${distance}m',
+      );
+
       // Check dirección exacta o distancia menor a 50m
-      if (finalLocation.address.trim() == widget.otherLocation!.address.trim() || distance < 50) {
+      if (finalLocation.address.trim() ==
+              widget.otherLocation!.address.trim() ||
+          distance < 50) {
         debugPrint('🚫 Ubicación duplicada detectada en LocationSearchSheet');
         _showDuplicateAlert();
         return; // No cerrar el sheet
       }
     }
-    
+
     if (mounted) {
       Navigator.pop(context, finalLocation);
     }
   }
-  
+
   void _showDuplicateAlert() {
     final otherName = widget.isOrigin ? 'destino' : 'origen';
     showDialog(
@@ -167,17 +217,19 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
 
   Future<void> _useCurrentLocation() async {
     if (widget.userLocation == null) return;
-    
+
     final address = await widget.suggestionService.reverseGeocode(
       widget.userLocation!.latitude,
       widget.userLocation!.longitude,
     );
-    
-    _selectLocation(SimpleLocation(
-      latitude: widget.userLocation!.latitude,
-      longitude: widget.userLocation!.longitude,
-      address: address ?? 'Mi ubicación',
-    ));
+
+    _selectLocation(
+      SimpleLocation(
+        latitude: widget.userLocation!.latitude,
+        longitude: widget.userLocation!.longitude,
+        address: address ?? 'Mi ubicación',
+      ),
+    );
   }
 
   Future<void> _openMapPicker() async {
@@ -190,8 +242,115 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
     );
 
     if (result != null && mounted) {
-      Navigator.pop(context, result);
+      _selectLocation(result);
     }
+  }
+
+  bool _validateFluvialCandidate(
+    SimpleLocation location, {
+    required String query,
+    required bool showMessage,
+  }) {
+    if (!_isFluvialDestination) return true;
+
+    final distanceMeters = _distanceToFluvialReference(location);
+    final accepted =
+        distanceMeters != null &&
+        distanceMeters <= _maxFluvialDestinationDistanceMeters;
+    final reason = distanceMeters == null
+        ? 'missing_coordinates_or_distance'
+        : accepted
+        ? 'within_fluvial_context'
+        : 'too_far_from_fluvial_origin';
+
+    _logBoatSearchCandidate(
+      query: query,
+      location: location,
+      distanceMeters: distanceMeters,
+      accepted: accepted,
+      reason: reason,
+    );
+
+    if (!accepted && showMessage) {
+      _showFluvialDestinationRejected();
+    }
+    return accepted;
+  }
+
+  double? _distanceToFluvialReference(SimpleLocation location) {
+    final reference = _fluvialReference;
+    if (reference == null ||
+        (location.latitude == 0 && location.longitude == 0)) {
+      return location.distanceKm == null ? null : location.distanceKm! * 1000;
+    }
+    return const Distance().as(
+      LengthUnit.Meter,
+      reference,
+      LatLng(location.latitude, location.longitude),
+    );
+  }
+
+  Future<List<SimpleLocation>> _resolveAndFilterFluvialCandidates(
+    String query,
+    List<SimpleLocation> candidates,
+  ) async {
+    final visible = <SimpleLocation>[];
+    for (final candidate in candidates) {
+      final resolved = await _resolveFluvialCandidate(candidate);
+      if (resolved != null &&
+          _validateFluvialCandidate(
+            resolved,
+            query: query,
+            showMessage: false,
+          )) {
+        visible.add(resolved);
+      }
+    }
+    return visible;
+  }
+
+  Future<SimpleLocation?> _resolveFluvialCandidate(
+    SimpleLocation candidate,
+  ) async {
+    if (_hasUsableCoordinates(candidate)) return candidate;
+    if (!candidate.needsDetails) return candidate;
+
+    // El modo lancha necesita coordenadas reales para filtrar por corredor.
+    return widget.suggestionService.getPlaceDetails(candidate);
+  }
+
+  bool _hasUsableCoordinates(SimpleLocation location) {
+    return location.latitude != 0 || location.longitude != 0;
+  }
+
+  void _logBoatSearchCandidate({
+    required String query,
+    required SimpleLocation location,
+    required double? distanceMeters,
+    required bool accepted,
+    required String reason,
+  }) {
+    debugPrint('[BoatSearch] query=$query');
+    debugPrint(
+      '[BoatSearch] candidate=${location.address} distance_to_origin_m=${distanceMeters?.toStringAsFixed(1) ?? 'unknown'}',
+    );
+    debugPrint('[BoatSearch] accepted=$accepted reason=$reason');
+    if (!accepted) {
+      debugPrint('[BoatSearch] rejected_reason=$reason');
+    }
+  }
+
+  void _showFluvialDestinationRejected() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Text(
+          'Ese destino no parece estar cerca de una ruta fluvial disponible. Selecciona un punto sobre el rio o cerca del corredor fluvial.',
+        ),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    );
   }
 
   @override
@@ -282,7 +441,9 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
                   color: isDark ? Colors.white : Colors.grey[900],
                 ),
                 decoration: InputDecoration(
-                  hintText: 'Buscar dirección...',
+                  hintText: _isFluvialDestination
+                      ? 'Buscar destino fluvial'
+                      : 'Buscar dirección...',
                   hintStyle: TextStyle(
                     color: isDark ? Colors.white38 : Colors.grey[500],
                   ),
@@ -304,7 +465,7 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
                       : null,
                   border: InputBorder.none,
                   contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16, 
+                    horizontal: 16,
                     vertical: 16,
                   ),
                 ),
@@ -325,8 +486,12 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
         child: Shimmer.fromColors(
-          baseColor: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.grey[300]!,
-          highlightColor: isDark ? Colors.white.withValues(alpha: 0.1) : Colors.grey[100]!,
+          baseColor: isDark
+              ? Colors.white.withValues(alpha: 0.05)
+              : Colors.grey[300]!,
+          highlightColor: isDark
+              ? Colors.white.withValues(alpha: 0.1)
+              : Colors.grey[100]!,
           child: ListView.separated(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -354,11 +519,7 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
                           color: Colors.white,
                         ),
                         const SizedBox(height: 6),
-                        Container(
-                          width: 150,
-                          height: 12,
-                          color: Colors.white,
-                        ),
+                        Container(width: 150, height: 12, color: Colors.white),
                       ],
                     ),
                   ),
@@ -374,10 +535,10 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
       return ListView.separated(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         itemCount: _suggestions.length,
-        separatorBuilder: (_, __) => Divider(
+        separatorBuilder: (context, index) => Divider(
           height: 1,
           indent: 52,
-          color: isDark 
+          color: isDark
               ? Colors.white.withValues(alpha: 0.06)
               : Colors.grey.withValues(alpha: 0.1),
         ),
@@ -409,7 +570,9 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
           _buildQuickOption(
             icon: Icons.map_outlined,
             title: 'Seleccionar en el mapa',
-            subtitle: 'Toca para elegir ubicación',
+            subtitle: _isFluvialDestination
+                ? 'Elige un punto sobre el rio'
+                : 'Toca para elegir ubicación',
             color: widget.accentColor,
             isDark: isDark,
             onTap: _openMapPicker,
@@ -506,9 +669,12 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
               // Mostrar distancia si está disponible
               if (distance.isNotEmpty)
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
-                    color: isDark 
+                    color: isDark
                         ? Colors.white.withValues(alpha: 0.08)
                         : Colors.grey.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(6),
@@ -534,7 +700,7 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
       ),
     );
   }
-  
+
   /// Icono basado en el tipo de lugar
   IconData _getIconForPlaceType(String? placeType) {
     switch (placeType) {
@@ -627,6 +793,8 @@ Future<SimpleLocation?> showLocationSearchSheet({
   required LocationSuggestionService suggestionService,
   bool isOrigin = false,
   SimpleLocation? otherLocation,
+  bool temporaryBoatMode = false,
+  LatLng? fluvialReferencePoint,
 }) {
   return showModalBottomSheet<SimpleLocation>(
     context: context,
@@ -641,6 +809,8 @@ Future<SimpleLocation?> showLocationSearchSheet({
       suggestionService: suggestionService,
       isOrigin: isOrigin,
       otherLocation: otherLocation,
+      temporaryBoatMode: temporaryBoatMode,
+      fluvialReferencePoint: fluvialReferencePoint,
     ),
   );
 }

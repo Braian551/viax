@@ -26,6 +26,9 @@ class InlineSuggestions extends StatefulWidget {
   final VoidCallback? onUseCurrentLocation;
   final VoidCallback? onOpenMap;
   final WidgetBuilder? accessoryBuilder;
+  final bool temporaryBoatMode;
+  final LatLng? fluvialReferencePoint;
+  final bool Function(SimpleLocation location)? canSelectLocation;
 
   const InlineSuggestions({
     super.key,
@@ -44,6 +47,9 @@ class InlineSuggestions extends StatefulWidget {
     this.onUseCurrentLocation,
     this.onOpenMap,
     this.accessoryBuilder,
+    this.temporaryBoatMode = false,
+    this.fluvialReferencePoint,
+    this.canSelectLocation,
   });
 
   @override
@@ -51,9 +57,17 @@ class InlineSuggestions extends StatefulWidget {
 }
 
 class _InlineSuggestionsState extends State<InlineSuggestions> {
+  static const double _maxFluvialSuggestionDistanceMeters = 80000;
+
   List<SimpleLocation> _suggestions = [];
   bool _isLoading = false;
   Timer? _debounce;
+
+  bool get _isFluvialDestination =>
+      widget.temporaryBoatMode && !widget.isOrigin;
+
+  LatLng? get _fluvialReference =>
+      widget.fluvialReferencePoint ?? widget.userLocation;
 
   @override
   void initState() {
@@ -109,14 +123,22 @@ class _InlineSuggestionsState extends State<InlineSuggestions> {
     setState(() => _isLoading = true);
 
     try {
+      if (_isFluvialDestination) {
+        debugPrint('[BoatSearch] query=$query');
+        widget.suggestionService.setReferencePoint(_fluvialReference);
+      }
+
       final results = await widget.suggestionService.searchSuggestions(
         query: query,
         limit: 5,
         localFirst: true,
       );
+      final visibleResults = _isFluvialDestination
+          ? await _resolveAndFilterFluvialCandidates(query, results)
+          : results;
 
       if (mounted) {
-        setState(() => _suggestions = results);
+        setState(() => _suggestions = visibleResults);
       }
     } catch (e) {
       debugPrint('Search error: $e');
@@ -131,10 +153,18 @@ class _InlineSuggestionsState extends State<InlineSuggestions> {
       final recents = await widget.suggestionService.getRecentSuggestions(
         limit: 5,
       );
+      final visibleRecents = _isFluvialDestination
+          ? recents
+                .where(
+                  (candidate) =>
+                      _isAcceptedFluvialCandidate('recientes', candidate),
+                )
+                .toList()
+          : recents;
       if (mounted &&
           widget.focusNode.hasFocus &&
           widget.controller.text.trim().length < 2) {
-        setState(() => _suggestions = recents);
+        setState(() => _suggestions = visibleRecents);
       }
     } catch (e) {
       debugPrint('Recent suggestions error: $e');
@@ -154,15 +184,84 @@ class _InlineSuggestionsState extends State<InlineSuggestions> {
         location,
       );
       if (detailedLocation != null) {
+        if (widget.canSelectLocation?.call(detailedLocation) == false) {
+          return;
+        }
         widget.suggestionService.saveRecentSelection(detailedLocation);
         widget.onLocationSelected(detailedLocation);
         return;
       }
     }
 
+    if (widget.canSelectLocation?.call(location) == false) {
+      return;
+    }
     widget.suggestionService.saveRecentSelection(location);
 
     widget.onLocationSelected(location);
+  }
+
+  Future<List<SimpleLocation>> _resolveAndFilterFluvialCandidates(
+    String query,
+    List<SimpleLocation> candidates,
+  ) async {
+    final visible = <SimpleLocation>[];
+    for (final candidate in candidates) {
+      final resolved = await _resolveFluvialCandidate(candidate);
+      if (resolved != null && _isAcceptedFluvialCandidate(query, resolved)) {
+        visible.add(resolved);
+      }
+    }
+    return visible;
+  }
+
+  Future<SimpleLocation?> _resolveFluvialCandidate(
+    SimpleLocation candidate,
+  ) async {
+    if (_hasUsableCoordinates(candidate)) return candidate;
+    if (!candidate.needsDetails) return candidate;
+
+    // En modo fluvial el autocomplete debe tener coordenadas antes de pasar
+    // el filtro de corredor; se reutiliza el resolver existente de lugares.
+    return widget.suggestionService.getPlaceDetails(candidate);
+  }
+
+  bool _hasUsableCoordinates(SimpleLocation location) {
+    return location.latitude != 0 || location.longitude != 0;
+  }
+
+  bool _isAcceptedFluvialCandidate(String query, SimpleLocation location) {
+    final distanceMeters = _distanceToFluvialReference(location);
+    final accepted =
+        distanceMeters != null &&
+        distanceMeters <= _maxFluvialSuggestionDistanceMeters;
+    final reason = distanceMeters == null
+        ? 'missing_coordinates_or_distance'
+        : accepted
+        ? 'within_fluvial_context'
+        : 'too_far_from_fluvial_origin';
+    debugPrint('[BoatSearch] query=$query');
+    debugPrint(
+      '[BoatSearch] candidate=${location.address} distance_to_origin_m=${distanceMeters?.toStringAsFixed(1) ?? 'unknown'}',
+    );
+    debugPrint('[BoatSearch] accepted=$accepted reason=$reason');
+    if (!accepted) {
+      debugPrint('[BoatSearch] rejected_reason=$reason');
+    }
+    return accepted;
+  }
+
+  double? _distanceToFluvialReference(SimpleLocation location) {
+    final reference = _fluvialReference;
+    if (reference == null ||
+        (location.latitude == 0 && location.longitude == 0)) {
+      return location.distanceKm == null ? null : location.distanceKm! * 1000;
+    }
+    return const Distance().as(
+      LengthUnit.Meter,
+      reference,
+      LatLng(location.latitude, location.longitude),
+    );
   }
 
   @override
