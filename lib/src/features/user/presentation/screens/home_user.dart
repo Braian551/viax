@@ -25,6 +25,7 @@ import 'package:viax/src/global/services/route_preview_cache.dart';
 import 'package:viax/src/features/user/presentation/screens/trip_preview_screen.dart';
 import 'package:viax/src/global/services/country_availability_service.dart';
 import 'package:viax/src/global/services/flutter_map_tile_provider_service.dart';
+import 'package:viax/src/global/widgets/map_focus_button.dart';
 
 class HomeUserScreen extends StatefulWidget {
   const HomeUserScreen({super.key});
@@ -71,6 +72,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
   bool _countryRestricted = false;
   String? _detectedCountry;
   bool _startupActiveTripCheckScheduled = false;
+  bool _showCenterLocationButton = false;
 
   @override
   void initState() {
@@ -220,6 +222,11 @@ class _HomeUserScreenState extends State<HomeUserScreen>
   void _centerMapOnLocation(geo.Position position) {
     try {
       _mapController.move(LatLng(position.latitude, position.longitude), 16.0);
+      if (mounted && _showCenterLocationButton) {
+        setState(() {
+          _showCenterLocationButton = false;
+        });
+      }
     } catch (_) {}
   }
 
@@ -396,7 +403,10 @@ class _HomeUserScreenState extends State<HomeUserScreen>
     );
   }
 
-  Future<void> _openDestinationSearch() async {
+  Future<void> _openDestinationSearch({
+    String selecting = 'destination',
+    bool temporaryBoatMode = false,
+  }) async {
     if (_countryRestricted) {
       _showCountryRestrictionDialog();
       return;
@@ -408,11 +418,8 @@ class _HomeUserScreenState extends State<HomeUserScreen>
 
     await _animationController.reverse();
     await navigator.pushNamed(
-      RouteNames.requestTrip,
-      arguments: {
-        'selecting': 'destination',
-        'currentPosition': _currentPosition,
-      },
+      temporaryBoatMode ? RouteNames.boatRequestTrip : RouteNames.requestTrip,
+      arguments: {'selecting': selecting, 'currentPosition': _currentPosition},
     );
     if (mounted) {
       _animationController.forward();
@@ -420,7 +427,10 @@ class _HomeUserScreenState extends State<HomeUserScreen>
     }
   }
 
-  Future<void> _openQuickTripFromRecent(SimpleLocation destination) async {
+  Future<void> _openQuickTripFromRecent(
+    SimpleLocation destination, {
+    bool temporaryBoatMode = false,
+  }) async {
     if (_countryRestricted) {
       _showCountryRestrictionDialog();
       return;
@@ -438,13 +448,21 @@ class _HomeUserScreenState extends State<HomeUserScreen>
       return;
     }
 
-    final preloadedRoute = await RoutePreviewCache.instance
-        .getOrFetchRoute(waypoints: [origin.toLatLng(), destination.toLatLng()])
-        .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
+    final preloadedRoute = temporaryBoatMode
+        ? null
+        : await RoutePreviewCache.instance
+              .getOrFetchRoute(
+                waypoints: [origin.toLatLng(), destination.toLatLng()],
+                routeMode: 'navigation',
+              )
+              .timeout(
+                const Duration(milliseconds: 500),
+                onTimeout: () => null,
+              );
 
     if (!mounted) return;
 
-    await Navigator.push(
+    final editTarget = await Navigator.push<String>(
       context,
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) =>
@@ -453,6 +471,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
               destination: destination,
               vehicleType: 'auto',
               preloadedRoute: preloadedRoute,
+              temporaryBoatMode: temporaryBoatMode,
             ),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return FadeTransition(
@@ -474,6 +493,19 @@ class _HomeUserScreenState extends State<HomeUserScreen>
         },
       ),
     );
+
+    if (!mounted) return;
+
+    // Si el preview pide editar un punto, reabrimos el buscador en el campo exacto.
+    if (editTarget != null &&
+        (editTarget == TripPreviewEditTarget.origin ||
+            editTarget == TripPreviewEditTarget.destination)) {
+      await _openDestinationSearch(
+        selecting: editTarget,
+        temporaryBoatMode: temporaryBoatMode,
+      );
+      return;
+    }
 
     if (mounted) {
       _loadHomeRecentDestinations();
@@ -533,26 +565,34 @@ class _HomeUserScreenState extends State<HomeUserScreen>
       extendBodyBehindAppBar: _selectedIndex == 0,
       extendBody: true, // Para que el bottom nav flote sobre el mapa
       appBar: _buildAppBar(isDark),
-      body: IndexedStack(
-        index: _selectedIndex,
-        children: [
-          Stack(
-            children: [
-              _buildMap(isDark),
-              _buildHomeOverlay(isDark),
-              if (_countryRestricted) _buildCountryRestrictionOverlay(isDark),
-            ],
-          ),
-          _buildTripHistoryTab(isDark),
-          _buildProfileTab(isDark),
-        ],
-      ),
+      body: _selectedIndex == 0
+          ? Stack(
+              children: [
+                _buildMap(isDark),
+                _buildHomeOverlay(isDark),
+                if (_currentPosition != null && !_isLoadingLocation)
+                  _buildCenterLocationButton(),
+                if (_countryRestricted) _buildCountryRestrictionOverlay(isDark),
+              ],
+            )
+          : IndexedStack(
+              index: _selectedIndex - 1,
+              children: [
+                _buildTripHistoryTab(isDark),
+                _buildProfileTab(isDark),
+              ],
+            ),
       bottomNavigationBar: DraggableNavBar(
         currentIndex: _selectedIndex,
         onTabChanged: (index) => setState(() => _selectedIndex = index),
         isDark: isDark,
         items: [
           const DraggableNavItem(icon: Icons.home_rounded, label: 'Inicio'),
+          // Temporalmente oculto hasta reactivar el flujo fluvial en producción.
+          // const DraggableNavItem(
+          //   icon: Icons.directions_boat_filled_rounded,
+          //   label: 'Lancha',
+          // ),
           const DraggableNavItem(icon: Icons.history_rounded, label: 'Viajes'),
           const DraggableNavItem(icon: Icons.person_rounded, label: 'Perfil'),
         ],
@@ -796,7 +836,18 @@ class _HomeUserScreenState extends State<HomeUserScreen>
           setState(() {
             _isMapReady = true;
             _tileLoadErrors = 0;
+            _showCenterLocationButton = false;
           });
+        },
+        onPositionChanged: (position, hasGesture) {
+          if (!mounted || !hasGesture) return;
+
+          // Mostrar el atajo solo cuando el usuario se aleja manualmente del origen.
+          if (!_showCenterLocationButton) {
+            setState(() {
+              _showCenterLocationButton = true;
+            });
+          }
         },
       ),
       children: [
@@ -917,7 +968,45 @@ class _HomeUserScreenState extends State<HomeUserScreen>
     );
   }
 
-  Widget _buildHomeOverlay(bool isDark) {
+  Widget _buildCenterLocationButton() {
+    final hasRecents = _homeRecentDestinations.isNotEmpty;
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    // Mantener este atajo más arriba evita que compita con el card inferior.
+    final bottomOffset =
+        (hasRecents ? screenHeight * 0.43 : screenHeight * 0.36)
+            .clamp(312.0, 430.0)
+            .toDouble();
+
+    return Positioned(
+      right: 20,
+      bottom: bottomOffset,
+      child: FadeTransition(
+        opacity: _fadeAnimation,
+        child: IgnorePointer(
+          ignoring: !_showCenterLocationButton,
+          child: AnimatedOpacity(
+            duration: const Duration(milliseconds: 180),
+            opacity: _showCenterLocationButton ? 1 : 0,
+            child: AnimatedScale(
+              duration: const Duration(milliseconds: 220),
+              scale: _showCenterLocationButton ? 1 : 0.88,
+              curve: Curves.easeOutCubic,
+              child: MapFocusButton(
+                tooltip: 'Volver al punto de origen',
+                onTap: () {
+                  final position = _currentPosition;
+                  if (position == null) return;
+                  _centerMapOnLocation(position);
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHomeOverlay(bool isDark, {bool temporaryBoatMode = false}) {
     return Positioned(
       left: 20,
       right: 20,
@@ -956,7 +1045,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      '¿A dónde vas?',
+                      temporaryBoatMode ? '¿A dónde navegas?' : '¿A dónde vas?',
                       style: TextStyle(
                         color: isDark ? Colors.white : Colors.black87,
                         fontSize: 20,
@@ -972,10 +1061,14 @@ class _HomeUserScreenState extends State<HomeUserScreen>
                         iconColor: AppColors.primary,
                         label: 'Destino',
                         value: null,
-                        placeholder: 'Buscar destino',
+                        placeholder: temporaryBoatMode
+                            ? 'Buscar destino fluvial'
+                            : 'Buscar destino',
                         isDark: isDark,
                         isDestination: true,
-                        onTap: _openDestinationSearch,
+                        onTap: () => _openDestinationSearch(
+                          temporaryBoatMode: temporaryBoatMode,
+                        ),
                         onClear: null,
                       ),
                     ),
@@ -987,7 +1080,10 @@ class _HomeUserScreenState extends State<HomeUserScreen>
                             padding: const EdgeInsets.only(bottom: 6),
                             child: InkWell(
                               borderRadius: BorderRadius.circular(10),
-                              onTap: () => _openQuickTripFromRecent(recent),
+                              onTap: () => _openQuickTripFromRecent(
+                                recent,
+                                temporaryBoatMode: temporaryBoatMode,
+                              ),
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,

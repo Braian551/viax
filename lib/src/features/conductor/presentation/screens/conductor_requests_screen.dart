@@ -1,22 +1,22 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../../../core/config/app_config.dart';
+import '../../../../global/services/auth/user_service.dart';
 
 class ConductorRequestsScreen extends StatefulWidget {
   final int conductorId;
 
-  const ConductorRequestsScreen({
-    super.key,
-    required this.conductorId,
-  });
+  const ConductorRequestsScreen({super.key, required this.conductorId});
 
   @override
-  State<ConductorRequestsScreen> createState() => _ConductorRequestsScreenState();
+  State<ConductorRequestsScreen> createState() =>
+      _ConductorRequestsScreenState();
 }
 
-class _ConductorRequestsScreenState extends State<ConductorRequestsScreen> with TickerProviderStateMixin {
+class _ConductorRequestsScreenState extends State<ConductorRequestsScreen>
+    with TickerProviderStateMixin {
   List<Map<String, dynamic>> _pendingRequests = [];
   bool _isLoading = true;
   Timer? _refreshTimer;
@@ -45,15 +45,23 @@ class _ConductorRequestsScreenState extends State<ConductorRequestsScreen> with 
 
   Future<void> _loadPendingRequests() async {
     try {
-      final response = await http.get(
-        Uri.parse('${AppConfig.baseUrl}/conductor/get_pending_requests.php?conductor_id=${widget.conductorId}'),
+      // El backend obtiene la identidad desde la sesión y coteja el ID enviado.
+      final response = await UserService.authorizedRequest(
+        (authHeaders) => http.get(
+          Uri.parse(
+            '${AppConfig.baseUrl}/conductor/get_pending_requests.php?conductor_id=${widget.conductorId}',
+          ),
+          headers: authHeaders,
+        ),
       );
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data['success'] == true && mounted) {
           setState(() {
-            _pendingRequests = List<Map<String, dynamic>>.from(data['solicitudes'] ?? []);
+            _pendingRequests = List<Map<String, dynamic>>.from(
+              data['solicitudes'] ?? [],
+            );
             _isLoading = false;
           });
         }
@@ -68,13 +76,16 @@ class _ConductorRequestsScreenState extends State<ConductorRequestsScreen> with 
 
   Future<void> _acceptRequest(Map<String, dynamic> request) async {
     try {
-      final response = await http.post(
-        Uri.parse('${AppConfig.baseUrl}/conductor/accept_trip_request.php'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'solicitud_id': request['id'],
-          'conductor_id': widget.conductorId,
-        }),
+      // La aceptación también envía la sesión, además del ID de compatibilidad.
+      final response = await UserService.authorizedRequest(
+        (authHeaders) => http.post(
+          Uri.parse('${AppConfig.baseUrl}/conductor/accept_trip_request.php'),
+          headers: {'Content-Type': 'application/json', ...authHeaders},
+          body: jsonEncode({
+            'solicitud_id': request['id'],
+            'conductor_id': widget.conductorId,
+          }),
+        ),
       );
 
       if (response.statusCode == 200) {
@@ -99,10 +110,7 @@ class _ConductorRequestsScreenState extends State<ConductorRequestsScreen> with 
   void _showError(String message) {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          backgroundColor: Colors.red,
-        ),
+        SnackBar(content: Text(message), backgroundColor: Colors.red),
       );
     }
   }
@@ -138,23 +146,21 @@ class _ConductorRequestsScreenState extends State<ConductorRequestsScreen> with 
       ),
       body: _isLoading
           ? const Center(
-              child: CircularProgressIndicator(
-                color: Color(0xFFFFD700),
-              ),
+              child: CircularProgressIndicator(color: Color(0xFFFFD700)),
             )
           : _pendingRequests.isEmpty
-              ? _buildEmptyState()
-              : RefreshIndicator(
-                  color: const Color(0xFFFFD700),
-                  onRefresh: _loadPendingRequests,
-                  child: ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: _pendingRequests.length,
-                    itemBuilder: (context, index) {
-                      return _buildRequestCard(_pendingRequests[index]);
-                    },
-                  ),
-                ),
+          ? _buildEmptyState()
+          : RefreshIndicator(
+              color: const Color(0xFFFFD700),
+              onRefresh: _loadPendingRequests,
+              child: ListView.builder(
+                padding: const EdgeInsets.all(16),
+                itemCount: _pendingRequests.length,
+                itemBuilder: (context, index) {
+                  return _buildRequestCard(_pendingRequests[index]);
+                },
+              ),
+            ),
     );
   }
 
@@ -199,7 +205,8 @@ class _ConductorRequestsScreenState extends State<ConductorRequestsScreen> with 
   }
 
   Widget _buildRequestCard(Map<String, dynamic> request) {
-    final distanciaOrigen = request['distancia_conductor_origen']?.toString() ?? '0';
+    final distanciaOrigen =
+        request['distancia_conductor_origen']?.toString() ?? '0';
     final distanciaViaje = request['distancia_km']?.toString() ?? '0';
     final duracion = request['duracion_minutos']?.toString() ?? '0';
     final precio = request['precio_estimado']?.toString() ?? '0';
@@ -221,7 +228,9 @@ class _ConductorRequestsScreenState extends State<ConductorRequestsScreen> with 
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: const Color(0xFFFFD700).withValues(alpha: 0.1),
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(16),
+              ),
             ),
             child: Row(
               children: [
@@ -232,7 +241,11 @@ class _ConductorRequestsScreenState extends State<ConductorRequestsScreen> with 
                     color: const Color(0xFFFFD700),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.person, color: Colors.black, size: 30),
+                  child: const Icon(
+                    Icons.person,
+                    color: Colors.black,
+                    size: 30,
+                  ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -258,7 +271,10 @@ class _ConductorRequestsScreenState extends State<ConductorRequestsScreen> with 
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFFFFD700),
                     borderRadius: BorderRadius.circular(20),
@@ -302,10 +318,7 @@ class _ConductorRequestsScreenState extends State<ConductorRequestsScreen> with 
                       '${double.parse(distanciaViaje).toStringAsFixed(1)} km',
                     ),
                     const SizedBox(width: 8),
-                    _buildInfoChip(
-                      Icons.access_time,
-                      '$duracion min',
-                    ),
+                    _buildInfoChip(Icons.access_time, '$duracion min'),
                     const SizedBox(width: 8),
                     _buildInfoChip(
                       Icons.motorcycle,
@@ -346,7 +359,12 @@ class _ConductorRequestsScreenState extends State<ConductorRequestsScreen> with 
     );
   }
 
-  Widget _buildDetailRow(IconData icon, String label, String value, Color iconColor) {
+  Widget _buildDetailRow(
+    IconData icon,
+    String label,
+    String value,
+    Color iconColor,
+  ) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -366,10 +384,7 @@ class _ConductorRequestsScreenState extends State<ConductorRequestsScreen> with 
               const SizedBox(height: 4),
               Text(
                 value,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                ),
+                style: const TextStyle(color: Colors.white, fontSize: 14),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -397,10 +412,7 @@ class _ConductorRequestsScreenState extends State<ConductorRequestsScreen> with 
             Flexible(
               child: Text(
                 label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                ),
+                style: const TextStyle(color: Colors.white, fontSize: 12),
                 overflow: TextOverflow.ellipsis,
               ),
             ),

@@ -1,32 +1,20 @@
-import 'dart:convert';
-
-import 'package:http/http.dart' as http;
+import 'package:viax/src/global/services/google_location_api.dart';
 import 'package:latlong2/latlong.dart';
 
 class RoadsMapMatchingService {
-  const RoadsMapMatchingService(this.apiKey);
-
-  final String apiKey;
+  const RoadsMapMatchingService();
 
   Future<LatLng?> snapLastPoint(List<LatLng> points) async {
-    if (apiKey.isEmpty || points.isEmpty) return null;
+    if (points.isEmpty) return null;
 
     final path = points
         .take(5)
         .map((p) => '${p.latitude},${p.longitude}')
         .join('|');
 
-    final uri = Uri.https('roads.googleapis.com', '/v1/snapToRoads', {
-      'path': path,
-      'interpolate': 'true',
-      'key': apiKey,
-    });
-
-    final res = await http.get(uri).timeout(const Duration(milliseconds: 1200));
-    if (res.statusCode < 200 || res.statusCode >= 300) return null;
-
-    final decoded = jsonDecode(res.body);
-    if (decoded is! Map<String, dynamic>) return null;
+    final response = await GoogleLocationApi.query('roads', {'path': path});
+    final decoded = response.json;
+    if (!response.success || decoded == null) return null;
     final pointsList = decoded['snappedPoints'];
     if (pointsList is! List || pointsList.isEmpty) return null;
 

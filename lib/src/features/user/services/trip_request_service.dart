@@ -405,9 +405,7 @@ class TripRequestService {
   }
 
   /// Cancelar solicitud con parámetros completos
-  /// Usa el mismo endpoint que el conductor para consistencia
-  /// Cancelar solicitud con parámetros completos.
-  /// Maneja tanto viajes activos (con conductor) como solicitudes en espera.
+  /// Cancela el viaje como cliente, incluso si ya tiene conductor asignado.
   static Future<Map<String, dynamic>> cancelTripRequestWithReason({
     required int solicitudId,
     int? clienteId,
@@ -420,65 +418,32 @@ class TripRequestService {
         '🚫 [TripRequestService] Cancelando solicitud ID: $solicitudId por: $canceladoPor',
       );
 
-      // Si tenemos conductorId, usamos el endpoint de actualización de estado (más robusto para viajes en curso)
-      if (conductorId != null && conductorId > 0) {
-        final body = {
-          'solicitud_id': solicitudId,
-          'conductor_id': conductorId,
-          'nuevo_estado': 'cancelada',
-          'motivo_cancelacion': motivo,
-          'cancelado_por': canceladoPor,
-        };
+      final body = {
+        'solicitud_id': solicitudId,
+        'cliente_id': clienteId,
+        'motivo': motivo,
+        'cancelado_por': canceladoPor,
+      };
 
-        print(
-          '📦 [TripRequestService] Usando endpoint conductor (update_trip_status). Body: $body',
+      print(
+        '📦 [TripRequestService] Usando endpoint cliente (cancel_trip_request). Body: $body',
+      );
+
+      final result = await _network.postJson(
+        url: Uri.parse('$baseUrl/user/cancel_trip_request.php'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(body),
+        timeout: AppConfig.connectionTimeout,
+      );
+
+      if (!result.success || result.json == null) {
+        return _errorResponse(
+          result,
+          fallback: 'No pudimos cancelar la solicitud en este momento.',
         );
-
-        final result = await _network.postJson(
-          url: Uri.parse('$baseUrl/conductor/update_trip_status.php'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode(body),
-          timeout: AppConfig.connectionTimeout,
-        );
-
-        if (!result.success || result.json == null) {
-          return _errorResponse(
-            result,
-            fallback: 'No pudimos cancelar el viaje en este momento.',
-          );
-        }
-
-        return result.json!;
       }
-      // Si no hay conductor (ej. aún buscando), usamos el endpoint de cancelación simple del cliente
-      else {
-        final body = {
-          'solicitud_id': solicitudId,
-          'cliente_id': clienteId,
-          'motivo': motivo,
-          'cancelado_por': canceladoPor,
-        };
 
-        print(
-          '📦 [TripRequestService] Usando endpoint cliente (cancel_trip_request). Body: $body',
-        );
-
-        final result = await _network.postJson(
-          url: Uri.parse('$baseUrl/user/cancel_trip_request.php'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode(body),
-          timeout: AppConfig.connectionTimeout,
-        );
-
-        if (!result.success || result.json == null) {
-          return _errorResponse(
-            result,
-            fallback: 'No pudimos cancelar la solicitud en este momento.',
-          );
-        }
-
-        return result.json!;
-      }
+      return result.json!;
     } catch (e) {
       print('❌ Error cancelando solicitud: $e');
       final mapped = AppNetworkException.fromError(e);

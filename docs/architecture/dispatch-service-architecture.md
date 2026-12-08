@@ -147,16 +147,16 @@ Si se modifica codigo en `services/dispatch/src/`:
 node --check services/dispatch/src/worker.js
 
 # 2. Subir archivo modificado
-scp services/dispatch/src/{archivo}.js root@76.13.114.194:/var/www/viax/services/dispatch/src/
+scp services/dispatch/src/{archivo}.js root@168.231.71.225:/var/www/viax/services/dispatch/src/
 
 # 3. Rebuild de imagen
-ssh root@76.13.114.194 'cd /var/www/viax/services/dispatch && docker build -t viax-dispatch:latest .'
+ssh root@168.231.71.225 'cd /var/www/viax/services/dispatch && docker build -t viax-dispatch:latest .'
 
 # 4. Reiniciar solo el servicio
-ssh root@76.13.114.194 'cd /var/www/viax/services/dispatch && docker compose down && docker compose up -d'
+ssh root@168.231.71.225 'cd /var/www/viax/services/dispatch && docker compose down && docker compose up -d'
 
 # 5. Verificar
-ssh root@76.13.114.194 'redis-cli PUBSUB NUMSUB dispatch:trip_queue && docker logs viax_dispatch_service --tail 10'
+ssh root@168.231.71.225 'redis-cli PUBSUB NUMSUB dispatch:trip_queue && docker logs viax_dispatch_service --tail 10'
 ```
 
 **NO usar `deploy.sh` para cambios en microservicios Node.**  
@@ -191,13 +191,13 @@ bash scripts/check_dispatch_metrics.sh 2026-05-01
 redis-cli --scan --pattern "dispatch:metrics:*" | sort
 
 # Seguir logs en tiempo real
-ssh root@76.13.114.194 'docker logs viax_dispatch_service -f'
+ssh root@168.231.71.225 'docker logs viax_dispatch_service -f'
 
 # Ver DISPATCH_OFFER, sin conductor, warnings
-ssh root@76.13.114.194 'docker logs viax_dispatch_service -f' | grep -E "DISPATCH_OFFER|DISPATCH_LEGACY|DISPATCH_WARN|sin conductor"
+ssh root@168.231.71.225 'docker logs viax_dispatch_service -f' | grep -E "DISPATCH_OFFER|DISPATCH_LEGACY|DISPATCH_WARN|sin conductor"
 
 # Health general
-curl -s -w "%{http_code}" -o /dev/null http://76.13.114.194/health.php
+curl -s -w "%{http_code}" -o /dev/null http://168.231.71.225/health.php
 ```
 
 ---

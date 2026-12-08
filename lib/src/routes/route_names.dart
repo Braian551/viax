@@ -11,21 +11,25 @@ class RouteNames {
   static const String welcomeSplash = '/welcome-splash';
   static const String phoneAuth = '/phone-auth';
   static const String phoneRequired = '/phone-required';
-  
+
   // Rutas de recuperación de contraseña
   static const String forgotPassword = '/forgot-password';
-  static const String passwordRecoveryVerification = '/password-recovery-verification';
+  static const String passwordRecoveryVerification =
+      '/password-recovery-verification';
   static const String resetPassword = '/reset-password';
-  static const String pendingDeletionReactivation = '/pending-deletion-reactivation';
-  static const String passwordChangeVerification = '/password-change-verification';
+  static const String pendingDeletionReactivation =
+      '/pending-deletion-reactivation';
+  static const String passwordChangeVerification =
+      '/password-change-verification';
   static const String passwordChangeSetNew = '/password-change-set-new';
-  
+
   static const String home = '/home';
   static const String locationPicker = '/location-picker';
   static const String driverRegistration = '/driver-registration';
-  
+
   // Rutas de usuario
   static const String requestTrip = '/request_trip';
+  static const String boatRequestTrip = '/temporary/boat/request_trip';
   static const String confirmTrip = '/confirm_trip';
   static const String trackingTrip = '/tracking_trip';
   static const String userProfile = '/user_profile';
@@ -40,7 +44,7 @@ class RouteNames {
   static const String about = '/about';
   static const String terms = '/terms';
   static const String privacy = '/privacy';
-  
+
   // Rutas de administrador
   static const String adminHome = '/admin/home';
   static const String supportHome = '/support/home';
@@ -53,8 +57,9 @@ class RouteNames {
 
   static const String adminEmpresas = '/admin/empresas';
   static const String adminPlatformEarnings = '/admin/platform-earnings';
-  static const String adminCompanyPaymentReports = '/admin/company-payment-reports';
-  
+  static const String adminCompanyPaymentReports =
+      '/admin/company-payment-reports';
+
   // Rutas de empresa
   static const String companyHome = '/company/home';
   // Rutas de conductor
@@ -68,7 +73,7 @@ class RouteNames {
   static const String conductorSettings = '/conductor/settings';
   static const String conductorHelp = '/conductor/help';
   static const String conductorActiveTrip = '/conductor/active-trip';
-  
+
   // Rutas de viaje activo
   static const String userSearchingDriver = '/user/searching-driver';
   static const String userActiveTrip = '/user/active-trip';
@@ -77,10 +82,8 @@ class RouteNames {
   // Compartir ubicación
   static const String sharedLocationView = '/share/location';
 
-  // Thali
-  static const String thaliLove = '/thali/love';
-
   // Sistema Legal Anti-Bypass
   static const String legalAcceptance = '/legal/acceptance';
-  static const String backgroundLocationDisclosure = '/legal/background-location-disclosure';
+  static const String backgroundLocationDisclosure =
+      '/legal/background-location-disclosure';
 }

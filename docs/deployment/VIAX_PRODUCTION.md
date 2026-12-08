@@ -9,8 +9,8 @@ recibe conexiones en `wss://viaxcol.online/ws`.
 
 | Recurso | Ubicación o unidad |
 | --- | --- |
-| React | `/srv/viax/web/current` apunta a `releases/dd8554e` |
-| PHP | `/srv/viax/backend/current` apunta a `releases/156a6eb` |
+| React | `/srv/viax/web/current` apunta a `releases/2911cc1` |
+| PHP | `/srv/viax/backend/current` apunta a `releases/ff903de-trip-d382bec0` |
 | Nginx | `/etc/nginx/sites-available/viaxcol.online.conf` |
 | PHP-FPM | `viax-php.service` y `/run/viax-php/backend.sock` |
 | PostgreSQL | Base `viax`, rol de ejecución `viax_app`, clúster local PostgreSQL 16 |
@@ -26,11 +26,179 @@ El worker de eliminación de cuentas permanece deshabilitado mientras se
 revisa una solicitud histórica vencida.
 
 `/srv/viax/deployment/public-endpoints.txt` enumera los scripts publicados.
-Nginx resuelve solo las rutas de `public-api.map` en el release activo. Los
-paneles React cargan, pero las operaciones heredadas que aún requieren
-autorización a nivel de sesión, rol y recurso están fuera de esa lista. El
-proxy R2 anónimo sirve fotos de perfil, fotos de vehículos y logos de empresa.
+Nginx resuelve solo las rutas de `public-api.map` en el release activo.
+Los 404 de `/api/` devuelven JSON. El dashboard, la consulta de usuarios
+y la auditoría requieren una cuenta administrativa activa. Las
+notificaciones y sus ajustes quedan limitados a la cuenta de la sesión.
+Las escrituras administrativas de usuarios, empresas y finanzas exigen
+sesion y permisos del rol correspondiente. Las rutas activas para solicitar,
+consultar, cancelar y seguir viajes, y para aceptar o actualizar viajes como
+conductor, requieren un token de VIAX y verifican identidad, rol y relacion
+con el viaje. El chat de viajes y la ubicacion compartida conservan su
+autorizacion propia. El proxy R2 anonimo sirve fotos de perfil, fotos de vehiculos y logos de empresa.
 Los archivos privados requieren un flujo de descarga autenticado.
+
+## Sesión Web
+
+`POST /api/auth/web_login.php` valida las credenciales y establece
+`__Host-viax-session`, una cookie HttpOnly, Secure y SameSite=Lax.
+`GET /api/auth/web_session.php` restaura el perfil autenticado.
+`POST` en la misma ruta renueva una sesión activa hasta el límite máximo
+de 14 días y `DELETE` la revoca. El plazo por inactividad es de una hora.
+Los cambios autenticados por cookie comprueban el origen del navegador.
+El código Web no almacena tokens ni usa el perfil guardado anteriormente
+en localStorage para restaurar la identidad.
+
+El clon `viax_p0_session_validation` se usó con cuentas sintéticas y un
+Redis propio de prueba. Se probaron 200, 401, 403 y 404, además de la
+renovación y revocación. En producción se verificaron los 401 sin sesión
+y el formato JSON de los 404. La prueba positiva con una cuenta
+administrativa de producción queda pendiente.
+
+El respaldo del corte P0 se encuentra en la ruta de
+`/srv/viax/deployment/p0-session-backup.txt`. Contiene el dump, su SHA-256,
+el mapa, los enlaces anteriores y el vhost previo. Los resultados del clon
+y los hashes de los artefactos están en `/srv/viax/deployment/p0-*.txt`.
+
+## Google Sign-In Web
+
+Las páginas de login y registro cargan el botón de Google Identity Services.
+`POST /api/auth/google/web_challenge.php` prepara un nonce ligado al
+navegador y válido durante diez minutos. `POST /api/auth/google/web_callback.php`
+consume ese nonce y valida la firma RS256, la audiencia web, el emisor,
+la expiración y el sujeto de Google antes de crear la sesión de VIAX.
+`POST /api/auth/google/web_phone.php` permite completar el teléfono de la
+cuenta autenticada si todavía está vacío.
+
+Los vínculos históricos se resuelven por `google_id` y requieren que
+el correo de Google siga coincidiendo. Un correo que ya existe sin ese
+vínculo requiere entrar por su método original. Las altas nuevas con
+Gmail o Google Workspace se crean con rol cliente. La ruta
+`auth/google/callback.php` usa un controlador exclusivo para Flutter.
+
+Nginx aplica `same-origin-allow-popups` en VIAX y una CSP específica en
+`/login` y `/register`. El mapa habilita únicamente las tres rutas Web
+indicadas arriba. El respaldo, la evidencia del clon y los digests
+se encuentran en `/srv/viax/deployment/p0-google-*.txt`.
+
+Para revertir este corte, tomar `web.prev`, `backend.prev` y
+`nginx.conf` del respaldo señalado en `p0-google-backup.txt`.
+Restaurar los enlaces previos y el vhost de VIAX, recargar `viax-php`,
+validar con `nginx -t` y recargar Nginx.
+
+## Finanzas y soporte
+
+El panel administrativo de Finanzas y Pagos de Empresas permite consultar
+movimientos, saldos, reportes y facturas. La ruta pública de comprobantes
+apunta a una consulta de solo lectura. Las aprobaciones, confirmaciones
+y registros manuales de pagos quedan restringidos. La descarga de
+documentos financieros administrativos usa el identificador de un
+registro autorizado y verifica el tipo del archivo devuelto por R2.
+
+Soporte deriva la identidad de la sesión. Administración y Soporte
+Técnico pueden gestionar la bandeja y reportes. Las demás cuentas
+acceden a sus propios tickets. Marcar mensajes como leídos requiere
+`POST` con origen válido cuando se usa una cookie de Web.
+
+El respaldo de este corte se identifica en `p0-panels-backup.txt`.
+Contiene los enlaces previos, el mapa, el vhost y un dump verificado.
+Las pruebas de permisos y documentos del clon quedaron en
+`/srv/viax/deployment/p0-panels-validation.txt`.
+
+## Empresas y anuncios administrativos
+
+El mapa dirige `admin/empresas.php?action=list` y `admin/app_config.php`
+a controladores de consulta con sesión administrativa. La consulta de
+configuración devuelve exclusivamente los anuncios remotos.
+`admin/push_campaigns.php` lista campañas y su última ejecución.
+Las tres rutas son de solo lectura. El respaldo del corte se identifica
+en `/srv/viax/deployment/p0-admin-backup.txt` y conserva los enlaces y el
+mapa anteriores. El registro del clon está en `p0-admin-validation.txt`.
+
+## Inicio de sesión con Google en Flutter
+
+El callback móvil `POST /api/auth/google/callback.php` valida un ID token
+firmado para el cliente web que Flutter usa como serverClientId. Si
+Google informa la parte autorizada, se admite el cliente web o uno de
+los clientes OAuth Android registrados para las firmas de `com.viax.app`.
+La lista está en `config/google_oauth.php` y corresponde a ese paquete
+en `android/app/google-services.json`. Solo inicia sesión en cuentas existentes
+vinculadas al sujeto de Google. Devuelve tokens de acceso y renovación
+de VIAX; los access tokens de Google no sirven para autenticarse.
+Las altas nuevas se realizan en la Web.
+
+El cliente actualizado usa `/api/health.php`. La ruta usada por versiones
+antiguas, `/api/scripts/verify_system_json.php`, apunta exclusivamente al
+comprobador de salud y conserva el formato esperado. La ruta
+`/api/auth/update_phone.php` requiere un token de sesión móvil y solo
+permite completar el teléfono de esa cuenta si aún está vacío.
+
+El respaldo de este corte se identifica en `p0-mobile-backup.txt`.
+Las pruebas de identidad, teléfono, renovación y cierre de sesión
+se registraron en `p0-mobile-validation.txt`.
+
+El respaldo del ajuste de clientes Android está en
+`p0-google-android-backup.txt` y las pruebas de firma, audiencia y
+parte autorizada están en `p0-google-android-validation.txt`.
+
+## Seguridad de PHP-FPM
+
+El servicio `viax-php` usa el paquete de Ubuntu 24.04
+`php8.3-fpm 8.3.6-0ubuntu0.24.04.14`. El paquete era el candidato más
+reciente del repositorio de seguridad el 22 de noviembre de 2026 e
+incluye la corrección de CVE-2026-129289. Para CVE-2026-129291 se
+deshabilitó `catch_workers_output` en el pool de VIAX mientras
+Canonical evalúa la corrección. PHP conserva su registro de errores
+en `/srv/viax/shared/logs/php-error.log`.
+
+## Términos y condiciones
+
+`GET /api/legal/current_version.php` publica la versión vigente por rol.
+Cuando existe un documento activo en PostgreSQL, se usa su versión y
+hash. En los demás casos, el backend calcula una versión a partir del
+catálogo de términos y privacidad publicado en la web. El estado de
+aceptación de una cuenta requiere su propia sesión. `POST /api/legal/accept.php`
+exige el mismo usuario y rol, registra la versión vigente en el historial
+inmutable y responde con 409 si la publicación cambió. Repetir el envío
+de la misma versión no agrega otro registro.
+
+La app envía su sesión para consultar y registrar la aceptación. Una vez
+instalada una versión con esa compatibilidad, las nuevas publicaciones
+se obtienen desde el servidor sin actualizar el APK. El middleware de
+viajes conserva el requisito de que la publicación esté activa en
+PostgreSQL para bloquear una operación por términos pendientes.
+
+## Consultas del panel Empresa
+
+Los endpoints de lectura de perfil, configuración, dashboard,
+conductores, balance, comisiones, deuda, reportes y tarifas reciben
+la identidad de la sesión y restringen la consulta a su empresa.
+Se conservan las rutas con y sin `.php`. Las pruebas de integración
+cubrieron cookies de sesión web, PDF y rechazo entre empresas.
+Los respaldos se identifican en `p0-legal-backup.txt` y
+`p0-company-backup.txt`.
+
+El perfil y la configuración de Empresa admiten cambios autenticados.
+Los municipios operativos se guardan en `empresa_municipios_operacion`
+con la migración 070. Las demás rutas de consulta del panel conservan su
+método de lectura. El respaldo de este ajuste se identifica en
+`p0-company-save-backup.txt`.
+
+## Google Places y revisión de Android
+
+El entorno compartido del VPS contiene `GOOGLE_PLACES_API_KEY`.
+`GET /api/get_api_keys.php` anuncia `google_places_available` y conserva
+vacío el campo de clave anterior. La app consulta
+`POST /api/geo/google.php` con su sesión de VIAX. El backend construye
+las consultas a Google con operaciones y campos permitidos y limita
+las solicitudes por cuenta y globalmente.
+
+`PLAY_REVIEW_USER_ID` señala una cuenta de prueba de pasajero activa.
+Su flujo por correo abre la pantalla de contraseña desde un dispositivo
+nuevo. Solo el inicio de sesión con contraseña válida emite un token.
+Si la versión legal vigente está pendiente, la cuenta sigue el flujo
+de consentimiento del backend. Los datos de revisión se mantienen
+fuera del repositorio.
 
 ## Publicar por SSH
 
@@ -115,17 +283,11 @@ el envío de correo, FCM y los flujos privados con cuentas de prueba.
 
 ## Reversión
 
-La alternativa de Web está en `releases/legacy-static-backup`; se
-verificaron su HTML y los activos que referencia. Para revertir Web,
-cambiar el enlace `web/current` de forma atómica.
-
-El release anterior del Backend es `releases/10f19e0`. Contiene el mapa
-restrictivo que deshabilita login, logout y refresh, porque esa versión
-tiene un fallback de PHP al Redis histórico. Si se vuelve a ese release,
-mantener esas rutas cerradas y verificar el aislamiento antes de
-publicar una API autenticada. Reiniciar solo las unidades de VIAX.
-Validar y recargar Nginx para aplicar el mapa anterior. El vhost vigente
-y la configuración HTTP previa al corte se guardaron bajo `deployment`
-y `backups`. Las recuperaciones PostgreSQL se prueban en una base aparte
+Para revertir el corte de sesión Web, tomar los enlaces previos de
+`web.prev` y `backend.prev` en el respaldo P0. Retornar de forma atómica
+a Web `dd8554e` y Backend `156a6eb`, restaurar el vhost del respaldo,
+recargar solo `viax-php`, ejecutar `nginx -t` y recargar Nginx. La versión
+histórica de emergencia de Web sigue en `releases/legacy-static-backup`.
+Las recuperaciones PostgreSQL se prueban en una base aparte
 y requieren reconciliar las escrituras recibidas desde el respaldo antes
 de sustituir datos de producción.

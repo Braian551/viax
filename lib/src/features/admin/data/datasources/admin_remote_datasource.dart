@@ -2,6 +2,7 @@
 import 'dart:convert';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/error/exceptions.dart';
+import '../../../../global/services/auth/user_service.dart';
 import '../../domain/entities/admin.dart';
 
 abstract class AdminRemoteDataSource {
@@ -25,6 +26,7 @@ abstract class AdminRemoteDataSource {
     bool? esActivo,
     bool? esVerificado,
     int? empresaId,
+    bool confirmRoleDowngrade = false,
   });
 
   Future<bool> deleteUser({
@@ -81,7 +83,7 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
     final uri = Uri.parse('$_baseUrl/user_management.php')
         .replace(queryParameters: queryParams);
 
-    final response = await client.get(
+    final response = await _authorizedGet(
       uri,
       headers: {
         'Content-Type': 'application/json',
@@ -111,6 +113,7 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
     bool? esActivo,
     bool? esVerificado,
     int? empresaId,
+    bool confirmRoleDowngrade = false,
   }) async {
     final Map<String, dynamic> requestData = {
       'admin_id': adminId,
@@ -123,6 +126,7 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
     if (tipoUsuario != null) requestData['tipo_usuario'] = tipoUsuario;
     if (esActivo != null) requestData['es_activo'] = esActivo ? 1 : 0;
     if (esVerificado != null) requestData['es_verificado'] = esVerificado ? 1 : 0;
+    if (confirmRoleDowngrade) requestData['confirm_role_downgrade'] = true;
     if (empresaId != null) {
       // Para conductores, empresa_id es obligatorio (ya no se permite -1 para "sin empresa")
       // Valor -1 ahora significa "mantener empresa actual" no "sin empresa"
@@ -135,7 +139,7 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
     print('AdminRemoteDataSource.updateUser - Request: ${jsonEncode(requestData)}');
 
     try {
-      final response = await client.put(
+      final response = await _authorizedPut(
         Uri.parse('$_baseUrl/user_management.php'),
         headers: {
           'Content-Type': 'application/json',
@@ -149,7 +153,10 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        return data['success'] == true;
+        if (data['success'] == true) {
+          return true;
+        }
+        throw ServerException(data['message']?.toString() ?? 'Error al actualizar usuario');
       } else {
         throw ServerException('Error al actualizar usuario: ${response.statusCode}');
       }
@@ -164,7 +171,7 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
     required int adminId,
     required int userId,
   }) async {
-    final response = await client.delete(
+    final response = await _authorizedDelete(
       Uri.parse('$_baseUrl/user_management.php'),
       headers: {
         'Content-Type': 'application/json',
@@ -192,7 +199,7 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
     final uri = Uri.parse('$_baseUrl/dashboard_stats.php').replace(
       queryParameters: {'admin_id': '1'}, // Assuming default admin for now
     );
-    final response = await client.get(uri);
+    final response = await _authorizedGet(uri);
     
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);
@@ -219,7 +226,7 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
 
   @override
   Future<void> approveDriver(int conductorId) async {
-    final response = await client.post(
+    final response = await _authorizedPost(
       Uri.parse('$_baseUrl/aprobar_conductor.php'),
       body: jsonEncode({'conductor_id': conductorId}),
     );
@@ -228,7 +235,7 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
 
   @override
   Future<void> rejectDriver(int conductorId, String motivo) async {
-    final response = await client.post(
+    final response = await _authorizedPost(
       Uri.parse('$_baseUrl/rechazar_conductor.php'),
       body: jsonEncode({'conductor_id': conductorId, 'motivo': motivo}),
     );
@@ -251,4 +258,48 @@ class AdminRemoteDataSourceImpl implements AdminRemoteDataSource {
   Future<void> activateUser(int userId) async {
     await updateUser(adminId: 1, userId: userId, esActivo: true);
   }
+
+  Future<http.Response> _authorizedGet(
+    Uri uri, {
+    Map<String, String>? headers,
+  }) => UserService.authorizedRequest(
+    (authHeaders) => client.get(uri, headers: {...?headers, ...authHeaders}),
+  );
+
+  Future<http.Response> _authorizedPost(
+    Uri uri, {
+    Map<String, String>? headers,
+    Object? body,
+  }) => UserService.authorizedRequest(
+    (authHeaders) => client.post(
+      uri,
+      headers: {...?headers, ...authHeaders},
+      body: body,
+    ),
+  );
+
+  Future<http.Response> _authorizedPut(
+    Uri uri, {
+    Map<String, String>? headers,
+    Object? body,
+  }) => UserService.authorizedRequest(
+    (authHeaders) => client.put(
+      uri,
+      headers: {...?headers, ...authHeaders},
+      body: body,
+    ),
+  );
+
+  Future<http.Response> _authorizedDelete(
+    Uri uri, {
+    Map<String, String>? headers,
+    Object? body,
+  }) => UserService.authorizedRequest(
+    (authHeaders) => client.delete(
+      uri,
+      headers: {...?headers, ...authHeaders},
+      body: body,
+    ),
+  );
+
 }

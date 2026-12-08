@@ -565,7 +565,15 @@ class UserDetailsSheet extends StatelessWidget {
 /// Sheet para editar usuario
 class UserEditSheet extends StatefulWidget {
   final Map<String, dynamic> user;
-  final Function(String nombre, String apellido, String telefono, String tipoUsuario, int? empresaId, String? empresaNombre) onSave;
+  final Future<bool> Function(
+    String nombre,
+    String apellido,
+    String telefono,
+    String tipoUsuario,
+    int? empresaId,
+    String? empresaNombre,
+    bool confirmRoleDowngrade,
+  ) onSave;
 
   const UserEditSheet({
     super.key,
@@ -581,9 +589,11 @@ class _UserEditSheetState extends State<UserEditSheet> {
   late TextEditingController _nombreController;
   late TextEditingController _apellidoController;
   late TextEditingController _telefonoController;
+  late final String _originalRole;
   late String _selectedRole;
   Map<String, dynamic>? _selectedCompany;
   int? _selectedEmpresaId;
+  bool _confirmRoleDowngrade = false;
 
   @override
   void initState() {
@@ -591,7 +601,8 @@ class _UserEditSheetState extends State<UserEditSheet> {
     _nombreController = TextEditingController(text: widget.user['nombre']);
     _apellidoController = TextEditingController(text: widget.user['apellido']);
     _telefonoController = TextEditingController(text: widget.user['telefono']);
-    _selectedRole = widget.user['tipo_usuario'] ?? 'cliente';
+    _originalRole = (widget.user['tipo_usuario'] ?? 'cliente').toString().toLowerCase();
+    _selectedRole = _originalRole;
     _selectedEmpresaId = widget.user['empresa_id'] != null 
       ? int.tryParse(widget.user['empresa_id'].toString()) 
       : null;
@@ -706,12 +717,35 @@ class _UserEditSheetState extends State<UserEditSheet> {
               const SizedBox(height: 12),
               _buildCompanySelector(),
             ],
+
+            if (_shouldConfirmRoleDowngrade) ...[
+              const SizedBox(height: 20),
+              _buildDowngradeWarningCard(),
+            ],
             
             const SizedBox(height: 32),
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: () {
+                onPressed: () async {
+                  final navigator = Navigator.of(context);
+                  var confirmRoleDowngrade = _confirmRoleDowngrade;
+                  if (_originalRole == 'conductor' &&
+                      _selectedRole != 'conductor' &&
+                      !confirmRoleDowngrade) {
+                    // Revalidar al guardar evita que la confirmación se pierda
+                    // si el selector del rol no disparó el flujo esperado.
+                    final confirmed =
+                        await _showRoleDowngradeConfirmation(_selectedRole);
+                    if (!confirmed || !mounted) {
+                      return;
+                    }
+                    setState(() {
+                      _confirmRoleDowngrade = true;
+                    });
+                    confirmRoleDowngrade = true;
+                  }
+
                   int? finalEmpresaId = _selectedEmpresaId;
                   String? finalEmpresaNombre = _selectedCompany?['nombre'];
 
@@ -724,15 +758,18 @@ class _UserEditSheetState extends State<UserEditSheet> {
                       finalEmpresaId = -1;
                   }
 
-                  widget.onSave(
+                  final saved = await widget.onSave(
                     _nombreController.text,
                     _apellidoController.text,
                     _telefonoController.text,
                     _selectedRole,
                     finalEmpresaId,
                     finalEmpresaNombre,
+                    confirmRoleDowngrade,
                   );
-                  Navigator.pop(context);
+                  if (saved && mounted) {
+                    navigator.pop();
+                  }
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
@@ -750,6 +787,141 @@ class _UserEditSheetState extends State<UserEditSheet> {
         ),
       ),
     );
+  }
+
+  bool get _shouldConfirmRoleDowngrade =>
+      _originalRole == 'conductor' && _selectedRole != 'conductor';
+
+  Future<void> _handleRoleSelection(String nextRole) async {
+    final normalizedRole = nextRole.toLowerCase();
+
+    if (normalizedRole == _selectedRole) {
+      return;
+    }
+
+    if (_originalRole == 'conductor' && normalizedRole != 'conductor' && !_confirmRoleDowngrade) {
+      // La confirmación temprana evita degradaciones accidentales antes de guardar.
+      final confirmed = await _showRoleDowngradeConfirmation(normalizedRole);
+      if (!confirmed || !mounted) {
+        return;
+      }
+
+      setState(() {
+        _selectedRole = normalizedRole;
+        _confirmRoleDowngrade = true;
+        if (_selectedRole != 'empresa' && _selectedRole != 'conductor') {
+          _selectedCompany = null;
+          _selectedEmpresaId = null;
+        }
+      });
+      return;
+    }
+
+    setState(() {
+      _selectedRole = normalizedRole;
+      if (_selectedRole == 'conductor') {
+        _confirmRoleDowngrade = false;
+      }
+      if (_selectedRole != 'empresa' && _selectedRole != 'conductor') {
+        _selectedCompany = null;
+        _selectedEmpresaId = null;
+      }
+    });
+  }
+
+  Future<bool> _showRoleDowngradeConfirmation(String targetRole) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.warning.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.warning_amber_rounded,
+                color: AppColors.warning,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text('Confirmar cambio de rol'),
+            ),
+          ],
+        ),
+        content: Text(
+          'Si cambias este usuario a ${_roleLabel(targetRole)}, se eliminarán sus datos de conductor: vehículo, documentos, licencia, cuenta bancaria de conductor y rating. '
+          'Se conservarán pagos, facturas, viajes y demás históricos administrativos.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.warning,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Sí, continuar'),
+          ),
+        ],
+      ),
+    );
+
+    return result ?? false;
+  }
+
+  Widget _buildDowngradeWarningCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: AppColors.warning.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.info_outline_rounded, color: AppColors.warning),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Esta edición ya fue confirmada como degradación de rol. Al guardar, el backend limpiará los datos operativos del conductor y conservará pagos, facturas y viajes.',
+              style: TextStyle(
+                color: Theme.of(context).textTheme.bodyMedium?.color,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _roleLabel(String role) {
+    switch (role.toLowerCase()) {
+      case 'cliente':
+        return 'cliente';
+      case 'conductor':
+        return 'conductor';
+      case 'empresa':
+        return 'empresa';
+      case 'administrador':
+        return 'administrador';
+      case 'soporte_tecnico':
+        return 'soporte técnico';
+      default:
+        return role;
+    }
   }
 
   Widget _buildTextField(String label, TextEditingController controller, {TextInputType? keyboardType}) {
@@ -795,7 +967,7 @@ class _UserEditSheetState extends State<UserEditSheet> {
     final isSelected = _selectedRole == value;
     
     return GestureDetector(
-      onTap: () => setState(() => _selectedRole = value),
+      onTap: () => _handleRoleSelection(value),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

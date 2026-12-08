@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:viax/src/core/config/app_config.dart';
+import 'package:viax/src/features/company/services/company_session_http.dart';
 
 /// Servicio para gestionar pagos de empresa hacia la plataforma (admin).
 /// Replica la lógica de DebtPaymentService pero para el flujo empresa→admin.
@@ -17,9 +18,7 @@ class CompanyPlatformPaymentService {
         '${AppConfig.baseUrl}/company/platform_debt_context.php?empresa_id=$empresaId',
       );
 
-      final response = await http.get(uri, headers: {
-        'Accept': 'application/json',
-      });
+      final response = await CompanySessionHttp.get(uri);
 
       if (response.statusCode == 200) {
         return json.decode(response.body) as Map<String, dynamic>;

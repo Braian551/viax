@@ -6,7 +6,7 @@
 
 set -euo pipefail
 
-SERVER="root@76.13.114.194"
+SERVER="root@168.231.71.225"
 DISPATCH_PATH="/var/www/viax/services/dispatch"
 SUPERVISOR_CONF="/etc/supervisor/conf.d/viax-dispatch-service.conf"
 

@@ -127,26 +127,80 @@ class UserService {
     }
   }
 
+  static Future<Map<String, String>> sessionAuthorizationHeaders() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = _normalizarToken(prefs.getString(_kAccessToken));
+    return token == null ? {} : {'Authorization': 'Bearer $token'};
+  }
+
+  static Future<bool>? _sessionRefresh;
+
+  static Future<http.Response> authorizedRequest(
+    Future<http.Response> Function(Map<String, String>) send,
+  ) async {
+    final response = await send(await sessionAuthorizationHeaders());
+    if (response.statusCode == 401 && await refreshAuthorization()) {
+      return send(await sessionAuthorizationHeaders());
+    }
+    return response;
+  }
+
+  static Future<bool> refreshAuthorization() async {
+    final pending = _sessionRefresh;
+    if (pending != null) return pending;
+    final refresh = _refreshAuthorization();
+    _sessionRefresh = refresh;
+    try {
+      return await refresh;
+    } finally {
+      _sessionRefresh = null;
+    }
+  }
+
+  static Future<bool> _refreshAuthorization() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = _normalizarToken(prefs.getString(_kRefreshToken));
+    final userId = prefs.getInt(_kUserId);
+    if (token == null || userId == null) return false;
+    try {
+      final response = await http
+          .post(
+            Uri.parse('${AppConfig.authServiceUrl}/refresh_token.php'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'refresh_token': token}),
+          )
+          .timeout(AppConfig.connectionTimeout);
+      if (response.statusCode != 200) return false;
+      final body = jsonDecode(response.body);
+      final data = body['data'];
+      if (body['success'] != true ||
+          data is! Map ||
+          data['user_id'] != userId ||
+          prefs.getInt(_kUserId) != userId ||
+          prefs.getString(_kRefreshToken) != token) {
+        return false;
+      }
+      final access = _normalizarToken(data['access_token']);
+      final nextRefresh = _normalizarToken(data['refresh_token']);
+      if (access == null || nextRefresh == null) return false;
+      await prefs.setString(_kRefreshToken, nextRefresh);
+      if (prefs.getInt(_kUserId) != userId) return false;
+      await prefs.setString(_kAccessToken, access);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<Map<String, dynamic>?> getProfile({int? userId, String? email}) async {
     try {
       final uri = Uri.parse('${AppConfig.authServiceUrl}/profile.php')
           .replace(queryParameters: userId != null ? {'userId': userId.toString()} : (email != null ? {'email': email} : null));
 
-      // Debug: print requested URI
-      try {
-        // ignore: avoid_print
-        print('Requesting profile URI: $uri');
-      } catch (_) {}
-
       final response = await http.get(uri, headers: {
         'Accept': 'application/json',
+        ...await sessionAuthorizationHeaders(),
       });
-
-      // Debug: print response body
-      try {
-        // ignore: avoid_print
-        print('Profile response (${response.statusCode}): ${response.body}');
-      } catch (_) {}
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -344,14 +398,12 @@ class UserService {
         _inferSessionState(sessionData, prefs);
     
     // Depuración: verificar qué estamos guardando
-    print('UserService.saveSession: Guardando usuario: $sessionData');
     
     if (sessionData.containsKey('email') && sessionData['email'] != null) {
       await prefs.setString(_kUserEmail, sessionData['email'].toString());
     }
     if (sessionData.containsKey('id') && sessionData['id'] != null) {
       final userId = int.tryParse(sessionData['id'].toString()) ?? 0;
-      print('UserService.saveSession: Guardando ID: $userId');
       await prefs.setInt(_kUserId, userId);
     }
     if (sessionData.containsKey('tipo_usuario') && sessionData['tipo_usuario'] != null) {
@@ -386,10 +438,16 @@ class UserService {
       await prefs.setString(_kUserRegistrationDate, sessionData['fecha_registro'].toString());
     }
     // Guardar empresa_id
-    if (sessionData.containsKey('empresa_id') && sessionData['empresa_id'] != null) {
-      final empresaId = int.tryParse(sessionData['empresa_id'].toString());
-      if (empresaId != null) {
-        await prefs.setInt(_kUserEmpresaId, empresaId);
+    if (sessionData.containsKey('empresa_id')) {
+      if (sessionData['empresa_id'] != null) {
+        final empresaId = int.tryParse(sessionData['empresa_id'].toString());
+        if (empresaId != null) {
+          await prefs.setInt(_kUserEmpresaId, empresaId);
+        } else {
+          await prefs.remove(_kUserEmpresaId);
+        }
+      } else {
+        await prefs.remove(_kUserEmpresaId);
       }
     }
     if (sessionData.containsKey('access_token') && sessionData['access_token'] != null) {
@@ -490,7 +548,6 @@ class UserService {
     };
     
     // Debug: verificar qué estamos recuperando
-    print('UserService.getSavedSession: Sesión recuperada: $session');
     
     return session;
   }
@@ -515,6 +572,42 @@ class UserService {
     }
 
     return null;
+  }
+
+  static Map<String, dynamic> _mergeResolvedSessionData(
+    Map<String, dynamic> session,
+    Map<String, dynamic> resolvedUser,
+  ) {
+    final merged = Map<String, dynamic>.from(session)..addAll(resolvedUser);
+    _mergeAuthTokens(merged, session);
+
+    final resolvedRole = normalizeUserRole(merged['tipo_usuario']);
+    if (resolvedRole != null) {
+      merged['tipo_usuario'] = resolvedRole;
+    }
+
+    return merged;
+  }
+
+  static Future<Map<String, dynamic>?> reconcileActiveSession() async {
+    final session = await getActiveSession();
+    if (session == null) {
+      return null;
+    }
+
+    final profile = await getProfile(
+      userId: session['id'] as int?,
+      email: session['email'] as String?,
+    );
+
+    if (profile != null && profile['success'] == true && profile['user'] is Map) {
+      final resolvedUser = Map<String, dynamic>.from(profile['user'] as Map);
+      final mergedSession = _mergeResolvedSessionData(session, resolvedUser);
+      await saveActiveSession(mergedSession);
+      return mergedSession;
+    }
+
+    return session;
   }
 
   static Future<int?> getCurrentEmpresaId() async {

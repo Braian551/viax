@@ -6,6 +6,7 @@ import '../../../core/config/app_config.dart';
 import '../../../core/network/network_request_executor.dart';
 import '../../../core/network/app_network_exception.dart';
 import '../../../core/realtime/realtime_service.dart';
+import '../../../global/services/auth/user_service.dart';
 
 /// Datos de tracking del viaje para el cliente
 class ClientTrackingData {
@@ -549,15 +550,7 @@ class ClientTripTrackingService {
 
   Future<void> _connectSseAndConsume(int solicitudId) async {
     final since = _lastData?.ultimaActualizacion?.toIso8601String() ?? '';
-    final primaryUri = Uri.parse('${AppConfig.baseUrl}/sse/trip_updates.php').replace(
-      queryParameters: {
-        'trip_id': '$solicitudId',
-        'wait_seconds': '35',
-        if (since.isNotEmpty) 'since_signature': sha1Lite(since),
-      },
-    );
-
-    final legacyUri = Uri.parse('${AppConfig.baseUrl}/user/stream_trip_updates.php').replace(
+    final primaryUri = Uri.parse('${AppConfig.baseUrl}/user/stream_trip_updates.php').replace(
       queryParameters: {
         'trip_id': '$solicitudId',
         'wait_seconds': '35',
@@ -568,25 +561,33 @@ class ClientTripTrackingService {
     _sseClient?.close(force: true);
     _sseClient = HttpClient()..connectionTimeout = const Duration(seconds: 12);
 
-    var activeUri = primaryUri;
-    var request = await _sseClient!.getUrl(activeUri);
-    request.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
-    var response = await request.close();
-
-    // Compatibilidad: si el endpoint nuevo no existe, usar el endpoint legacy.
-    if (response.statusCode == 404) {
-      activeUri = legacyUri;
-      request = await _sseClient!.getUrl(activeUri);
+    Future<HttpClientResponse> openAuthorizedSse(Uri uri) async {
+      var request = await _sseClient!.getUrl(uri);
       request.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
-      response = await request.close();
+      for (final entry in (await UserService.sessionAuthorizationHeaders()).entries) {
+        request.headers.set(entry.key, entry.value);
+      }
+      var response = await request.close();
+      if (response.statusCode == 401 && await UserService.refreshAuthorization()) {
+        await response.drain();
+        request = await _sseClient!.getUrl(uri);
+        request.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
+        for (final entry in (await UserService.sessionAuthorizationHeaders()).entries) {
+          request.headers.set(entry.key, entry.value);
+        }
+        response = await request.close();
+      }
+      return response;
     }
+
+    final response = await openAuthorizedSse(primaryUri);
 
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw Exception('SSE status ${response.statusCode}');
     }
 
     debugPrint(
-      '[SSE_CONNECTED] ts=${DateTime.now().toIso8601String()} tripId=$solicitudId latency_ms=0 result=connected uri=$activeUri',
+      '[SSE_CONNECTED] ts=${DateTime.now().toIso8601String()} tripId=$solicitudId latency_ms=0 result=connected uri=$primaryUri',
     );
 
     String? currentEvent;

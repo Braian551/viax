@@ -25,6 +25,11 @@ class InlineWaypoints extends StatelessWidget {
   final VoidCallback onDestinationFieldTap;
   final VoidCallback openOriginMap;
   final VoidCallback openDestinationMap;
+  final WidgetBuilder? activeFieldAccessoryBuilder;
+  final String destinationPlaceholder;
+  final bool temporaryBoatMode;
+  final LatLng? fluvialReferencePoint;
+  final bool Function(SimpleLocation location)? canSelectDestination;
 
   const InlineWaypoints({
     super.key,
@@ -46,6 +51,11 @@ class InlineWaypoints extends StatelessWidget {
     required this.onDestinationFieldTap,
     required this.openOriginMap,
     required this.openDestinationMap,
+    this.activeFieldAccessoryBuilder,
+    this.destinationPlaceholder = 'Destino - ¿A dónde?',
+    this.temporaryBoatMode = false,
+    this.fluvialReferencePoint,
+    this.canSelectDestination,
   });
 
   @override
@@ -72,6 +82,9 @@ class InlineWaypoints extends StatelessWidget {
               await onUseCurrentLocation();
             },
             onOpenMap: openOriginMap,
+            accessoryBuilder: activeFieldAccessoryBuilder,
+            temporaryBoatMode: temporaryBoatMode,
+            fluvialReferencePoint: fluvialReferencePoint,
           ),
         ),
         const _WaypointDivider(),
@@ -85,12 +98,16 @@ class InlineWaypoints extends StatelessWidget {
             isOrigin: false,
             isDark: isDark,
             accentColor: AppColors.primaryDark,
-            placeholder: 'Destino - ¿A dónde?',
+            placeholder: destinationPlaceholder,
             hasLocationSelected: hasDestinationSelected,
             onLocationSelected: onDestinationSelected,
             onTextChanged: onDestinationChanged,
             onFieldTap: onDestinationFieldTap,
             onOpenMap: openDestinationMap,
+            accessoryBuilder: activeFieldAccessoryBuilder,
+            temporaryBoatMode: temporaryBoatMode,
+            fluvialReferencePoint: fluvialReferencePoint,
+            canSelectLocation: canSelectDestination,
           ),
         ),
       ],

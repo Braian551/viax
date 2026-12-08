@@ -23,12 +23,12 @@ class AppConfig {
   // Configura esto al ejecutar: flutter run --dart-define=API_BASE_URL=http://tu-servidor.com
   // 
   // AMBIENTES DISPONIBLES:
-  // - Producción (VPS):     https://viaxcol.online/api  (API detrás de /api)
+  // - Producción (VPS):     https://viaxcol.online/api  (backend público detrás de /api)
   // - Desarrollo local:     http://192.168.18.68/viax/backend
   // - Emulador Android:     http://10.0.2.2/viax/backend
   static const String _envBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'https://viaxcol.online/api', // Producción detrás de /api
+    defaultValue: 'https://viaxcol.online/api', // PRODUCCIÓN por defecto detrás del reverse proxy público
   );
 
   // Key global para manejo de SnackBars sin contexto
@@ -64,7 +64,7 @@ class AppConfig {
 
     // Para desarrollo, probar varios candidatos
     const candidates = [
-      'https://viaxcol.online/api',                 // Producción VPS
+      'https://viaxcol.online/api',           // Producción VPS detrás de /api
       'http://192.168.18.68/viax/backend',    // Desarrollo local
       'http://10.0.2.2/viax/backend',         // Emulador Android
       'http://127.0.0.1/viax/backend',

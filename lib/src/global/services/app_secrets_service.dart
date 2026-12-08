@@ -26,7 +26,7 @@ class AppSecretsService {
   // Llaves API en memoria.
   String _mapboxToken = '';
   String _tomtomApiKey = '';
-  String _googlePlacesApiKey = '';
+  bool _googlePlacesAvailable = false;
   String _nominatimUserAgent = 'Viax App';
   String _nominatimEmail = '';
 
@@ -43,8 +43,7 @@ class AppSecretsService {
   static const Duration _cacheMaxAge = Duration(hours: 24);
   static const String _prefsMapboxToken = 'viax_secrets_mapbox_token';
   static const String _prefsTomtomApiKey = 'viax_secrets_tomtom_api_key';
-  static const String _prefsGooglePlacesKey =
-      'viax_secrets_google_places_key';
+  static const String _prefsGooglePlacesKey = 'viax_secrets_google_places_key';
   static const String _prefsNominatimUserAgent =
       'viax_secrets_nominatim_user_agent';
   static const String _prefsNominatimEmail = 'viax_secrets_nominatim_email';
@@ -81,8 +80,9 @@ class AppSecretsService {
 
     return '';
   }
+
   String get tomtomApiKey => _tomtomApiKey;
-  String get googlePlacesApiKey => _googlePlacesApiKey;
+  bool get googlePlacesAvailable => _googlePlacesAvailable;
   String get nominatimUserAgent => _nominatimUserAgent;
   String get nominatimEmail => _nominatimEmail;
 
@@ -94,7 +94,7 @@ class AppSecretsService {
 
   bool get _hasAvailableSecrets =>
       mapboxToken.isNotEmpty ||
-      _googlePlacesApiKey.isNotEmpty ||
+      _googlePlacesAvailable ||
       _tomtomApiKey.isNotEmpty;
 
   /// Inicializa el servicio con estrategia cache-first.
@@ -140,21 +140,23 @@ class AppSecretsService {
       final cacheAge = DateTime.now().difference(cachedAt);
 
       if (cacheAge > _cacheMaxAge) {
-        debugPrint('AppSecretsService: cache expirado, se refrescará desde backend');
+        debugPrint(
+          'AppSecretsService: cache expirado, se refrescará desde backend',
+        );
         return false;
       }
 
       final cachedMapboxToken = prefs.getString(_prefsMapboxToken) ?? '';
-      final cachedGooglePlacesKey =
-          prefs.getString(_prefsGooglePlacesKey) ?? '';
 
-      if (cachedMapboxToken.isEmpty && cachedGooglePlacesKey.isEmpty) {
+      if (cachedMapboxToken.isEmpty &&
+          prefs.getBool('google_places_proxy_available') != true) {
         return false;
       }
 
       _mapboxToken = cachedMapboxToken;
       _tomtomApiKey = prefs.getString(_prefsTomtomApiKey) ?? _tomtomApiKey;
-      _googlePlacesApiKey = cachedGooglePlacesKey;
+      _googlePlacesAvailable =
+          prefs.getBool('google_places_proxy_available') ?? false;
       _nominatimUserAgent =
           prefs.getString(_prefsNominatimUserAgent) ?? _nominatimUserAgent;
       _nominatimEmail =
@@ -188,9 +190,7 @@ class AppSecretsService {
     try {
       final result = await _network.getJson(
         url: Uri.parse('${AppConfig.baseUrl}/get_api_keys.php'),
-        headers: {
-          'Accept': 'application/json',
-        },
+        headers: {'Accept': 'application/json'},
         timeout: AppConfig.connectionTimeout,
       );
 
@@ -209,10 +209,9 @@ class AppSecretsService {
 
         _mapboxToken = (keys['mapbox_public_token'] ?? '').toString();
         _tomtomApiKey = (keys['tomtom_api_key'] ?? '').toString();
-        _googlePlacesApiKey =
-            (keys['google_places_api_key'] ?? '').toString();
-        _nominatimUserAgent =
-            (keys['nominatim_user_agent'] ?? 'Viax App').toString();
+        _googlePlacesAvailable = keys['google_places_available'] == true;
+        _nominatimUserAgent = (keys['nominatim_user_agent'] ?? 'Viax App')
+            .toString();
         _nominatimEmail = (keys['nominatim_email'] ?? '').toString();
 
         _mapboxMonthlyRequestLimit = _toInt(
@@ -234,7 +233,9 @@ class AppSecretsService {
         return _initialized;
       }
 
-      debugPrint('AppSecretsService: no se pudieron cargar las llaves API (payload inválido)');
+      debugPrint(
+        'AppSecretsService: no se pudieron cargar las llaves API (payload inválido)',
+      );
       _initialized = _hasAvailableSecrets;
       return _initialized;
     } catch (e) {
@@ -252,7 +253,11 @@ class AppSecretsService {
 
       await prefs.setString(_prefsMapboxToken, _mapboxToken);
       await prefs.setString(_prefsTomtomApiKey, _tomtomApiKey);
-      await prefs.setString(_prefsGooglePlacesKey, _googlePlacesApiKey);
+      await prefs.remove(_prefsGooglePlacesKey);
+      await prefs.setBool(
+        'google_places_proxy_available',
+        _googlePlacesAvailable,
+      );
       await prefs.setString(_prefsNominatimUserAgent, _nominatimUserAgent);
       await prefs.setString(_prefsNominatimEmail, _nominatimEmail);
       await prefs.setInt(
@@ -263,11 +268,11 @@ class AppSecretsService {
         _prefsMapboxMonthlyRoutingLimit,
         _mapboxMonthlyRoutingLimit,
       );
-      await prefs.setInt(_prefsTomtomDailyRequestLimit, _tomtomDailyRequestLimit);
       await prefs.setInt(
-        _prefsCachedAt,
-        DateTime.now().millisecondsSinceEpoch,
+        _prefsTomtomDailyRequestLimit,
+        _tomtomDailyRequestLimit,
       );
+      await prefs.setInt(_prefsCachedAt, DateTime.now().millisecondsSinceEpoch);
     } catch (e) {
       debugPrint('AppSecretsService: error guardando cache de llaves API: $e');
     }

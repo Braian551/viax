@@ -65,7 +65,7 @@ class _LegalAcceptanceScreenState extends State<LegalAcceptanceScreen> {
 
     try {
       final legalProvider = context.read<LegalProvider>();
-      var resolvedVersion = widget.version.trim();
+      String? resolvedVersion;
       var isUpdateFlow = false;
 
       if (widget.userId != null && widget.userId! > 0) {
@@ -73,33 +73,26 @@ class _LegalAcceptanceScreenState extends State<LegalAcceptanceScreen> {
           role: widget.role,
           userId: widget.userId!,
         );
-
         if (!mounted) return;
-
         if (status == LegalStatus.accepted) {
           Navigator.of(context).pop(true);
           return;
         }
-
-        resolvedVersion =
-            legalProvider.currentRequiredVersion?.trim().isNotEmpty == true
-            ? legalProvider.currentRequiredVersion!.trim()
-            : resolvedVersion;
+        resolvedVersion = legalProvider.currentRequiredVersion;
         isUpdateFlow = legalProvider.hasAcceptedAnyVersion;
-      } else if (resolvedVersion.isEmpty || resolvedVersion == 'v1.0') {
-        final fetchedVersion = await legalProvider.fetchCurrentVersion(
+      } else {
+        resolvedVersion = await legalProvider.fetchCurrentVersion(
           role: widget.role,
         );
-        resolvedVersion = fetchedVersion?.trim().isNotEmpty == true
-            ? fetchedVersion!.trim()
-            : resolvedVersion;
       }
-
       if (!mounted) return;
       setState(() {
-        _resolvedVersion = resolvedVersion.isEmpty
-            ? widget.version
-            : resolvedVersion;
+        _resolvedVersion = resolvedVersion ?? '';
+        if (_resolvedVersion.isEmpty) {
+          _loadError =
+              legalProvider.lastError ??
+              'No se pudo consultar la versión vigente. Intenta nuevamente.';
+        }
         _isUpdateFlow = isUpdateFlow;
         _isLoadingState = false;
       });
@@ -197,7 +190,7 @@ class _LegalAcceptanceScreenState extends State<LegalAcceptanceScreen> {
         userId: userId,
         role: widget.role,
         deviceId: deviceId,
-        version: _resolvedVersion.isEmpty ? widget.version : _resolvedVersion,
+        version: _resolvedVersion,
       );
     }
 
@@ -214,7 +207,16 @@ class _LegalAcceptanceScreenState extends State<LegalAcceptanceScreen> {
     if (mounted) {
       final legalProv = context.read<LegalProvider>();
       final backendMessage = legalProv.lastError?.trim();
-      setState(() => _isSubmitting = false);
+      final versionChanged = legalProv.currentRequiredVersion == null;
+      setState(() {
+        _isSubmitting = false;
+        if (versionChanged) {
+          _acceptedTerms = false;
+          _acceptedPrivacy = false;
+        }
+      });
+      if (versionChanged) await _bootstrapLegalView();
+      if (!mounted) return;
       GlobalOverlayMessage.showError(
         context,
         (backendMessage != null && backendMessage.isNotEmpty)
@@ -222,6 +224,16 @@ class _LegalAcceptanceScreenState extends State<LegalAcceptanceScreen> {
             : 'Error al procesar la aceptación. Intenta de nuevo.',
       );
     }
+  }
+
+  Future<void> _returnToLogin() async {
+    final provider = context.read<LegalProvider>();
+    await UserService.clearSession();
+    if (!mounted) return;
+    provider.reset();
+    Navigator.of(
+      context,
+    ).pushNamedAndRemoveUntil(RouteNames.login, (route) => false);
   }
 
   Future<void> _openTermsLink() async {
@@ -473,8 +485,19 @@ class _LegalAcceptanceScreenState extends State<LegalAcceptanceScreen> {
                                         ),
                                         const SizedBox(height: 16),
                                         FilledButton(
-                                          onPressed: _bootstrapLegalView,
-                                          child: const Text('Reintentar'),
+                                          onPressed:
+                                              context
+                                                  .read<LegalProvider>()
+                                                  .sessionExpired
+                                              ? _returnToLogin
+                                              : _bootstrapLegalView,
+                                          child: Text(
+                                            context
+                                                    .read<LegalProvider>()
+                                                    .sessionExpired
+                                                ? 'Iniciar sesión'
+                                                : 'Reintentar',
+                                          ),
                                         ),
                                       ],
                                     )

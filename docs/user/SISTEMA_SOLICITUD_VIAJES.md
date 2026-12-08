@@ -1,5 +1,11 @@
 # Sistema de Solicitud de Viajes y Panel de Conductores
 
+## Nota Operativa 2026-06-05
+
+- El tab `Lancha` del home de usuario quedo oculto temporalmente en el `DraggableNavBar` sin eliminar el flujo interno.
+- La disponibilidad visible en `TripPreviewScreen` y en la busqueda de conductores ahora exige actividad realtime reciente.
+- Si un conductor quedo con `detalles_conductor.disponible = 1` pero ya no tiene heartbeat ni ubicacion fresca, el backend lo sanea a `disponible = 0` antes de contarlo como disponible.
+
 ## 📋 Resumen de Cambios
 
 Se ha implementado un sistema completo de solicitud de viajes con búsqueda de conductores en tiempo real y un panel para que los conductores vean y acepten solicitudes.
@@ -223,10 +229,41 @@ final response = await TripRequestService.createTripRequest(
 - **Después**: Posicionado al lado derecho con offset (65, -10)
 - **Resultado**: El cuadro aparece al lado sin obstruir el marcador
 
-### Cuadros Clickeables en Top Panel
-- Los cuadros de origen y destino ahora son clickeables
-- Al hacer click, regresan a `RequestTripScreen` para editar ubicaciones
-- Incluye icono de edición para indicar interactividad
+### Cambio Rápido en Top Panel
+- El resumen superior del preview ahora muestra un único botón `Cambiar` alineado a la derecha
+- Al tocar `Cambiar`, el flujo reutiliza la pantalla anterior y reactiva por defecto el input de `Destino`
+- La tarjeta de origen y destino se compactó para verse más minimalista, quitando los lápices por fila y la raya divisoria central
+
+### Accesos Guardados Anclados al Campo Activo
+- Los accesos de `Casa`, `Trabajo` y `Favoritos` ahora se muestran debajo del campo activo (`Origen` o `Destino`)
+- El bloque aparece antes de la lista de sugerencias para mantenerse visible aunque no existan resultados en ese momento
+- El cambio evita que los accesos queden fijos al final del panel y mantiene el contexto visual junto al input que el cliente está editando
+
+### Preview de Vehículos con Drag y Enfoque Dinámico
+- El `drag` de vehículos ya no desaparece por completo al bajarlo; ahora conserva un estado compacto estable para que el usuario siga viendo el contexto del viaje mientras libera más mapa
+- Cuando el `drag` baja a su estado mínimo, el panel ya no colapsa por completo: conserva una tarjeta compacta con el vehículo seleccionado y sigue siendo arrastrable para volver a expandirse sin quedarse pegado
+- Mientras el usuario sube o baja el `drag`, las tarjetas de vehículos ahora cambian su densidad en tiempo real: al expandirse ganan aire y crecen ligeramente, y al cerrarse se compactan de forma progresiva para acercarse al patrón visual de DiDi
+- El `drag` del preview dejó de usar `snap` por posiciones fijas: ahora puede moverse de forma continua, sin quedarse pegado en puntos intermedios, y el mapa acompaña ese cambio con actualizaciones más frecuentes
+- Cuando la cotización inicial o un refresco por ventana tarifaria tarda en responder, el listado muestra un `shimmer` dentro del mismo `drag` con tarjetas esqueleto más cercanas al layout real: vehículo principal, precio, bloque del operador y CTA inferior, para que la carga no se vea como rectángulos genéricos
+- Ese `shimmer` del `drag` ahora reutiliza el mismo `scrollController` del `DraggableScrollableSheet` y sube un poco el contraste de sus superficies derivadas del `theme`, de modo que la carga vuelve a distinguirse claramente también en modo oscuro mientras se refrescan las opciones
+- El encuadre del mapa ahora responde con más aire al entrar al preview para que la ruta completa se vea mejor de inicio; al bajar el `drag`, la cámara espera al `snap` del panel y se reajusta con una animación corta y suave para evitar saltos bruscos
+- Si el usuario mueve manualmente el mapa, aparece un botón flotante para reenfocar la ruta; al tocarlo, el mapa vuelve a ajustarse y el botón se oculta con animación
+- En el home del cliente, el botón de reenfoque ya no aparece de entrada: solo se muestra cuando el usuario desplaza manualmente el mapa, vuelve al punto de origen al tocarlo y se oculta otra vez tras recentrar
+- El header superior del preview ahora muestra `Origen` y `Destino` en una tarjeta más pequeña, sin divisor central y con un solo botón `Cambiar`, manteniendo el regreso directo al selector con `Destino` activo
+- El botón circular de regreso del preview queda centrado en eje `Y` respecto a la tarjeta superior y ahora prioriza revelar el `home` que ya estaba en la pila antes de crear uno nuevo; con eso el mapa principal del usuario conserva su instancia y evita recargar tiles al volver
+- La línea de la ruta en `TripPreviewScreen` se dibuja más delgada y el mapa sigue dejando margen amplio al hacer `fit`, pero los badges de origen y destino ya no dependen solo de ese encuadre: ahora se proyectan como overlay en pantalla y se reubican hacia adentro del viewport visible para no quedar cortados en los bordes.
+- Los carteles del mapa se extrajeron a componentes reutilizables del módulo `trip_preview`, se redujeron de tamaño y ahora usan una animación propia desacoplada del `MarkerLayer`, con actualización ligera cuando cambia la cámara para mantener fluidez mientras siguen la vista de la ruta; además, el badge de destino ahora se separa usando un sesgo adicional según la huella visual del pin para que no quede visualmente pegado al marcador.
+- Si hay conductores dentro del radio amplio, esos badges enseñan `En X min` para la recogida y `Llegada: h:mm` para el destino; si no hay disponibilidad, cambian al nombre corto de cada punto con la misma transición dinámica y con colores derivados del `theme` de la app.
+- La animación inicial del preview ahora arranca la ruta y los badges cuando el mapa ya está listo, y la revelación de la polilínea se agrupa en menos pasos para que la vista se sienta más rápida y fluida.
+- El drag del panel de vehículos ahora trabaja con tres posiciones definidas tipo `snap` (compacta, intermedia y expandida), con acople rápido al soltar y una transición más viva del contenido; además, la cabecera completa del panel funciona como zona de agarre para que el gesto sea más fácil de tomar y más responsivo.
+- El mapa del preview ya no persigue el drag en tamaños intermedios: reajusta la ruta cuando el panel cae en cada una de esas posiciones, alejando o acercando la cámara de forma más estable para mantener la ruta completa visible según el nivel del panel.
+- La transición interna del panel ya no conserva capas viejas del listado mientras cambia entre estados; con eso se elimina la duplicación visual de tarjetas y textos que podía aparecer al acoplar el drag.
+- La transición del cuerpo del panel ahora normaliza el rango de su animación y conserva constraints válidos para el hijo saliente durante el cambio entre lista y modo compacto; con eso se corrigen los asserts de runtime que podían dejar la interfaz en negro al arrastrar el sheet cerca del umbral compacto.
+- El estado compacto del panel ya no reutiliza el `scroll` del listado expandido: ahora deja toda su superficie libre como zona de arrastre y mantiene la tarjeta seleccionada anclada arriba, de modo que volver a subir el sheet desde la posición mínima ya no se siente bloqueado ni dispara un regreso visual incómodo al cambiar de modo.
+- El modo compacto volvió a quedar conectado al `scrollController` interno del `DraggableScrollableSheet`; con eso el panel deja de quedarse pegado cerca del tamaño mínimo y vuelve a responder cuando el usuario intenta subirlo desde el estado colapsado.
+- La tarjeta seleccionada del preview ahora empata mejor sus medidas entre el modo compacto y el listado expandido, y el bloque de empresa operadora se despliega de forma progresiva; con eso el cambio de tamaño se siente más fluido y deja de verse como un salto brusco al abrir el panel.
+- El preview dejó de alternar entre dos widgets distintos para el vehículo seleccionado al cruzar el umbral del drag: ahora el modo compacto y el expandido comparten el mismo árbol visual y solo revelan progresivamente el resto de opciones, evitando la sensación de contenido duplicado durante la transición.
+- Los badges flotantes de ETA y llegada del mapa ahora usan la misma paleta neutra del `theme` que los badges del estado sin conductores, evitando el acento azul fuerte en oscuro y manteniendo una apariencia más consistente con el resto del preview.
 
 ## 📞 Soporte
 

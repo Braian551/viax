@@ -17,6 +17,8 @@ Se ha implementado un sistema completo de búsqueda de pasajeros siguiendo la l�
 ### 2. **Servicio de Búsqueda de Solicitudes**
    - **Archivo**: `trip_request_search_service.dart`
    - Búsqueda continua mediante Timer cada 5 segundos
+   - Escucha ofertas dirigidas al canal realtime `driver:{id}` cuando el dispatch ya eligió al conductor
+   - Si llega una oferta realtime, resuelve la solicitud puntual por `request_id` antes de abrir la vista
    - Radio de búsqueda configurable (default: 5 km)
    - Actualización automática de ubicación del conductor
    - Funciones para aceptar/rechazar solicitudes
@@ -82,6 +84,19 @@ POST /conductor/get_solicitudes_pendientes.php
   "latitud_actual": 4.6097,
   "longitud_actual": -74.0817,
   "radio_km": 5.0
+}
+```
+
+Cuando el dispatch envía una oferta dirigida por WebSocket, el frontend puede reenviar el mismo endpoint con `request_id` para recuperar esa solicitud específica aunque el polling general todavía no la haya mostrado:
+
+```dart
+POST /conductor/get_solicitudes_pendientes.php
+{
+   "conductor_id": 7,
+   "latitud_actual": 4.6097,
+   "longitud_actual": -74.0817,
+   "radio_km": 5.0,
+   "request_id": 15
 }
 ```
 

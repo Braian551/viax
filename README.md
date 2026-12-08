@@ -35,7 +35,7 @@ Backend (PHP + MySQL - VPS)
 
 ### 🚀 **Despliegue**
 - **Frontend**: Compilación manual (APK/AAB)
-- **Backend**: VPS (http://76.13.114.194)
+- **Backend**: VPS actual (http://168.231.71.225)
 - **Base de datos**: MySQL en servidor de producción
 - **Email**: PHPMailer con Gmail SMTP
 
@@ -96,7 +96,7 @@ flutter run
 | **Mapbox Routes** | 100k/mes | ✅ Activo | api.mapbox.com |
 | **TomTom Traffic** | 2.5k/día | ✅ Activo | api.tomtom.com |
 | **Nominatim** | Ilimitado | ✅ Activo | nominatim.openstreetmap.org |
-| **Backend API** | - | ✅ Activo | 76.13.114.194 |
+| **Backend API** | - | ✅ Activo | 168.231.71.225 |
 | **MySQL Database** | - | ✅ Activo | sql10.freesqldatabase.com |
 | **Email Service** | - | ✅ Activo | Gmail SMTP |
 
@@ -123,7 +123,7 @@ $this->password = 'root';
 static const Environment environment = Environment.production;
 
 // lib/src/global/config/api_config.dart
-static const String baseUrl = 'http://76.13.114.194';
+static const String baseUrl = 'http://168.231.71.225';
 
 // backend/config/database.php
 $this->host = 'sql10.freesqldatabase.com';
@@ -137,7 +137,7 @@ $this->password = 'BVeitwKy1q';
 ### 🔧 **URLs de Producción (VPS)**
 ```dart
 // Backend URLs (lib/src/core/constants/app_constants.dart)
-const String baseUrl = 'http://76.13.114.194';
+const String baseUrl = 'http://168.231.71.225';
 const String verifySystemUrl = '$baseUrl/verify_system_json.php';
 
 // Database connection (servidor VPS)
@@ -300,7 +300,7 @@ flutter install
 ```
 
 ### 🖥️ **Backend (VPS)**
-- **URL**: http://76.13.114.194
+- **URL**: http://168.231.71.225
 - **Estado**: ✅ Activo en producción
 - **Base de datos**: MySQL en VPS
 - **Email**: Gmail SMTP configurado
@@ -313,7 +313,7 @@ flutter install
 ### 🔧 **Configuración de Producción**
 ```dart
 // lib/src/core/constants/app_constants.dart
-const String baseUrl = 'http://76.13.114.194';
+const String baseUrl = 'http://168.231.71.225';
 
 // lib/src/core/config/env_config.dart
 const String mapboxAccessToken = 'tu_token_mapbox';

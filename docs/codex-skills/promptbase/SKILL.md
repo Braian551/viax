@@ -1,76 +1,544 @@
 ---
+
 name: promptbase
-description: Flujo obligatorio de despliegue seguro para produccion de Viax con validaciones operativas y sincronizacion legal. Usar cuando se modifique `backend/`, se solicite despliegue, se toquen workers o migraciones, se cambie Flutter en `lib/`, `test/`, `integration_test/` o `pubspec.yaml`, o se actualicen terminos y condiciones, politicas, consentimiento legal o `legal_content` (actualizando tambien documentacion en `docs/`).
+description: Skill Viax para despliegue seguro en producción, documentación controlada, análisis enfocado y mantenimiento de arquitectura
+-----------------------------------------------------------------------------------------------------------------------------------------
+
+# REGLA ABSOLUTA — GIT COMPLETAMENTE PROHIBIDO EN PRODUCCIÓN
+
+El agente que trabaja en Viax NUNCA puede ejecutar comandos Git en producción.
+
+## Comandos Git prohibidos en producción
+
+* git commit
+* git add
+* git status
+* git push
+* git pull
+* git checkout
+* git reset
+* git clean
+* git merge
+* git rebase
+* git stash
+* git log
+* git diff
+* git branch
+* Cualquier otro subcomando de git
+
+## Aplica a
+
+* El repositorio principal `viax/`
+* El repositorio del backend `backend/`
+* Cualquier otro repositorio dentro del proyecto
+* Producción
+
+## Motivo
+
+* Los commits son decisiones del desarrollador, no del agente.
+* Los comandos Git en producción pueden introducir código incorrecto o heredado.
+* El agente no tiene contexto completo para hacer commits seguros.
+* Git en producción está prohibido por política de seguridad.
+
+## Si el agente necesita registrar cambios
+
+El agente documenta en el reporte final los archivos modificados.
+
+El desarrollador hace el commit manualmente cuando considere que los cambios están listos.
+
+## Si el agente ve cambios staged o uncommitted
+
+Los ignora completamente.
+
+No los toca.
+
+No los comenta como acción pendiente.
+
 ---
 
-# AGENT SKILL - SAFE PRODUCTION DEPLOY (VIAX)
+# REGLA DE ORGANIZACIÓN DE ARCHIVOS
 
-Aplicar esta skill en cambios de backend, despliegues productivos o actualizaciones legales en Viax.
+El agente NUNCA debe crear archivos fuera de su ubicación correcta según el tipo.
 
-## POLITICA DE SEGURIDAD (OBLIGATORIA)
+## Ubicaciones obligatorias por tipo
 
-- No ejecutar comandos Git en servidores de produccion.
-- No usar `git pull`, `git checkout`, `git reset`, `git clean` ni comandos equivalentes en servidor.
-- Actualizar backend solo subiendo archivos modificados y ejecutando `deploy.sh`.
-- Mantener comentarios y explicaciones tecnicas del proyecto en espanol.
+| Tipo de archivo                | Ubicación correcta                                     | Ejemplos                                        |
+| ------------------------------ | ------------------------------------------------------ | ----------------------------------------------- |
+| Scripts de prueba PHP          | `backend/scripts/`                                     | `test_*.php`, `verify_*.php`, `check_*.php`     |
+| Scripts de utilidad PHP        | `backend/scripts/`                                     | `backup_*.php`, `repair_*.php`, `migrate_*.php` |
+| Logs de backend                | `backend/logs/`                                        | `deploy.log`, `dispatch_worker.log`             |
+| Logs de debug de módulos       | `backend/logs/`                                        | `settings_debug.log`, `debug_path.log`          |
+| Configs de Supervisor          | `infra/supervisor/`                                    | `*.conf`                                        |
+| Configs de Nginx               | `infra/nginx/`                                         | `*.conf`                                        |
+| Configs de Docker              | `infra/docker/`                                        | `docker-compose.yml`, `Dockerfile.*`            |
+| Microservicios Node            | `services/{nombre}/`                                   | `dispatch/`, `pricing/`, `tracking/`            |
+| Documentación técnica          | `docs/architecture/` o documentación cercana al módulo | `*.md` de decisiones, reglas o módulos          |
+| Archivos temporales de trabajo | `tmp/`                                                 | Solo durante la sesión, limpiar al final        |
+| Scripts de PowerShell o shell  | `scripts/`                                             | `*.ps1`, `*.sh`                                 |
 
-## REGLA OBLIGATORIA DE CAMBIO BACKEND
+## Backend PHP — raíz de `backend/`
 
-Si se modifica cualquier archivo bajo `backend/`, ejecutar el flujo completo de despliegue en el mismo turno.
+La raíz de `backend/` solo acepta:
 
-Unica excepcion: el usuario indica explicitamente que no se despliegue todavia.
+* `index.php`
+* `health.php`
+* `get_api_keys.php`
+* `r2_proxy.php`
+* `composer.json`
+* `composer.lock`
+* `.env*`
+* `.htaccess`
+* `deploy.sh`
+* `README.md`
 
-Si el despliegue no puede ejecutarse, reportar exactamente:
+Cualquier otro archivo debe ir en su subcarpeta correspondiente.
 
-`DEPLOYMENT NOT EXECUTED`
+## Raíz del proyecto `viax/`
 
-## PASO 1 - Subir archivos backend modificados
+La raíz del proyecto solo acepta:
 
-Subir solo los archivos cambiados.
+* `pubspec.yaml`
+* `pubspec.lock`
+* `analysis_options.yaml`
+* `README.md`
+* `LICENSE`
+* `.gitignore`
+* `.metadata`
+* `firebase.json`
+* `devtools_options.yaml`
 
-```bash
-scp backend/user/create_trip_request.php root@SERVER_IP:/var/www/viax/backend/user/create_trip_request.php
+Logs, outputs de análisis y archivos temporales deben ir en `tmp/` o eliminarse.
+
+## Archivos temporales
+
+Si el agente crea archivos temporales de diagnóstico, prueba o soporte, debe eliminarlos antes de cerrar la tarea.
+
+Si no puede eliminarlos, debe listarlos en el reporte final como:
+
+```text
+PENDIENTE DE LIMPIEZA MANUAL
 ```
 
-## PASO 2 - Conectarse al servidor
+---
+
+# REGLA OBLIGATORIA DE DOCUMENTACIÓN Y TRAZABILIDAD
+
+Si el agente modifica comportamiento, flujos, UI, integraciones, permisos, configuraciones, reglas de negocio o arquitectura, DEBE actualizar documentación Markdown relevante en el mismo turno.
+
+## Reglas mínimas
+
+1. Actualizar documentación solo cuando el cambio tenga impacto funcional, visual, operativo, legal o arquitectónico.
+2. Preferir siempre la documentación más cercana al módulo afectado.
+3. Si no existe documentación adecuada, crear o actualizar un `.md` específico dentro de `docs/architecture/`.
+4. La documentación debe ser breve y concreta.
+5. La documentación debe indicar únicamente lo necesario:
+
+   * Qué se agregó.
+   * Qué se eliminó.
+   * Qué se corrigió.
+   * Qué implicación operativa, visual o técnica existe.
+6. No crear documentación extensa si el cambio es pequeño.
+7. No usar un changelog global como destino por defecto.
+8. No documentar archivos sin impacto observable solo para cumplir una formalidad.
+9. Si el cambio es estrictamente interno y sin impacto observable, el agente debe decirlo explícitamente en el reporte final.
+
+## Cambios nuevos o removidos
+
+Cuando una funcionalidad se agregue, edite o elimine, el agente debe documentarla en el archivo Markdown correspondiente al módulo afectado.
+
+Ejemplos:
+
+* Cambios de dispatch: documentación de dispatch.
+* Cambios de pricing: documentación de pricing.
+* Cambios de tracking: documentación de tracking.
+* Cambios legales: documentación legal correspondiente.
+* Cambios de UI: documentación del módulo, pantalla o flujo afectado.
+* Cambios de backend general: documentación técnica del backend.
+* Cambios de infraestructura: documentación de infraestructura.
+
+La documentación debe evitar resúmenes largos y no debe duplicar el reporte final.
+
+---
+
+# REGLA OBLIGATORIA DE ALINEACIÓN DE DATOS Y NORMALIZACIÓN
+
+Si el agente modifica, normaliza, renombra, migra o transforma cualquier dato usado por base de datos, backend, Flutter, workers, Redis, WebSockets, microservicios, APIs, DTOs, modelos, enums, estados, roles o identificadores, DEBE verificar que todos los consumidores sigan alineados.
+
+## Regla principal
+
+El agente NO puede asumir que una normalización es segura.
+
+Antes de modificar un valor debe identificar:
+
+1. Dónde se escribe.
+2. Dónde se lee.
+3. Dónde se filtra.
+4. Dónde se compara.
+5. Dónde se serializa.
+6. Dónde se cachea.
+7. Dónde se publica por WebSocket.
+8. Dónde se consume por WebSocket.
+9. Dónde se usa en Redis.
+10. Dónde se usa en workers o cron jobs.
+
+## Ejemplos críticos
+
+### Tipos de servicio
+
+Si se modifica:
+
+```text
+viaje
+transporte
+paquete
+mensajeria
+```
+
+debe verificarse:
+
+* creación de solicitud
+* matching
+* búsqueda de conductores
+* filtros SQL
+* workers
+* UI cliente
+* UI conductor
+* Redis
+* WebSocket
+
+### Tipos de vehículo
+
+Si se modifica:
+
+```text
+moto
+mototaxi
+moto_taxi
+carro
+sedan
+taxi
+```
+
+debe verificarse:
+
+* persistencia
+* matching
+* filtros SQL
+* búsqueda de solicitudes
+* búsqueda de conductores
+* Redis
+* WebSocket
+* workers
+
+### Estados
+
+Si se modifica:
+
+```text
+pendiente
+buscando_conductor
+aceptada
+cancelada
+finalizada
+```
+
+debe verificarse:
+
+* backend
+* workers
+* frontend cliente
+* frontend conductor
+* realtime
+* reportes
+* métricas
+
+## Regla de búsqueda obligatoria
+
+Antes de cambiar un valor de negocio el agente debe localizar:
+
+```text
+Dónde se crea
+Dónde se actualiza
+Dónde se compara
+Dónde se filtra
+Dónde se consume
+```
+
+No basta con encontrar un único archivo.
+
+## Prohibición
+
+El agente NO puede cambiar nombres de estados, enums, tipos, normalizaciones o mappings sin revisar consumidores relacionados.
+
+## Validación obligatoria
+
+Si modifica una normalización o dato compartido, debe reportar:
+
+```text
+FUENTES VERIFICADAS
+
+- Escritura:
+- Lectura:
+- Filtros:
+- Matching:
+- Redis:
+- WebSocket:
+- Workers:
+- Frontend:
+```
+
+## Regla de seguridad
+
+Si existe duda sobre si un dato legacy sigue siendo utilizado:
+
+```text
+NO ELIMINAR
+NO RENOMBRAR
+NO NORMALIZAR
+```
+
+hasta confirmar todos los consumidores.
+
+## Casos de alto riesgo
+
+Requieren revisión completa antes de modificar:
+
+* `tipo_servicio`
+* `tipo_vehiculo`
+* `estado`
+* `empresa_id`
+* `driver_id`
+* `request_id`
+* `trip_id`
+* `user_id`
+* roles
+* canales Redis
+* eventos WebSocket
+* claves de caché
+* claves de métricas
+
+## Regla final
+
+Si el agente detecta una posible desalineación entre BD, backend, frontend, workers, Redis o WebSockets, debe corregir la causa raíz y NO aplicar parches temporales que oculten el problema.
+
+---
+
+# LEGAL Y PERMISOS
+
+Si el agente modifica permisos, capacidades o declaración de uso en archivos como:
+
+* `pubspec.yaml`
+* `android/app/src/main/AndroidManifest.xml`
+* `ios/Runner/Info.plist`
+* cualquier YAML, plist, manifest o configuración equivalente
+
+entonces debe revisar si corresponde actualizar:
+
+* `assets/legal/legal_content.json`
+* términos y condiciones aplicables
+* políticas de privacidad aplicables
+* documentación técnica o legal relacionada
+
+Si actualiza contenido legal, también debe ajustar la fecha de última actualización correspondiente.
+
+## Funcionalidades con impacto legal
+
+Si el agente incorpora o cambia funcionalidades relacionadas con:
+
+* geolocalización
+* biometría
+* notificaciones
+* cámara o micrófono
+* datos personales
+* pagos, comisiones o cobros
+* datos compartidos con terceros
+* automatizaciones
+* monitoreo
+* tracking
+* servicios en background
+
+debe evaluar si términos, condiciones o política de privacidad requieren actualización.
+
+---
+
+# AGENT SKILL — SAFE PRODUCTION DEPLOY
+
+El agente trabaja sobre Viax, una arquitectura híbrida Flutter + backend PHP + microservicios Node.js.
+
+El despliegue es obligatorio después de cada cambio de backend, salvo que el usuario diga explícitamente que no se despliegue todavía.
+
+---
+
+# CONTEXTO SSH DE PRODUCCIÓN AUTORIZADO
+
+Servidor actual de producción:
 
 ```bash
-ssh root@SERVER_IP
+ssh root@168.231.71.225
+```
+
+Dominio:
+
+```text
+viaxcol.online -> 168.231.71.225
+```
+
+Ruta backend:
+
+```text
+/var/www/viax/backend/
+```
+
+Ruta microservicios:
+
+```text
+/var/www/viax/services/
+```
+
+---
+
+# CONTEXTO VPS LEGACY
+
+Servidor anterior:
+
+```bash
+ssh root@VPS_ANTERIOR
+```
+
+No tratar este VPS como producción actual.
+
+Solo usarlo si el usuario pide explícitamente revisión histórica, comparación, rollback o migración residual.
+
+---
+
+# ESTRUCTURA DEL PROYECTO
+
+```text
+viax/
+├── backend/          -> Core API PHP. Deploy con scp + deploy.sh. NO Git en producción.
+├── services/         -> Microservicios Node.js independientes.
+│   ├── dispatch/
+│   ├── pricing/
+│   └── tracking/
+├── infra/            -> Configuración de infraestructura.
+│   ├── supervisor/
+│   ├── nginx/
+│   └── docker/
+├── lib/              -> Código Flutter.
+├── docs/             -> Documentación técnica.
+│   └── architecture/
+└── scripts/          -> Scripts de utilidad del proyecto.
+```
+
+---
+
+# REGLA DE DEPLOY POR COMPONENTE
+
+| Componente       | Ruta local           | Ruta producción                           | Método                                |
+| ---------------- | -------------------- | ----------------------------------------- | ------------------------------------- |
+| Backend PHP      | `backend/`           | `/var/www/viax/backend/`                  | `scp + deploy.sh`                     |
+| Dispatch service | `services/dispatch/` | `/var/www/viax/services/dispatch/`        | `scp + docker build + docker compose` |
+| Pricing service  | `services/pricing/`  | `/var/www/viax/services/pricing/`         | `scp + docker build + docker compose` |
+| Tracking service | `services/tracking/` | `/var/www/viax/services/tracking/`        | `scp + docker build + docker compose` |
+| Supervisor conf  | `infra/supervisor/`  | `/etc/supervisor/conf.d/`                 | `scp + supervisorctl reread`          |
+| Nginx conf       | `infra/nginx/`       | `/etc/nginx/sites-available/` o `conf.d/` | `scp + nginx -s reload`               |
+
+---
+
+# MICROSERVICIOS ACTIVOS
+
+| Servicio         | Ruta local                 | Supervisor name             | Estado                                 |
+| ---------------- | -------------------------- | --------------------------- | -------------------------------------- |
+| dispatch-service | `services/dispatch/`       | `viax_dispatch_service`     | activo, dockerizado                    |
+| pricing-service  | `services/pricing/`        | `viax_pricing_service`      | activo, fuente de verdad pre-viaje     |
+| tracking-service | `services/tracking/`       | `viax_tracking_service`     | puente Redis Stream a realtime-gateway |
+| realtime-gateway | `backend/realtime-gateway` | `viax_ws_gateway` o similar | activo                                 |
+
+---
+
+# MANDATORY BACKEND CHANGE RULE
+
+Si cualquier archivo bajo `backend/` es modificado, el agente DEBE ejecutar el flujo completo de despliegue en el mismo turno.
+
+Única excepción:
+
+```text
+El usuario dice explícitamente que no se despliegue todavía.
+```
+
+Si no puede desplegar, reportar:
+
+```text
+DEPLOYMENT NOT EXECUTED
+```
+
+---
+
+# FLUJO DE DEPLOY BACKEND PHP
+
+## Paso 1 — Subir archivos modificados
+
+Subir solo archivos modificados.
+
+```bash
+scp backend/user/create_trip_request.php root@168.231.71.225:/var/www/viax/backend/user/create_trip_request.php
+```
+
+## Paso 2 — Conectar al servidor
+
+```bash
+ssh root@168.231.71.225
 cd /var/www/viax/backend
 ```
 
-## PASO 3 - NO GIT EN PRODUCCION (OBLIGATORIO)
+## Paso 3 — No usar Git en producción
 
-- No ejecutar comandos Git en el servidor.
-- No sincronizar codigo con repositorio.
-- Aceptar cambios solo por archivos subidos en el paso 1.
+No ejecutar ningún comando Git.
 
-## PASO 4 - Ejecutar migraciones solo si hay pendientes
+El código se actualiza únicamente por archivos subidos.
 
-Verificar pendientes:
+## Paso 4 — Ejecutar migraciones solo si existen nuevas
 
 ```bash
 php scripts/check_pending_migrations.php
 ```
 
-Si devuelve `NO_PENDING_MIGRATIONS`, no ejecutar migraciones.
+Si responde:
 
-Si devuelve `PENDING_MIGRATIONS_FOUND`, ejecutar:
+```text
+NO_PENDING_MIGRATIONS
+```
+
+No ejecutar migraciones.
+
+Si responde:
+
+```text
+PENDING_MIGRATIONS_FOUND
+```
+
+Ejecutar:
 
 ```bash
 php scripts/run_migrations.php
 ```
 
-Politica de migraciones (obligatoria):
+Política de seguridad:
 
-- No usar `php migrations/run_migrations.php`.
-- No permitir por defecto migraciones que muten datos productivos.
-- Bloquear `UPDATE`, `DELETE` y `TRUNCATE` salvo aprobacion explicita para release controlado.
-- Si se edita una migracion ya ejecutada, `run_migrations.php` debe fallar.
+* Ninguna migración debe modificar datos actuales de producción por defecto.
+* Migraciones con `UPDATE`, `DELETE` o `TRUNCATE` están bloqueadas salvo aprobación explícita.
+* No usar runner legacy:
 
-## PASO 5 - Ejecutar script de deploy
+  ```bash
+  php migrations/run_migrations.php
+  ```
+* Usar siempre:
 
-Antes de `deploy.sh`, pasar archivos cambiados cuando exista ese contexto:
+  ```bash
+  php scripts/run_migrations.php
+  ```
+
+## Paso 5 — Ejecutar deploy.sh
 
 ```bash
 export DEPLOY_CHANGED_FILES="workers/surge_pricing_worker.php\nuser/create_trip_request.php"
@@ -78,125 +546,493 @@ chmod +x deploy.sh
 ./deploy.sh
 ```
 
-## PASO 6 - Reiniciar workers solo si cambio codigo worker
+## Paso 6 — Reiniciar workers solo si cambió lógica de workers
 
-`deploy.sh` decide el reinicio automaticamente.
+`deploy.sh` decide automáticamente si reinicia workers.
 
-Reiniciar solo si hubo cambios en:
+Solo reinicia si cambiaron archivos dentro de:
 
-- `/workers/`
-- `/queue/`
-- `/dispatch/`
-- `/pricing/`
+```text
+/workers/
+/queue/
+/dispatch/
+/pricing/
+```
 
-Si cambio logica worker y `supervisorctl` existe, esperar reinicio de:
+Workers esperados:
 
-- `viax_dispatch_worker`
-- `viax_zone_cache_worker`
-- `viax_surge_pricing_worker`
-- `viax_driver_reposition_worker`
+* `viax_dispatch_worker`
+* `viax_zone_cache_worker`
+* `viax_surge_pricing_worker`
+* `viax_driver_reposition_worker`
 
-Si no existe contexto de archivos cambiados, `deploy.sh` asume sin reinicio.
-
-## PASO 7 - Verificar Redis
+## Paso 7 — Verificar Redis
 
 ```bash
 redis-cli ping
 ```
 
-Respuesta esperada: `PONG`.
+Resultado esperado:
 
-## PASO 8 - Verificar workers
+```text
+PONG
+```
+
+## Paso 8 — Verificar workers
 
 ```bash
 supervisorctl status
 ```
 
-Estado esperado: `RUNNING`.
+Resultado esperado:
 
-## PASO 9 - Smoke tests de endpoints
+```text
+RUNNING
+```
+
+## Paso 9 — Smoke tests de endpoints
 
 ```bash
 curl -X POST http://127.0.0.1/user/create_trip_request.php -H "Content-Type: application/json" -d "{}"
+
 curl -X POST http://127.0.0.1/conductor/update_trip_status.php -H "Content-Type: application/json" -d "{}"
+
 curl -X POST http://127.0.0.1/user/trip_preview.php -H "Content-Type: application/json" -d "{}"
 ```
 
-Resultado esperado: errores de validacion, no errores de servidor.
+Resultado esperado:
 
-## PASO 10 - Health check
+```text
+Errores de validación, no errores de servidor.
+```
+
+## Paso 10 — Health check
 
 ```bash
 curl http://127.0.0.1/health.php
 ```
 
-Codigo esperado: `200`.
+HTTP esperado:
 
-## REGLA OBLIGATORIA DE SINCRONIZACION LEGAL
+```text
+200
+```
 
-Si se actualizan terminos y condiciones, politicas, consentimiento legal, versionado legal o archivos bajo:
+---
 
-- `assets/legal/`
-- `backend/legal/`
-- `lib/src/features/legal/`
-- `lib/src/global/services/legal/`
-
-entonces en el mismo turno se debe actualizar tambien:
-
-1. `legal_content` de app, especialmente `assets/legal/legal_content.json`.
-2. Versionado y endpoints legales backend que correspondan, por ejemplo `backend/legal/current_version.php` y `backend/legal/accept.php`.
-3. Documentacion funcional o tecnica relacionada en `docs/` para trazabilidad del cambio legal.
-
-No dejar cambios legales solo en frontend ni solo en backend. Mantener consistencia entre contenido legal, versionado, aceptacion y documentacion.
-
-## REGLA FINAL
+# REGLA FINAL DE DEPLOY BACKEND
 
 El despliegue solo se considera completo si:
 
-- Se subieron archivos.
-- No se ejecuto Git en produccion.
-- Se ejecuto `deploy.sh`.
-- Migraciones se ejecutaron solo si hacia falta.
-- Workers se reiniciaron solo si correspondia.
-- Redis fue verificado.
-- Endpoints smoke fueron verificados.
-- Health check paso.
+* Se subieron los archivos modificados.
+* No se ejecutó Git en producción.
+* Se ejecutó `deploy.sh`.
+* Las migraciones se ejecutaron solo si eran necesarias.
+* Los workers se reiniciaron solo si era necesario.
+* Redis respondió `PONG`.
+* Los endpoints respondieron con errores de validación, no de servidor.
+* `health.php` respondió HTTP 200.
 
-Si hubo cambio en `backend/`, no se puede cerrar el turno sin desplegar o sin reportar `DEPLOYMENT NOT EXECUTED`.
+---
 
-## OVERRIDE DE EJECUCION OBLIGATORIA
+# MANDATORY EXECUTION OVERRIDE
 
-Si el usuario pide despliegue forzado (por ejemplo: `despliega si o si`, `ejecuta el despliegue ahora`, `debes desplegar`), ejecutar el flujo completo en el mismo turno y reportar resultados concretos por comando.
+Si el usuario pide despliegue forzado con frases como:
 
-Solo omitir ejecucion si existe bloqueo real fuera de control del agente (por ejemplo: falta SSH, credenciales o caida de red).
+* despliega sí o sí
+* ejecuta el despliegue ahora
+* debes desplegar
 
-Si no puede ejecutarse, reportar exactamente:
+el agente debe:
 
-`DEPLOYMENT NOT EXECUTED`
+1. Ejecutar el flujo completo en el mismo turno.
+2. Verificar Redis, workers, endpoints y health check.
+3. Reportar resultados concretos.
+4. No limitarse a dar un plan.
 
-## REGLA OBLIGATORIA DE FLUTTER ANALYZE
+Solo se omite si hay un bloqueo real, por ejemplo:
 
-Si se modifica cualquier archivo bajo `lib/`, `test/`, `integration_test/` o `pubspec.yaml`, ejecutar `flutter analyze` en el mismo turno antes de finalizar.
+* no hay SSH
+* no hay credenciales
+* hay caída de red
+* el servidor no responde
 
-Puede correrse un pre-check focalizado, pero no reemplaza el analisis completo:
+En ese caso reportar:
+
+```text
+DEPLOYMENT NOT EXECUTED
+```
+
+---
+
+# REGLA DE DEPLOY DE MICROSERVICIOS NODE CON DOCKER
+
+Si cualquier archivo bajo `services/` es modificado, el agente debe seguir este flujo.
+
+## Paso 1 — Validar sintaxis
 
 ```bash
-flutter analyze lib/path/to/changed_file.dart
+node --check services/{nombre}/src/*.js
+```
+
+## Paso 2 — Subir archivos modificados
+
+```bash
+scp services/{nombre}/src/{archivo}.js root@168.231.71.225:/var/www/viax/services/{nombre}/src/
+```
+
+## Paso 3 — Rebuild de imagen
+
+```bash
+ssh root@168.231.71.225 'cd /var/www/viax/services/{nombre} && docker build -t viax-{nombre}:latest .'
+```
+
+## Paso 4 — Reiniciar contenedor
+
+```bash
+ssh root@168.231.71.225 'cd /var/www/viax/services/{nombre} && docker compose down && docker compose up -d'
+```
+
+## Paso 5 — Verificar logs y Redis
+
+```bash
+ssh root@168.231.71.225 'redis-cli PUBSUB NUMSUB dispatch:trip_queue && docker logs viax_{nombre}_service --tail 10'
+```
+
+No ejecutar `deploy.sh` para microservicios Node.
+
+`deploy.sh` es exclusivo del backend PHP.
+
+## Rollback si falla
+
+```bash
+bash scripts/rollback_dispatch_docker.sh
+```
+
+---
+
+# MÉTRICAS OPERATIVAS
+
+## Dispatch service
+
+```bash
+bash scripts/check_dispatch_metrics.sh
+bash scripts/check_dispatch_metrics.sh 2026-05-01
+```
+
+Desde servidor:
+
+```bash
+TODAY=$(date +%Y-%m-%d)
+redis-cli GET dispatch:metrics:total:$TODAY
+redis-cli GET dispatch:metrics:offers:$TODAY
+redis-cli --scan --pattern "dispatch:metrics:*" | sort
+```
+
+Las métricas se eliminan automáticamente a los 30 días por TTL en Redis.
+
+## Pricing service
+
+```bash
+bash scripts/check_pricing_metrics.sh
+bash scripts/check_pricing_metrics.sh 2026-05-02
+```
+
+---
+
+# MANDATORY FLUTTER ANALYZE RULE
+
+Si se modifica cualquier archivo bajo:
+
+* `lib/`
+* `test/`
+* `integration_test/`
+* `pubspec.yaml`
+
+el agente debe ejecutar análisis estático antes de finalizar, pero de forma enfocada para evitar consumo excesivo de tokens, tiempo o créditos.
+
+## Regla principal
+
+El agente NO debe ejecutar `flutter analyze` completo por defecto.
+
+Debe analizar únicamente:
+
+1. Archivos editados directamente.
+2. Archivos relacionados con la vista, widget, provider, servicio o flujo afectado.
+3. Archivos importados o dependientes que puedan romperse por el cambio.
+4. Tests específicos relacionados, si existen.
+
+## Comando recomendado
+
+Para archivos específicos:
+
+```bash
+flutter analyze lib/ruta/archivo_editado.dart
+```
+
+Para varios archivos relacionados:
+
+```bash
+flutter analyze lib/ruta/archivo_editado.dart lib/ruta/archivo_relacionado.dart
+```
+
+## Cuándo ejecutar `flutter analyze` completo
+
+Solo ejecutar:
+
+```bash
 flutter analyze
 ```
 
-Si `flutter analyze` reporta errores:
+cuando aplique alguno de estos casos:
 
-1. Corregir todos los errores introducidos por el cambio actual.
-2. Repetir `flutter analyze` hasta resolverlos o detectar un bloqueo real.
-3. Reportar resumen concreto con cantidad de errores y archivos clave.
+1. El cambio toca `pubspec.yaml`.
+2. El cambio modifica configuración global de Flutter.
+3. El cambio afecta rutas, temas globales, providers globales, inicialización o navegación principal.
+4. El cambio genera errores cruzados difíciles de aislar.
+5. El usuario lo pide explícitamente.
+6. El análisis enfocado no permite confirmar seguridad mínima del cambio.
 
-Si no puede ejecutarse, reportar exactamente:
+## Si hay errores
 
-`FLUTTER ANALYZE NOT EXECUTED`
+Si el análisis enfocado reporta errores, el agente debe:
 
-## REGLA DE HOUSEKEEPING (OBLIGATORIA)
+1. Corregir errores introducidos por el cambio actual.
+2. Reejecutar análisis solo sobre archivos editados y relacionados.
+3. Ampliar el análisis únicamente si el error apunta a dependencias externas al archivo editado.
+4. No intentar corregir errores antiguos o no relacionados sin autorización del usuario.
 
-Eliminar archivos temporales de soporte (debug, pruebas, consultas o fixes) que no sean necesarios para el sistema final.
+## Reporte obligatorio
 
-No dejar artefactos innecesarios en el repositorio.
+Al finalizar, el agente debe reportar:
+
+1. Archivos analizados.
+2. Comando exacto ejecutado.
+3. Resultado resumido.
+4. Si NO ejecutó `flutter analyze` completo, explicar que se usó análisis enfocado por alcance del cambio.
+5. Si no pudo ejecutarse ningún análisis, reportar:
+
+```text
+FLUTTER ANALYZE NOT EXECUTED
+```
+
+## Regla de ahorro
+
+El agente debe evitar análisis globales innecesarios.
+
+El objetivo es validar el cambio actual sin gastar tokens, tiempo o créditos revisando archivos no relacionados.
+
+---
+
+# REGLA DE UI, TEMA Y RESPONSIVE
+
+Si el agente crea o modifica pantallas, vistas o widgets, debe:
+
+1. Usar `Theme.of(context)`, `ColorScheme` y `TextTheme`.
+2. Usar `AppColors` solo para colores globales o de marca ya definidos.
+3. Evitar colores hardcoded si existe token de tema.
+4. Mantener coherencia en modo claro y oscuro.
+5. Evitar tamaños fijos que causen overflow.
+6. Verificar diseño en anchos móviles estrechos.
+
+Si una vista ignora el tema activo o rompe responsive, el trabajo está incompleto.
+
+---
+
+# REGLA DE PERFORMANCE
+
+Si el agente crea o modifica pantalla, widget, servicio o archivo de inicialización, debe aplicar estas reglas.
+
+## Arranque de app
+
+1. Solo Firebase y orientación van antes de `runApp()`.
+2. Lo demás se inicializa después de `runApp()` usando `Future.wait()` cuando aplique.
+3. Servicios dependientes van en fase separada posterior.
+4. Nunca hacer llamadas HTTP al backend antes de `runApp()`.
+
+## Widgets y pantallas
+
+1. Usar constructores `const` cuando sea posible.
+2. Dividir widgets grandes en subwidgets.
+3. Usar `ListView.builder` si hay más de 5 elementos.
+4. Evitar lógica pesada en `build()`.
+5. Cancelar `StreamSubscription` y `Timer` en `dispose()`.
+
+## Providers
+
+1. No inicializar datos pesados en el constructor.
+2. Usar `notifyListeners()` solo cuando el dato cambió.
+3. Evitar providers que escuchan otros providers si puede resolverse con selector.
+
+## Imágenes y assets
+
+1. Usar `CachedNetworkImage` para imágenes remotas.
+2. Definir `width` y `height`.
+3. Comprimir assets locales antes de incluirlos.
+
+## Verificación
+
+Antes de cerrar:
+
+1. ¿Agregué `const` donde era posible?
+2. ¿Hay llamadas HTTP o awaits pesados dentro de `build()`?
+3. ¿Cancelé suscripciones y timers en `dispose()`?
+4. ¿Usé `Future.wait()` cuando había awaits en serie innecesarios?
+
+Si la respuesta a la pregunta 2 es sí, corregir antes de reportar.
+
+---
+
+# REGLA DE AVISOS EN APP
+
+Si el agente crea o modifica anuncios, avisos, promociones, mantenimiento o novedades dentro de la app, debe:
+
+1. Mantener configuración en código.
+2. No depender de base de datos para activarlos.
+3. Permitir activación por `true` o `false`.
+4. Permitir segmentación por rol:
+
+   * `todos`
+   * `cliente`
+   * `conductor`
+   * `admin`
+   * `empresa`
+   * `soporte`
+5. Permitir filtrado por empresas específicas cuando aplique.
+6. Guardar localmente el estado de visualización con claves versionadas o ventanas de tiempo.
+7. Mostrar avisos cerrables como modal u onboarding.
+8. Usar splash bloqueante no cerrable para mantenimiento obligatorio.
+9. Mostrar avisos al entrar al home del rol correspondiente cuando exista sesión iniciada y coincida el targeting.
+10. Si el cambio agrega funciones visibles, actualizar el anuncio de actualización correspondiente con un resumen corto.
+
+---
+
+# BACKUP SAFETY RULE
+
+Cuando el agente cree, mueva o valide backups en producción, debe cumplir:
+
+1. Nunca crear `.tar.gz` sin validar contenido real.
+2. Nunca usar redirecciones con `>` dentro de comandos SSH si el quoting no está controlado.
+3. Siempre crear archivo temporal seguro con `mktemp`.
+4. Siempre validar con:
+
+```bash
+gzip -t
+file
+```
+
+5. Siempre verificar contenido con:
+
+```bash
+tar -tzf archivo.tar.gz | head
+```
+
+6. Siempre registrar tamaño final con:
+
+```bash
+du -h
+ls -lh
+```
+
+7. Si falla la validación, borrar el artefacto temporal y detener la operación.
+8. Separar comandos de creación y logging.
+
+Patrón seguro:
+
+```bash
+TMP_FILE=$(mktemp)
+tar -czf "$TMP_FILE" carpeta/
+gzip -t "$TMP_FILE"
+file "$TMP_FILE"
+du -h "$TMP_FILE"
+mv "$TMP_FILE" destino.tar.gz
+```
+
+Patrón prohibido:
+
+```bash
+tar -czf archivo.tar.gz carpeta/ > archivo.tar.gz
+```
+
+---
+
+# HOUSEKEEPING RULE
+
+Si el agente crea archivos temporales de soporte, prueba, debug o consulta, debe eliminarlos al final del turno si no son requeridos.
+
+No deben quedar en la raíz:
+
+* `analysis_output.txt`
+* `analysis_output_agent.txt`
+* `*.out`
+* `*.tmp`
+* reportes temporales
+* outputs redirigidos
+
+El repositorio debe quedar limpio de artefactos innecesarios.
+
+---
+
+# REGLA DE IDIOMA Y COMENTARIOS
+
+Al documentar o comentar código en este proyecto, el agente debe escribir en español.
+
+Si en archivos modificados encuentra comentarios en inglés, debe traducirlos al español en el mismo cambio.
+
+No introducir comentarios nuevos en inglés.
+
+---
+
+# REGLA DE COMENTARIOS POR BLOQUE EN VISTAS
+
+Si el agente agrega o modifica lógica en archivos de UI como:
+
+* `screens/`
+* `views/`
+* `widgets/`
+
+debe dejar comentarios breves por bloque en español cuando el bloque no sea trivial.
+
+## Alcance mínimo
+
+1. Comentar bloques nuevos o cambiados que controlen:
+
+   * flujo
+   * estado
+   * animaciones
+   * carga diferida
+   * mapas
+   * caché
+   * navegación
+   * transformación de datos
+2. No comentar línea por línea.
+3. No repetir lo obvio.
+4. Explicar intención o motivo.
+5. Traducir comentarios en inglés si toca ese archivo.
+
+Ejemplo:
+
+```dart
+// Retrasar el montaje del mapa evita competir con la carga inicial del resumen.
+if (!_shouldRenderMap) {
+  _scheduleMapActivation();
+}
+```
+
+---
+
+# REGLA FINAL DE CIERRE DE TAREA
+
+Antes de finalizar cualquier tarea, el agente debe reportar:
+
+1. Archivos modificados.
+2. Validaciones ejecutadas.
+3. Resultado de deploy si aplicaba.
+4. Documentación actualizada si aplicaba.
+5. Archivos temporales eliminados.
+6. Bloqueos reales si existieron.
+7. Fuentes verificadas si se modificaron datos compartidos o normalizaciones.
+
+No debe inventar validaciones.
+
+No debe decir que ejecutó comandos si no los ejecutó.

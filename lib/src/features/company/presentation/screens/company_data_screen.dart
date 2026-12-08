@@ -37,6 +37,7 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
   List<City> _cities = [];
   Department? _selectedDepartment;
   City? _selectedCity;
+  final List<Map<String, String>> _operationMunicipalities = [];
   bool _isLoadingDepartments = false;
   bool _isLoadingCities = false;
   bool _isLoadingBanks = false;
@@ -261,6 +262,18 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
 
       final deptName = company['departamento'];
       final cityName = company['municipio'];
+      final rawOperationMunicipalities = settings['municipios_operacion'];
+      if (rawOperationMunicipalities is List) {
+        _operationMunicipalities
+          ..clear()
+          ..addAll(rawOperationMunicipalities
+              .whereType<Map>()
+              .map((item) => {
+                    'departamento': item['departamento']?.toString() ?? '',
+                    'municipio': item['municipio']?.toString() ?? '',
+                  })
+              .where((item) => (item['municipio'] ?? '').isNotEmpty));
+      }
       
       // Wait for departments to be loaded if they aren't already
       if (_departments.isEmpty) {
@@ -281,7 +294,10 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
               if (cityName != null && _cities.isNotEmpty) {
                  final matchingCity = _cities.where((c) => c.name == cityName).firstOrNull;
                  if (matchingCity != null) {
-                    setState(() => _selectedCity = matchingCity);
+                    setState(() {
+                      _selectedCity = matchingCity;
+                      _ensurePrimaryOperationMunicipality();
+                    });
                  }
               }
            }
@@ -290,6 +306,76 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
         }
       }
     }
+  }
+
+  void _ensurePrimaryOperationMunicipality() {
+    final department = _selectedDepartment?.name;
+    final city = _selectedCity?.name;
+    if (department == null || city == null) return;
+
+    final exists = _operationMunicipalities.any(
+      (item) => item['departamento'] == department && item['municipio'] == city,
+    );
+    if (!exists) {
+      _operationMunicipalities.insert(0, {
+        'departamento': department,
+        'municipio': city,
+      });
+    }
+  }
+
+  Future<void> _addOperationMunicipality() async {
+    if (_departments.isEmpty) {
+      await _loadDepartments();
+    }
+    if (!mounted || _departments.isEmpty) return;
+
+    Department? selectedDepartment;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => SearchableDropdownSheet<Department>(
+        title: 'Departamento de operación',
+        items: _departments,
+        itemLabel: (dep) => dep.name,
+        onSelected: (dep) => selectedDepartment = dep,
+        searchHint: 'Buscar departamento...',
+      ),
+    );
+    final department = selectedDepartment;
+    if (department == null || !mounted) return;
+
+    final cities = await _locationService.getCitiesByDepartment(department.id);
+    if (!mounted || cities.isEmpty) return;
+
+    City? selectedCity;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => SearchableDropdownSheet<City>(
+        title: 'Municipio de operación',
+        items: cities,
+        itemLabel: (city) => city.name,
+        onSelected: (city) => selectedCity = city,
+        searchHint: 'Buscar municipio...',
+      ),
+    );
+    final city = selectedCity;
+    if (city == null) return;
+
+    setState(() {
+      final exists = _operationMunicipalities.any(
+        (item) => item['departamento'] == department.name && item['municipio'] == city.name,
+      );
+      if (!exists) {
+        _operationMunicipalities.add({
+          'departamento': department.name,
+          'municipio': city.name,
+        });
+      }
+    });
   }
   
   Future<void> _pickLogo() async {
@@ -345,6 +431,11 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
         _showSaveMessage('Selecciona un municipio.', isError: true);
         return;
     }
+    _ensurePrimaryOperationMunicipality();
+    if (_operationMunicipalities.isEmpty) {
+      _showSaveMessage('Agrega al menos un municipio de operación.', isError: true);
+      return;
+    }
     if (_selectedBank == null) {
       _showSaveMessage('Selecciona un banco.', isError: true);
       return;
@@ -380,6 +471,9 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
       'titular_cuenta': _titularCuentaController.text.trim(),
       'documento_titular': _documentoTitularController.text.trim(),
       'referencia_transferencia': _referenciaTransferenciaController.text.trim(),
+      'departamento': _selectedDepartment?.name ?? '',
+      'municipio': _selectedCity?.name ?? '',
+      'municipios_operacion': _operationMunicipalities,
     });
 
     if (!mounted) return;
@@ -608,8 +702,13 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
                   isLoading: _isLoadingCities,
                   itemLabel: (c) => c.name,
                   helperText: 'Selecciona el municipio de operación.',
-                  onChanged: (c) => setState(() => _selectedCity = c),
+                  onChanged: (c) => setState(() {
+                    _selectedCity = c;
+                    _ensurePrimaryOperationMunicipality();
+                  }),
                 ),
+                const SizedBox(height: 16),
+                _buildOperationMunicipalitiesSection(isDark),
                 const SizedBox(height: 16),
                 AuthTextField(
                   controller: _telefonoController,
@@ -767,15 +866,18 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
       canTapOnHeader: true,
       backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
       headerBuilder: (context, isExpanded) {
-        return ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-          leading: Icon(icon, color: AppColors.primary),
-          title: Text(
-            title,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: isDark ? Colors.white : AppColors.lightTextPrimary,
+        return Material(
+          type: MaterialType.transparency,
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            leading: Icon(icon, color: AppColors.primary),
+            title: Text(
+              title,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: isDark ? Colors.white : AppColors.lightTextPrimary,
+              ),
             ),
           ),
         );
@@ -783,6 +885,79 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
       body: Padding(
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 16),
         child: child,
+      ),
+    );
+  }
+
+  Widget _buildOperationMunicipalitiesSection(bool isDark) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final primaryDepartment = _selectedDepartment?.name;
+    final primaryCity = _selectedCity?.name;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark
+            ? colorScheme.surface.withValues(alpha: 0.85)
+            : colorScheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.travel_explore_rounded, color: colorScheme.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Lugares de operación',
+                  style: textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _addOperationMunicipality,
+                icon: const Icon(Icons.add_location_alt_outlined, size: 18),
+                label: const Text('Agregar'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_operationMunicipalities.isEmpty)
+            Text(
+              'Agrega los municipios donde tu empresa presta servicio.',
+              style: textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            )
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: _operationMunicipalities.map((item) {
+                final isPrimary = item['departamento'] == primaryDepartment &&
+                    item['municipio'] == primaryCity;
+                return InputChip(
+                  label: Text('${item['municipio']} · ${item['departamento']}'),
+                  avatar: Icon(
+                    isPrimary ? Icons.home_work_outlined : Icons.location_city_outlined,
+                    size: 18,
+                  ),
+                  onDeleted: isPrimary
+                      ? null
+                      : () {
+                          setState(() => _operationMunicipalities.remove(item));
+                        },
+                );
+              }).toList(),
+            ),
+        ],
       ),
     );
   }
@@ -952,7 +1127,7 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
                 Padding(
                   padding: const EdgeInsets.only(left: 4, top: 6),
                   child: Text(
-                    helperText!,
+                    helperText,
                     style: TextStyle(
                       color: isDark ? Colors.white60 : Colors.black54,
                       fontSize: 12,

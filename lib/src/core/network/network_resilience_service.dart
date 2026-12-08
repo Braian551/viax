@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'package:viax/src/core/config/app_config.dart';
+import 'package:viax/src/global/services/auth/user_service.dart';
 
 /// Resultado de una operación con reintentos
 class NetworkResult<T> {
@@ -185,20 +187,46 @@ class NetworkResilienceService {
     Duration timeout = defaultTimeout,
     String? operationId,
   }) async {
+    final uri = Uri.parse(url);
+    final requestHeaders = <String, String>{
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      ...?headers,
+    };
+    final hasAuthorization = requestHeaders.keys.any(
+      (key) => key.toLowerCase() == 'authorization',
+    );
+
     return executeWithRetry(
       operationId: operationId,
       maxRetries: maxRetries,
       timeout: timeout,
-      request: () => http.post(
-        Uri.parse(url),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          ...?headers,
-        },
-        body: jsonEncode(body),
-      ),
+      request: () {
+        if (!_isViaxHost(uri) || hasAuthorization) {
+          return http.post(
+            uri,
+            headers: requestHeaders,
+            body: jsonEncode(body),
+          );
+        }
+
+        return UserService.authorizedRequest(
+          (authHeaders) => http.post(
+            uri,
+            headers: {...requestHeaders, ...authHeaders},
+            body: jsonEncode(body),
+          ),
+        );
+      },
     );
+  }
+
+  bool _isViaxHost(Uri url) {
+    final viaxHosts = AppConfig.baseUrlCandidates
+        .map((candidate) => Uri.tryParse(candidate)?.host)
+        .whereType<String>()
+        .toSet();
+    return viaxHosts.contains(url.host);
   }
 
   /// Agrega una operación a la cola de pendientes

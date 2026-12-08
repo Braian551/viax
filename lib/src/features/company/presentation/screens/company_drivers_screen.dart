@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:shimmer/shimmer.dart';
 import 'package:viax/src/core/config/app_config.dart';
+import 'package:viax/src/features/company/services/company_session_http.dart';
 import 'package:viax/src/features/company/presentation/widgets/drivers/company_driver_card.dart';
 import 'package:viax/src/features/company/presentation/widgets/drivers/company_driver_details_sheet.dart';
 import 'package:viax/src/features/company/presentation/screens/company_conductores_documentos_screen.dart';
@@ -25,6 +25,7 @@ class _CompanyDriversTabState extends State<CompanyDriversTab> {
   String? _errorMessage;
   final TextEditingController _searchController = TextEditingController();
   Timer? _debounce;
+  int _driversRequest = 0;
 
   @override
   void initState() {
@@ -47,6 +48,7 @@ class _CompanyDriversTabState extends State<CompanyDriversTab> {
   }
 
   Future<void> _loadDrivers() async {
+    final request = ++_driversRequest;
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -61,9 +63,9 @@ class _CompanyDriversTabState extends State<CompanyDriversTab> {
       }
 
       final url = Uri.parse(urlStr);
-      final response = await http.get(url);
+      final response = await CompanySessionHttp.get(url);
 
-      if (!mounted) return;
+      if (!mounted || request != _driversRequest) return;
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -80,12 +82,12 @@ class _CompanyDriversTabState extends State<CompanyDriversTab> {
         }
       } else {
         setState(() {
-          _errorMessage = 'Error del servidor: ${response.statusCode}';
+          _errorMessage = response.statusCode == 401 ? 'Tu sesión venció. Vuelve a iniciar sesión.' : 'Error del servidor: ${response.statusCode}';
           _isLoading = false;
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && request == _driversRequest) {
         setState(() {
           _errorMessage = 'Error de conexión: $e';
           _isLoading = false;

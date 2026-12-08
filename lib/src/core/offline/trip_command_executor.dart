@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import '../../global/services/auth/user_service.dart';
 
 import '../config/app_config.dart';
 import 'trip_command_queue.dart';
@@ -286,14 +287,12 @@ class TripCommandExecutor {
           '${AppConfig.baseUrl}/user/get_trip_status.php?solicitud_id=$tripId&wait_seconds=1',
         );
 
-        final response = await http
-            .get(
-              uri,
-              headers: const <String, String>{
-                'Accept': 'application/json',
-              },
-            )
-            .timeout(const Duration(seconds: 8));
+        final response = await UserService.authorizedRequest(
+          (authHeaders) => http.get(
+            uri,
+            headers: {'Accept': 'application/json', ...authHeaders},
+          ).timeout(const Duration(seconds: 8)),
+        );
 
         if (response.statusCode >= 200 && response.statusCode < 300) {
           final payload = _safeParseJson(response.body);

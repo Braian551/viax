@@ -17,6 +17,7 @@ class ManageUserUseCase {
     bool? esActivo,
     bool? esVerificado,
     int? empresaId,
+    bool confirmRoleDowngrade = false,
   }) {
     return repository.updateUser(
       adminId: adminId,
@@ -28,6 +29,7 @@ class ManageUserUseCase {
       esActivo: esActivo,
       esVerificado: esVerificado,
       empresaId: empresaId,
+      confirmRoleDowngrade: confirmRoleDowngrade,
     );
   }
 

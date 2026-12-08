@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:shimmer/shimmer.dart';
 import 'package:viax/src/core/config/app_config.dart';
+import 'package:viax/src/features/company/services/company_session_http.dart';
 import 'package:viax/src/theme/app_colors.dart';
 import '../widgets/pricing/company_pricing_card.dart';
 import '../widgets/pricing/company_pricing_sheet.dart';
@@ -73,7 +73,7 @@ class _CompanyPricingTabState extends State<CompanyPricingTab>
       final url = Uri.parse(
         '${AppConfig.baseUrl}/company/pricing.php?empresa_id=$empresaId',
       );
-      final response = await http.get(url);
+      final response = await CompanySessionHttp.get(url);
 
       if (!mounted) return;
 
@@ -96,7 +96,7 @@ class _CompanyPricingTabState extends State<CompanyPricingTab>
         }
       } else {
         setState(() {
-          _errorMessage = 'Error: ${response.statusCode}';
+          _errorMessage = response.statusCode == 401 ? 'Tu sesión venció. Vuelve a iniciar sesión.' : 'Error: ${response.statusCode}';
           _isLoading = false;
         });
       }

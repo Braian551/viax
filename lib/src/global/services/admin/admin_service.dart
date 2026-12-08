@@ -111,6 +111,7 @@ class AdminService {
     String? tipoUsuario,
     bool? esActivo,
     bool? esVerificado,
+    bool confirmRoleDowngrade = false,
   }) async {
     try {
       final requestData = {
@@ -122,6 +123,7 @@ class AdminService {
         if (tipoUsuario != null) 'tipo_usuario': tipoUsuario,
         if (esActivo != null) 'es_activo': esActivo ? 1 : 0,
         if (esVerificado != null) 'es_verificado': esVerificado ? 1 : 0,
+        if (confirmRoleDowngrade) 'confirm_role_downgrade': true,
       };
 
       final result = await _network.putJson(

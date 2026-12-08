@@ -1,6 +1,7 @@
 ﻿// lib/src/widgets/auth_wrapper.dart
 import 'package:flutter/material.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
+import 'package:viax/src/global/services/auth/role_change_realtime_service.dart';
 import 'package:viax/src/routes/route_names.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:viax/src/theme/app_colors.dart';
@@ -65,53 +66,22 @@ class _AuthWrapperState extends State<AuthWrapper>
         return;
       }
 
-      // Solo continuar cuando la sesión restaurada sigue siendo válida.
-      final session = await UserService.getActiveSession();
+      // Confirmar el rol real al terminar la carga evita abrir una vista desactualizada.
+      final session = await UserService.reconcileActiveSession();
 
       if (!mounted) return;
 
       if (session != null) {
         // Inicializar conexión WebSocket para recibir eventos en tiempo real.
         RealtimeService.instance.initialize();
+        await RoleChangeRealtimeService.instance.initializeForCurrentSession();
 
-        // Verificar si tenemos el tipo de usuario guardado
         final tipoUsuarioGuardado = UserService.normalizeUserRole(
           session['tipo_usuario'],
         );
 
         if (tipoUsuarioGuardado != null) {
-          // Usar el tipo guardado directamente para navegación más rápida
-          if (tipoUsuarioGuardado == 'soporte_tecnico') {
-            Navigator.of(context).pushReplacementNamed(
-              RouteNames.supportHome,
-              arguments: {'support_user': session},
-            );
-          } else if (tipoUsuarioGuardado == 'administrador' || tipoUsuarioGuardado == 'admin') {
-            // Debug: verificar ID del administrador
-            debugPrint('AuthWrapper: Admin ID desde sesión: ${session['id']}');
-
-            // Para administradores, siempre usar los datos de la sesión que ya incluyen el ID
-            Navigator.of(context).pushReplacementNamed(
-              RouteNames.adminHome,
-              arguments: {'admin_user': session},
-            );
-          } else if (tipoUsuarioGuardado == 'conductor') {
-            Navigator.of(context).pushReplacementNamed(
-              RouteNames.conductorHome,
-              arguments: {'conductor_user': session},
-            );
-          } else if (tipoUsuarioGuardado == 'empresa') {
-            Navigator.of(context).pushReplacementNamed(
-              RouteNames.companyHome,
-              arguments: {'user': session},
-            );
-          } else {
-            // Cliente
-            Navigator.of(context).pushReplacementNamed(
-              RouteNames.home,
-              arguments: {'email': session['email'], 'user': session},
-            );
-          }
+          _navigateForRole(session, tipoUsuarioGuardado);
         } else {
           // No hay tipo guardado, obtener perfil completo
           final profile = await UserService.getProfile(
@@ -126,42 +96,11 @@ class _AuthWrapperState extends State<AuthWrapper>
             final tipoUsuario =
                 UserService.normalizeUserRole(user['tipo_usuario']) ?? 'cliente';
 
-            // Actualizar la sesión con el tipo obtenido
             await UserService.saveActiveSession(user);
 
             if (!mounted) return;
 
-            // Redirigir según el tipo de usuario
-            if (tipoUsuario == 'soporte_tecnico') {
-              Navigator.of(context).pushReplacementNamed(
-                RouteNames.supportHome,
-                arguments: {'support_user': user},
-              );
-            } else if (tipoUsuario == 'administrador' || tipoUsuario == 'admin') {
-              // Debug: verificar ID del administrador
-              debugPrint('AuthWrapper: Admin ID desde perfil: ${user['id']}');
-
-              Navigator.of(context).pushReplacementNamed(
-                RouteNames.adminHome,
-                arguments: {'admin_user': user},
-              );
-            } else if (tipoUsuario == 'conductor') {
-              Navigator.of(context).pushReplacementNamed(
-                RouteNames.conductorHome,
-                arguments: {'conductor_user': user},
-              );
-            } else if (tipoUsuario == 'empresa') {
-              Navigator.of(context).pushReplacementNamed(
-                RouteNames.companyHome,
-                arguments: {'user': user},
-              );
-            } else {
-              // Cliente
-              Navigator.of(context).pushReplacementNamed(
-                RouteNames.home,
-                arguments: {'email': session['email'], 'user': user},
-              );
-            }
+            _navigateForRole(user, tipoUsuario);
           } else {
             // Si no se pudo obtener el perfil, limpiar sesión y mostrar welcome
             await UserService.clearSession();
@@ -180,6 +119,48 @@ class _AuthWrapperState extends State<AuthWrapper>
         Navigator.of(context).pushReplacementNamed(RouteNames.welcome);
       }
     }
+  }
+
+  void _navigateForRole(Map<String, dynamic> session, String role) {
+    if (!mounted) return;
+
+    if (role == 'soporte_tecnico') {
+      Navigator.of(context).pushReplacementNamed(
+        RouteNames.supportHome,
+        arguments: {'support_user': session},
+      );
+      return;
+    }
+
+    if (role == 'administrador' || role == 'admin') {
+      debugPrint('AuthWrapper: Admin ID resuelto: ${session['id']}');
+      Navigator.of(context).pushReplacementNamed(
+        RouteNames.adminHome,
+        arguments: {'admin_user': session},
+      );
+      return;
+    }
+
+    if (role == 'conductor') {
+      Navigator.of(context).pushReplacementNamed(
+        RouteNames.conductorHome,
+        arguments: {'conductor_user': session},
+      );
+      return;
+    }
+
+    if (role == 'empresa') {
+      Navigator.of(context).pushReplacementNamed(
+        RouteNames.companyHome,
+        arguments: {'user': session},
+      );
+      return;
+    }
+
+    Navigator.of(context).pushReplacementNamed(
+      RouteNames.home,
+      arguments: {'email': session['email'], 'user': session},
+    );
   }
 
   @override

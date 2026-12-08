@@ -2,6 +2,7 @@
 import 'package:http/http.dart' as http;
 import 'package:viax/src/core/config/app_config.dart';
 import 'package:viax/src/core/error/exceptions.dart';
+import 'package:viax/src/global/services/auth/user_service.dart';
 import '../models/location_model.dart';
 
 Map<String, double> parseRideSignals(Map<String, dynamic> json) {
@@ -227,14 +228,16 @@ class MapRemoteDataSourceImpl implements MapRemoteDataSource {
       }
 
       // Endpoint dedicado.
-      final primary = await client.get(
-        Uri.parse('$_apiBaseUrl/user/get_recent_searches.php').replace(
-          queryParameters: {
-            'user_id': '$userId',
-            '_ts': DateTime.now().millisecondsSinceEpoch.toString(),
-          },
+      final primary = await UserService.authorizedRequest(
+        (headers) => client.get(
+          Uri.parse('$_apiBaseUrl/user/get_recent_searches.php').replace(
+            queryParameters: {
+              'user_id': '$userId',
+              '_ts': DateTime.now().millisecondsSinceEpoch.toString(),
+            },
+          ),
+          headers: {'Content-Type': 'application/json', ...headers},
         ),
-        headers: {'Content-Type': 'application/json'},
       );
 
       return parseRecentResponse(primary);
@@ -250,16 +253,18 @@ class MapRemoteDataSourceImpl implements MapRemoteDataSource {
     required LocationModel location,
   }) async {
     try {
-      final response = await client.post(
-        Uri.parse('$_apiBaseUrl/user/save_recent_search.php'),
-        headers: {'Content-Type': 'application/json'},
-        body: json.encode({
-          'user_id': userId,
-          'place_name': location.direccion ?? 'Ubicación',
-          'place_address': location.direccion ?? 'Ubicación',
-          'place_lat': location.latitud,
-          'place_lng': location.longitud,
-        }),
+      final response = await UserService.authorizedRequest(
+        (headers) => client.post(
+          Uri.parse('$_apiBaseUrl/user/save_recent_search.php'),
+          headers: {'Content-Type': 'application/json', ...headers},
+          body: json.encode({
+            'user_id': userId,
+            'place_name': location.direccion ?? 'Ubicación',
+            'place_address': location.direccion ?? 'Ubicación',
+            'place_lat': location.latitud,
+            'place_lng': location.longitud,
+          }),
+        ),
       );
 
       if (response.statusCode != 200) {

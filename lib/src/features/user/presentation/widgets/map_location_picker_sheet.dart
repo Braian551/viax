@@ -8,10 +8,8 @@ import 'package:latlong2/latlong.dart' hide Path;
 
 import '../../../../global/models/simple_location.dart';
 import '../../../../global/models/location_data.dart';
-import '../../../../global/services/app_secrets_service.dart';
 import '../../../../global/services/google_places_service.dart';
 import '../../../../global/services/landmark_resolver_service.dart';
-import '../../../../global/services/mapbox_service.dart';
 import '../../../../global/services/poi_resolver_service.dart';
 import '../../../../global/services/text_search_resolver_service.dart';
 import '../../services/roads_map_matching_service.dart';
@@ -165,8 +163,7 @@ class _MapLocationPickerSheetState extends State<MapLocationPickerSheet>
   Future<LatLng?> _snapToNearestRoad(LatLng point) async {
     final stopwatch = Stopwatch()..start();
     try {
-      final roadsApiKey = AppSecretsService.instance.googlePlacesApiKey;
-      final service = RoadsMapMatchingService(roadsApiKey);
+      const service = RoadsMapMatchingService();
       final snappedPoint = await service.snapLastPoint([point]);
 
       if (snappedPoint != null) {

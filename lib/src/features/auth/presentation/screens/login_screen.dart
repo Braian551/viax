@@ -1,6 +1,7 @@
 ﻿// lib/src/features/auth/presentation/screens/login_screen.dart
 import 'package:flutter/material.dart';
 import 'package:viax/src/routes/route_names.dart';
+import 'package:viax/src/global/services/auth/role_change_realtime_service.dart';
 import 'package:viax/src/widgets/entrance_fader.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/widgets/snackbars/custom_snackbar.dart';
@@ -48,6 +49,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _login() async {
     if (_formKey.currentState!.validate()) {
       setState(() => _isLoading = true);
+      final navigator = Navigator.of(context);
 
       try {
         String emailToUse = _emailController.text.trim();
@@ -77,6 +79,7 @@ class _LoginScreenState extends State<LoginScreen> {
         if (resp['success'] == true) {
           _showSuccess('¡Bienvenido de nuevo!');
           await Future.delayed(const Duration(milliseconds: 500));
+          if (!mounted) return;
           
           // El backend siempre devuelve 'user', independientemente del tipo
           final authData = resp['data'];
@@ -99,6 +102,8 @@ class _LoginScreenState extends State<LoginScreen> {
                 }
               }
               await UserService.saveActiveSession(sessionData);
+              await RoleChangeRealtimeService.instance
+                  .initializeForCurrentSession();
             } else {
               await UserService.savePendingSession({'email': emailToUse});
             }
@@ -106,45 +111,38 @@ class _LoginScreenState extends State<LoginScreen> {
             print('Error guardando sesión: $e');
           }
 
-          if (mounted) {
-            // Redirigir según el tipo de usuario
-            if (tipoUsuario == 'soporte_tecnico') {
-              Navigator.pushNamedAndRemoveUntil(
-                context,
-                RouteNames.supportHome,
-                (route) => false,
-                arguments: {'support_user': user},
-              );
-            } else if (tipoUsuario == 'administrador' || tipoUsuario == 'admin') {
-              Navigator.pushNamedAndRemoveUntil(
-                context,
-                RouteNames.adminHome,
-                (route) => false,
-                arguments: {'admin_user': user},
-              );
-            } else if (tipoUsuario == 'conductor') {
-              Navigator.pushNamedAndRemoveUntil(
-                context,
-                RouteNames.conductorHome,
-                (route) => false,
-                arguments: {'conductor_user': user},
-              );
-            } else if (tipoUsuario == 'empresa') {
-              Navigator.pushNamedAndRemoveUntil(
-                context,
-                RouteNames.companyHome,
-                (route) => false,
-                arguments: {'user': user},
-              );
-            } else {
-              // Cliente
-              Navigator.pushNamedAndRemoveUntil(
-                context,
-                RouteNames.home,
-                (route) => false,
-                arguments: {'email': emailToUse, 'user': user},
-              );
-            }
+          // Redirigir según el tipo de usuario
+          if (tipoUsuario == 'soporte_tecnico') {
+            navigator.pushNamedAndRemoveUntil(
+              RouteNames.supportHome,
+              (route) => false,
+              arguments: {'support_user': user},
+            );
+          } else if (tipoUsuario == 'administrador' || tipoUsuario == 'admin') {
+            navigator.pushNamedAndRemoveUntil(
+              RouteNames.adminHome,
+              (route) => false,
+              arguments: {'admin_user': user},
+            );
+          } else if (tipoUsuario == 'conductor') {
+            navigator.pushNamedAndRemoveUntil(
+              RouteNames.conductorHome,
+              (route) => false,
+              arguments: {'conductor_user': user},
+            );
+          } else if (tipoUsuario == 'empresa') {
+            navigator.pushNamedAndRemoveUntil(
+              RouteNames.companyHome,
+              (route) => false,
+              arguments: {'user': user},
+            );
+          } else {
+            // Cliente
+            navigator.pushNamedAndRemoveUntil(
+              RouteNames.home,
+              (route) => false,
+              arguments: {'email': emailToUse, 'user': user},
+            );
           }
 
         } else {
@@ -154,10 +152,10 @@ class _LoginScreenState extends State<LoginScreen> {
           final data = resp['data'] is Map<String, dynamic> ? resp['data'] as Map<String, dynamic> : null;
           final bool tooMany = data?['too_many_attempts'] == true;
           final int failAttempts = (data?['fail_attempts'] is int) ? data!['fail_attempts'] as int : _localFailAttempts;
+          if (!mounted) return;
 
           if (errorCode == 'ACCOUNT_PENDING_DELETION' || data?['pending_deletion'] == true) {
-            Navigator.pushReplacementNamed(
-              context,
+            navigator.pushReplacementNamed(
               RouteNames.pendingDeletionReactivation,
               arguments: {
                 'email': emailToUse,
@@ -172,8 +170,7 @@ class _LoginScreenState extends State<LoginScreen> {
             _localFailAttempts = failAttempts;
             if (tooMany || _localFailAttempts >= 5) {
               // Redirigir a verificación por seguridad
-              Navigator.pushReplacementNamed(
-                context,
+              navigator.pushReplacementNamed(
                 RouteNames.emailVerification,
                 arguments: {
                   'email': emailToUse,

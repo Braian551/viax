@@ -31,10 +31,7 @@ class _TripHistoryContent extends StatefulWidget {
   final int userId;
   final bool embedded;
 
-  const _TripHistoryContent({
-    required this.userId,
-    required this.embedded,
-  });
+  const _TripHistoryContent({required this.userId, required this.embedded});
 
   @override
   State<_TripHistoryContent> createState() => _TripHistoryContentState();
@@ -79,18 +76,20 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
 
     // Cargar datos
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       _loadData();
     });
   }
 
   void _onScroll() {
     final isScrolled = _scrollController.offset > 100;
-    if (isScrolled != _isScrolled) {
+    if (mounted && isScrolled != _isScrolled) {
       setState(() => _isScrolled = isScrolled);
     }
   }
 
   Future<void> _loadData() async {
+    if (!mounted) return;
     final provider = context.read<UserTripsProvider>();
     await provider.refresh(userId: widget.userId);
   }
@@ -105,9 +104,15 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final backgroundColor = isDark ? AppColors.darkBackground : AppColors.lightBackground;
-    final textColor = isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
-    final surfaceColor = isDark ? AppColors.darkSurface : AppColors.lightSurface;
+    final backgroundColor = isDark
+        ? AppColors.darkBackground
+        : AppColors.lightBackground;
+    final textColor = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.lightTextPrimary;
+    final surfaceColor = isDark
+        ? AppColors.darkSurface
+        : AppColors.lightSurface;
     final scrollView = Consumer<UserTripsProvider>(
       builder: (context, provider, _) {
         return RefreshIndicator(
@@ -116,8 +121,7 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
           child: CustomScrollView(
             controller: _scrollController,
             slivers: [
-              if (widget.embedded)
-                _buildEmbeddedHeader(isDark, textColor),
+              if (widget.embedded) _buildEmbeddedHeader(isDark, textColor),
               if (!widget.embedded)
                 _buildAnimatedAppBar(
                   isDark,
@@ -131,8 +135,7 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
                   child: TripHistoryHeader(
                     totalPagado: provider.paymentSummary!.totalPagado,
                     totalViajes: provider.paymentSummary!.totalViajes,
-                    promedioPorViaje:
-                        provider.paymentSummary!.promedioPorViaje,
+                    promedioPorViaje: provider.paymentSummary!.promedioPorViaje,
                   ),
                 ),
 
@@ -145,9 +148,7 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
                 ),
               ),
 
-              const SliverToBoxAdapter(
-                child: SizedBox(height: 20),
-              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 20)),
 
               SliverToBoxAdapter(
                 child: TripHistoryFilters(
@@ -159,9 +160,7 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
                 ),
               ),
 
-              const SliverToBoxAdapter(
-                child: SizedBox(height: 8),
-              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 8)),
 
               _buildTripsList(provider, isDark),
 
@@ -177,19 +176,13 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
     if (widget.embedded) {
       return ColoredBox(
         color: backgroundColor,
-        child: SafeArea(
-          top: false,
-          bottom: false,
-          child: scrollView,
-        ),
+        child: SafeArea(top: false, bottom: false, child: scrollView),
       );
     }
-    
+
     return Scaffold(
       backgroundColor: backgroundColor,
-      body: SafeArea(
-        child: scrollView,
-      ),
+      body: SafeArea(child: scrollView),
     );
   }
 
@@ -225,13 +218,20 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
     );
   }
 
-  Widget _buildAnimatedAppBar(bool isDark, Color textColor, Color backgroundColor, Color surfaceColor) {
+  Widget _buildAnimatedAppBar(
+    bool isDark,
+    Color textColor,
+    Color backgroundColor,
+    Color surfaceColor,
+  ) {
     return SliverAppBar(
       expandedHeight: 0,
       floating: true,
       pinned: true,
       elevation: 0,
-      backgroundColor: _isScrolled ? surfaceColor.withValues(alpha: 0.9) : backgroundColor,
+      backgroundColor: _isScrolled
+          ? surfaceColor.withValues(alpha: 0.9)
+          : backgroundColor,
       flexibleSpace: _isScrolled
           ? ClipRect(
               child: BackdropFilter(
@@ -241,7 +241,7 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
             )
           : null,
       leading: null,
-      automaticallyImplyLeading: false, 
+      automaticallyImplyLeading: false,
       centerTitle: false,
       titleSpacing: 20,
       title: AnimatedBuilder(
@@ -249,17 +249,14 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
         builder: (context, child) {
           return Transform.translate(
             offset: Offset(0, -_headerSlideAnimation.value),
-            child: Opacity(
-              opacity: _headerFadeAnimation.value,
-              child: child,
-            ),
+            child: Opacity(opacity: _headerFadeAnimation.value, child: child),
           );
         },
         child: Text(
           'Mis Viajes',
           style: TextStyle(
             color: textColor,
-            fontSize: 28, // Bigger, bolder title
+            fontSize: 28, // Titulo mas grande y fuerte.
             fontWeight: FontWeight.w800,
             letterSpacing: -0.5,
           ),
@@ -271,19 +268,20 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
           builder: (context, child) {
             return Transform.translate(
               offset: Offset(-_headerSlideAnimation.value, 0),
-              child: Opacity(
-                opacity: _headerFadeAnimation.value,
-                child: child,
-              ),
+              child: Opacity(opacity: _headerFadeAnimation.value, child: child),
             );
           },
           child: Container(
             margin: const EdgeInsets.only(right: 20),
             decoration: BoxDecoration(
-              color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.grey.withValues(alpha: 0.05),
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.05)
+                  : Colors.grey.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: isDark ? Colors.white.withValues(alpha: 0.1) : Colors.black.withValues(alpha: 0.05),
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.1)
+                    : Colors.black.withValues(alpha: 0.05),
               ),
             ),
             child: IconButton(
@@ -325,29 +323,26 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
 
     // Lista de viajes
     return SliverList(
-      delegate: SliverChildBuilderDelegate(
-        (context, index) {
-          // Cargar más al llegar al final
-          if (index == provider.trips.length - 1 && provider.hasMore) {
-            provider.loadMore(userId: widget.userId);
-          }
+      delegate: SliverChildBuilderDelegate((context, index) {
+        // Cargar más al llegar al final
+        if (index == provider.trips.length - 1 && provider.hasMore) {
+          provider.loadMore(userId: widget.userId);
+        }
 
-          final trip = provider.trips[index];
-          return TripHistoryCard(
-            trip: trip,
-            index: index,
-            isDark: isDark,
+        final trip = provider.trips[index];
+        return TripHistoryCard(
+          trip: trip,
+          index: index,
+          isDark: isDark,
+          currentUserId: widget.userId,
+          onTap: () => TripDetailBottomSheet.show(
+            context,
+            trip,
             currentUserId: widget.userId,
-            onTap: () => TripDetailBottomSheet.show(
-              context,
-              trip,
-              currentUserId: widget.userId,
-              isDark: isDark,
-            ),
-          );
-        },
-        childCount: provider.trips.length,
-      ),
+            isDark: isDark,
+          ),
+        );
+      }, childCount: provider.trips.length),
     );
   }
 
@@ -365,16 +360,18 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
   }
 
   void _showDateFilter(BuildContext context, bool isDark) {
-    final backgroundColor = isDark ? const Color(0xFF1E1E1E) : Colors.white; // Darker surface
+    final backgroundColor = isDark
+        ? const Color(0xFF1E1E1E)
+        : Colors.white; // Superficie mas oscura.
     final textColor = isDark ? Colors.white : Colors.black87;
-    
-    // Capture the provider from the current context before showing the modal
+
+    // Capturar el provider antes de abrir el modal evita leer otro contexto.
     final provider = context.read<UserTripsProvider>();
-    
+
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
-      isScrollControlled: true, // Allow it to take needed space and feel better
+      isScrollControlled: true, // Permite usar el alto necesario.
       builder: (modalContext) => ChangeNotifierProvider.value(
         value: provider,
         child: Container(
@@ -393,19 +390,21 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Drag Handle
+              // Indicador visual de arrastre del modal.
               Center(
                 child: Container(
                   width: 40,
                   height: 4,
                   margin: const EdgeInsets.only(bottom: 24),
                   decoration: BoxDecoration(
-                    color: isDark ? Colors.white.withValues(alpha: 0.2) : Colors.grey.withValues(alpha: 0.3),
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.2)
+                        : Colors.grey.withValues(alpha: 0.3),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ),
-              
+
               Text(
                 'Filtrar por fecha',
                 style: TextStyle(
@@ -416,7 +415,7 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
                 ),
               ),
               const SizedBox(height: 24),
-              
+
               _buildDateOption(
                 context,
                 'Última semana',
@@ -424,7 +423,11 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
                 () {
                   final now = DateTime.now();
                   final start = now.subtract(const Duration(days: 7));
-                  context.read<UserTripsProvider>().setDateFilter(start, now, userId: widget.userId);
+                  context.read<UserTripsProvider>().setDateFilter(
+                    start,
+                    now,
+                    userId: widget.userId,
+                  );
                 },
                 isDark,
               ),
@@ -435,7 +438,11 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
                 () {
                   final now = DateTime.now();
                   final start = now.subtract(const Duration(days: 30));
-                  context.read<UserTripsProvider>().setDateFilter(start, now, userId: widget.userId);
+                  context.read<UserTripsProvider>().setDateFilter(
+                    start,
+                    now,
+                    userId: widget.userId,
+                  );
                 },
                 isDark,
               ),
@@ -446,7 +453,11 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
                 () {
                   final now = DateTime.now();
                   final start = now.subtract(const Duration(days: 90));
-                  context.read<UserTripsProvider>().setDateFilter(start, now, userId: widget.userId);
+                  context.read<UserTripsProvider>().setDateFilter(
+                    start,
+                    now,
+                    userId: widget.userId,
+                  );
                 },
                 isDark,
               ),
@@ -465,43 +476,54 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
                           colorScheme: ColorScheme.light(
                             primary: AppColors.primary,
                             onPrimary: Colors.black, // Text on primary
-                            surface: isDark ? const Color(0xFF2C2C2C) : Colors.white,
+                            surface: isDark
+                                ? const Color(0xFF2C2C2C)
+                                : Colors.white,
                             onSurface: isDark ? Colors.white : Colors.black,
-                          ), dialogTheme: DialogThemeData(backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white),
+                          ),
+                          dialogTheme: DialogThemeData(
+                            backgroundColor: isDark
+                                ? const Color(0xFF1E1E1E)
+                                : Colors.white,
+                          ),
                         ),
                         child: child!,
                       );
                     },
                   );
-                  
+
                   if (result != null && context.mounted) {
                     context.read<UserTripsProvider>().setDateFilter(
-                      result.start, 
-                      result.end, 
-                      userId: widget.userId
+                      result.start,
+                      result.end,
+                      userId: widget.userId,
                     );
                   }
                 },
                 isDark,
               ),
-              
-            // Opción para limpiar filtro
-            if (context.read<UserTripsProvider>().startDate != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 16),
-                child: TextButton.icon(
-                  onPressed: () {
-                     context.read<UserTripsProvider>().setDateFilter(null, null, userId: widget.userId);
-                     Navigator.pop(context);
-                  },
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  label: const Text('Limpiar filtro'),
-                  style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFFFF5252),
-                    textStyle: const TextStyle(fontWeight: FontWeight.w600),
+
+              // Opción para limpiar filtro
+              if (context.read<UserTripsProvider>().startDate != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: TextButton.icon(
+                    onPressed: () {
+                      context.read<UserTripsProvider>().setDateFilter(
+                        null,
+                        null,
+                        userId: widget.userId,
+                      );
+                      Navigator.pop(context);
+                    },
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                    label: const Text('Limpiar filtro'),
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFFFF5252),
+                      textStyle: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -516,10 +538,16 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
     VoidCallback onTap,
     bool isDark,
   ) {
-    final textColor = isDark ? Colors.white.withValues(alpha: 0.9) : Colors.black87;
-    final baseColor = isDark ? const Color(0xFF2C2C2C) : const Color(0xFFF5F5F5);
-    final iconColor = isDark ? const Color(0xFF64B5F6) : AppColors.primary; // Lighter blue for dark mode
-    
+    final textColor = isDark
+        ? Colors.white.withValues(alpha: 0.9)
+        : Colors.black87;
+    final baseColor = isDark
+        ? const Color(0xFF2C2C2C)
+        : const Color(0xFFF5F5F5);
+    final iconColor = isDark
+        ? const Color(0xFF64B5F6)
+        : AppColors.primary; // Lighter blue for dark mode
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       child: Material(

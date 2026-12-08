@@ -23,6 +23,7 @@ abstract class AdminUserRepository {
     bool? esActivo,
     bool? esVerificado,
     int? empresaId,
+    bool confirmRoleDowngrade = false,
   });
 
   /// Elimina (o desactiva) un usuario

@@ -14,6 +14,7 @@ class WaypointsList extends StatelessWidget {
   final VoidCallback onDestinationTap;
   final void Function(int index) onStopTap;
   final void Function(int index) onRemoveStop;
+  final String destinationPlaceholder;
 
   const WaypointsList({
     super.key,
@@ -27,6 +28,7 @@ class WaypointsList extends StatelessWidget {
     required this.onDestinationTap,
     required this.onStopTap,
     required this.onRemoveStop,
+    this.destinationPlaceholder = '¿A dónde vamos?',
   });
 
   @override
@@ -67,7 +69,7 @@ class WaypointsList extends StatelessWidget {
             index: index,
             label: 'Destino',
             value: destination,
-            placeholder: '¿A dónde vamos?',
+            placeholder: destinationPlaceholder,
             icon: Icons.flag_rounded,
             iconColor: AppColors.primaryDark,
             isDark: isDark,

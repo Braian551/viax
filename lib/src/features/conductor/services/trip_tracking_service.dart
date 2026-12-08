@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import '../../../core/config/app_config.dart';
+import '../../../global/services/auth/user_service.dart';
 
 /// Modelo para un punto de tracking
 class TrackingPoint {
@@ -75,10 +76,8 @@ class TrackingData {
 
   String get distanciaFormateada => '${distanciaKm.toStringAsFixed(1)} km';
 
-  String get precioFormateado => '\$${precioActual.toStringAsFixed(0).replaceAllMapped(
-    RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-    (Match m) => '${m[1]}.',
-  )}';
+  String get precioFormateado =>
+      '\$${precioActual.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]}.')}';
 }
 
 /// Resultado de finalizar tracking
@@ -106,14 +105,15 @@ class TrackingFinalResult {
   factory TrackingFinalResult.fromJson(Map<String, dynamic> json) {
     final tiempoMin = json['tracking']?['tiempo_real_min'] ?? 0;
     final tiempoSeg = json['tracking']?['tiempo_real_seg'] ?? (tiempoMin * 60);
-    
+
     return TrackingFinalResult(
       success: json['success'] ?? false,
       precioFinal: (json['precio_final'] ?? 0).toDouble(),
       distanciaRealKm: (json['tracking']?['distancia_real_km'] ?? 0).toDouble(),
       tiempoRealMin: tiempoMin,
       tiempoRealSeg: tiempoSeg,
-      diferenciaPrecio: (json['comparacion_precio']?['diferencia'] ?? 0).toDouble(),
+      diferenciaPrecio: (json['comparacion_precio']?['diferencia'] ?? 0)
+          .toDouble(),
       desglose: json['desglose'],
       mensaje: json['message'],
     );
@@ -121,7 +121,7 @@ class TrackingFinalResult {
 }
 
 /// Servicio de Tracking GPS en Tiempo Real para viajes
-/// 
+///
 /// Similar a como funcionan Uber/Didi:
 /// - Registra puntos GPS cada 5 segundos durante el viaje
 /// - Calcula distancia real recorrida
@@ -152,7 +152,7 @@ class TripTrackingService {
   int? _conductorId;
   DateTime? _startTime;
   String _faseViaje = 'hacia_destino';
-  
+
   // Acumuladores
   double _distanciaAcumuladaKm = 0.0;
   Position? _ultimaPosicion;
@@ -179,9 +179,8 @@ class TripTrackingService {
   /// Getters
   bool get isTracking => _isTracking;
   double get distanciaKm => _distanciaAcumuladaKm;
-  int get tiempoSegundos => _startTime != null 
-      ? DateTime.now().difference(_startTime!).inSeconds 
-      : 0;
+  int get tiempoSegundos =>
+      _startTime != null ? DateTime.now().difference(_startTime!).inSeconds : 0;
   double get precioActual => _precioActual;
 
   /// Inicia el tracking de un viaje
@@ -229,8 +228,10 @@ class TripTrackingService {
         ),
       );
       _ultimaPosicion = position;
-      
-      debugPrint('📍 [Tracking] Posición inicial: ${position.latitude}, ${position.longitude}');
+
+      debugPrint(
+        '📍 [Tracking] Posición inicial: ${position.latitude}, ${position.longitude}',
+      );
 
       // Registrar punto de inicio
       await _registrarPunto(position, evento: 'inicio', forceSync: true);
@@ -257,7 +258,7 @@ class TripTrackingService {
   /// Sincronización periódica - envía posición actual aunque no haya movimiento
   Future<void> _periodicSync() async {
     if (!_isTracking || _solicitudId == null) return;
-    
+
     // Registrar punto actual para mantener tiempo actualizado.
     // El filtro decide si se envía (máximo 10s entre envíos).
     if (_ultimaPosicion != null) {
@@ -270,7 +271,8 @@ class TripTrackingService {
       return;
     }
 
-    final shouldFlush = _pendingPoints.length >= _maxBatchSize ||
+    final shouldFlush =
+        _pendingPoints.length >= _maxBatchSize ||
         DateTime.now().difference(_lastBatchSync) >= _batchSyncInterval;
 
     if (shouldFlush) {
@@ -300,7 +302,9 @@ class TripTrackingService {
 
   /// Finaliza el tracking y calcula el precio final
   /// [tiempoRealSegundos] - Tiempo real medido por el conductor (desde inicio hasta fin)
-  Future<TrackingFinalResult?> finalizeTracking({int? tiempoRealSegundos}) async {
+  Future<TrackingFinalResult?> finalizeTracking({
+    int? tiempoRealSegundos,
+  }) async {
     if (_solicitudId == null || _conductorId == null) {
       debugPrint('⚠️ [Tracking] No hay viaje activo para finalizar');
       return null;
@@ -319,29 +323,41 @@ class TripTrackingService {
 
       // Usar tiempo real del conductor si se proporciona, sino el del tracking
       final tiempoFinalSeg = tiempoRealSegundos ?? tiempoSegundos;
-      
-      debugPrint('📊 [Tracking] Tiempo final: ${tiempoFinalSeg}s (${(tiempoFinalSeg/60).toStringAsFixed(1)} min)');
-      debugPrint('📊 [Tracking] Distancia final: ${_distanciaAcumuladaKm.toStringAsFixed(2)} km');
+
+      debugPrint(
+        '📊 [Tracking] Tiempo final: ${tiempoFinalSeg}s (${(tiempoFinalSeg / 60).toStringAsFixed(1)} min)',
+      );
+      debugPrint(
+        '📊 [Tracking] Distancia final: ${_distanciaAcumuladaKm.toStringAsFixed(2)} km',
+      );
 
       // Llamar al endpoint de finalización
-      final url = Uri.parse('${AppConfig.baseUrl}/conductor/tracking/finalize.php');
-      
-      final response = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'solicitud_id': _solicitudId,
-          'conductor_id': _conductorId,
-          'distancia_final_km': _distanciaAcumuladaKm,
-          'tiempo_final_seg': tiempoFinalSeg,
-        }),
-      ).timeout(const Duration(seconds: 15));
+      final url = Uri.parse(
+        '${AppConfig.baseUrl}/conductor/tracking/finalize.php',
+      );
+
+      final response = await UserService.authorizedRequest(
+        (authHeaders) => http
+            .post(
+              url,
+              headers: {'Content-Type': 'application/json', ...authHeaders},
+              body: jsonEncode({
+                'solicitud_id': _solicitudId,
+                'conductor_id': _conductorId,
+                'distancia_final_km': _distanciaAcumuladaKm,
+                'tiempo_final_seg': tiempoFinalSeg,
+              }),
+            )
+            .timeout(const Duration(seconds: 15)),
+      );
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        
+
         if (data['success'] == true) {
-          debugPrint('✅ [Tracking] Precio final calculado: ${data['precio_final']}');
+          debugPrint(
+            '✅ [Tracking] Precio final calculado: ${data['precio_final']}',
+          );
           return TrackingFinalResult.fromJson(data);
         }
       }
@@ -366,13 +382,17 @@ class TripTrackingService {
   Future<Map<String, dynamic>?> getTrackingFromServer(int solicitudId) async {
     try {
       final url = Uri.parse(
-        '${AppConfig.baseUrl}/conductor/tracking/get_tracking.php?solicitud_id=$solicitudId'
+        '${AppConfig.baseUrl}/conductor/tracking/get_tracking.php?solicitud_id=$solicitudId',
       );
 
-      final response = await http.get(
-        url,
-        headers: {'Content-Type': 'application/json'},
-      ).timeout(const Duration(seconds: 10));
+      final response = await UserService.authorizedRequest(
+        (authHeaders) => http
+            .get(
+              url,
+              headers: {'Content-Type': 'application/json', ...authHeaders},
+            )
+            .timeout(const Duration(seconds: 10)),
+      );
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
@@ -422,8 +442,7 @@ class TripTrackingService {
           (position.speed.isFinite && position.speed > 0)
           ? position.speed * 3.6
           : 0.0;
-      final velocidadReferencia =
-          velocidadCalculadaKmh > velocidadReportadaKmh
+      final velocidadReferencia = velocidadCalculadaKmh > velocidadReportadaKmh
           ? velocidadCalculadaKmh
           : velocidadReportadaKmh;
 
@@ -460,7 +479,11 @@ class TripTrackingService {
     onError?.call('Error de GPS: $error');
   }
 
-  Future<void> _registrarPunto(Position position, {String? evento, bool forceSync = false}) async {
+  Future<void> _registrarPunto(
+    Position position, {
+    String? evento,
+    bool forceSync = false,
+  }) async {
     if (_solicitudId == null || _conductorId == null) return;
     if (_syncBlockedByPricingConfig) return;
 
@@ -477,7 +500,11 @@ class TripTrackingService {
       evento: evento,
     );
 
-    final shouldSend = _shouldSendUpdate(position, punto, forceSync || evento != null);
+    final shouldSend = _shouldSendUpdate(
+      position,
+      punto,
+      forceSync || evento != null,
+    );
     if (!shouldSend) {
       return;
     }
@@ -555,44 +582,63 @@ class TripTrackingService {
     if (_solicitudId == null || _conductorId == null) return false;
 
     try {
-      final url = Uri.parse('${AppConfig.baseUrl}/driver/tracking/update.php');
-      
+      final url = Uri.parse(
+        '${AppConfig.baseUrl}/conductor/tracking/register_point.php',
+      );
+
       final body = {
-        'trip_id': _solicitudId,
+        'solicitud_id': _solicitudId,
         'conductor_id': _conductorId,
-        'lat': punto.latitud,
-        'lng': punto.longitud,
-        'speed': punto.velocidad,
-        'heading': punto.bearing,
+        'latitud': punto.latitud,
+        'longitud': punto.longitud,
+        'distancia_acumulada_km': punto.distanciaAcumuladaKm,
+        'tiempo_transcurrido_seg': punto.tiempoTranscurridoSeg,
+        'velocidad': punto.velocidad,
+        'bearing': punto.bearing,
         'precision_gps': punto.precisionGps,
+        'altitud': punto.altitud,
+        'fase_viaje': punto.faseViaje,
+        'evento': punto.evento,
         'timestamp': punto.timestamp.toUtc().toIso8601String(),
       };
 
-      debugPrint('📤 [Tracking] Enviando punto: dist=${punto.distanciaAcumuladaKm.toStringAsFixed(2)}km, tiempo=${punto.tiempoTranscurridoSeg}s');
+      debugPrint(
+        '📤 [Tracking] Enviando punto: dist=${punto.distanciaAcumuladaKm.toStringAsFixed(2)}km, tiempo=${punto.tiempoTranscurridoSeg}s',
+      );
 
-      final response = await http.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(body),
-      ).timeout(const Duration(seconds: 5));
+      final response = await UserService.authorizedRequest(
+        (authHeaders) => http
+            .post(
+              url,
+              headers: {'Content-Type': 'application/json', ...authHeaders},
+              body: jsonEncode(body),
+            )
+            .timeout(const Duration(seconds: 5)),
+      );
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        
+
         if (data['success'] == true) {
-          final nuevoPrecio = (data['data']?['precio_parcial'] ?? _precioActual).toDouble();
+          final nuevoPrecio = (data['data']?['precio_parcial'] ?? _precioActual)
+              .toDouble();
           _precioActual = nuevoPrecio;
           final serverDistance = data['data']?['distance_km'];
-          if (serverDistance is num && serverDistance.toDouble() > _distanciaAcumuladaKm) {
+          if (serverDistance is num &&
+              serverDistance.toDouble() > _distanciaAcumuladaKm) {
             _distanciaAcumuladaKm = serverDistance.toDouble();
           }
-          debugPrint('✅ [Tracking] Punto registrado. Precio actual: \$$nuevoPrecio');
+          debugPrint(
+            '✅ [Tracking] Punto registrado. Precio actual: \$$nuevoPrecio',
+          );
           return true;
         } else {
           debugPrint('⚠️ [Tracking] Respuesta sin éxito: ${data['message']}');
         }
       } else {
-        debugPrint('❌ [Tracking] HTTP ${response.statusCode}: ${response.body}');
+        debugPrint(
+          '❌ [Tracking] HTTP ${response.statusCode}: ${response.body}',
+        );
       }
 
       return false;
@@ -652,10 +698,13 @@ class TripTrackingService {
     _syncBlockedByPricingConfig = true;
     _pendingPoints.clear();
 
-    final message = backendMessage ??
+    final message =
+        backendMessage ??
         'No hay configuración de precios para este tipo de vehículo';
 
-    debugPrint('⛔ [Tracking] Sincronización pausada por error no recuperable: $message');
+    debugPrint(
+      '⛔ [Tracking] Sincronización pausada por error no recuperable: $message',
+    );
     onError?.call(
       'No se pudo sincronizar el tracking: $message. '
       'El viaje sigue activo, pero debes configurar tarifas para este vehículo.',

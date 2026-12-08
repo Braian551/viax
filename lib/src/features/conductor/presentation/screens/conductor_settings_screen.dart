@@ -256,9 +256,6 @@ class _ConductorSettingsScreenState extends State<ConductorSettingsScreen>
                       ),
                       onChanged: (value) {
                         setState(() => _settingsQuery = value);
-                        if (value == 'Thaliana062025') {
-                          Navigator.pushNamed(context, RouteNames.thaliLove);
-                        }
                       },
                     ),
                     const SizedBox(height: 16),
