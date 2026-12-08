@@ -197,7 +197,7 @@ class _RequestTripScreenState extends State<RequestTripScreen> with TickerProvid
           userId: _currentUserId!,
         );
 
-        for (final loc in recent) {
+        for (final loc in recent.reversed) {
           final address = loc.direccion ?? '';
           await _searchHistoryService!.saveSearch(
             address,

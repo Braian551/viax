@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import '../../../core/config/app_config.dart';
 import '../../../core/network/network_resilience_service.dart';
 import '../../../global/models/simple_location.dart';
+import '../../../global/services/auth/user_service.dart';
 
 /// Servicio de solicitudes de viaje con resiliencia de red
 /// 
@@ -116,10 +117,12 @@ class ResilientTripRequestService {
   /// Verificar estado de una solicitud
   Future<Map<String, dynamic>?> getTripStatus(int solicitudId) async {
     try {
-      final response = await http.get(
-        Uri.parse('$baseUrl/user/get_trip_status.php?solicitud_id=$solicitudId'),
-        headers: {'Accept': 'application/json'},
-      ).timeout(const Duration(seconds: 10));
+      final response = await UserService.authorizedRequest(
+        (authHeaders) => http.get(
+          Uri.parse('$baseUrl/user/get_trip_status.php?solicitud_id=$solicitudId'),
+          headers: {'Accept': 'application/json', ...authHeaders},
+        ).timeout(const Duration(seconds: 10)),
+      );
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);

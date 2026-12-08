@@ -456,6 +456,8 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
               behavior: SnackBarBehavior.floating,
             ),
           );
+
+          return success;
         },
       ),
     );

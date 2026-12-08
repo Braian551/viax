@@ -1,5 +1,11 @@
 # Sistema de Solicitud de Viajes y Panel de Conductores
 
+## Nota Operativa 2026-06-05
+
+- El tab `Lancha` del home de usuario quedo oculto temporalmente en el `DraggableNavBar` sin eliminar el flujo interno.
+- La disponibilidad visible en `TripPreviewScreen` y en la busqueda de conductores ahora exige actividad realtime reciente.
+- Si un conductor quedo con `detalles_conductor.disponible = 1` pero ya no tiene heartbeat ni ubicacion fresca, el backend lo sanea a `disponible = 0` antes de contarlo como disponible.
+
 ## 📋 Resumen de Cambios
 
 Se ha implementado un sistema completo de solicitud de viajes con búsqueda de conductores en tiempo real y un panel para que los conductores vean y acepten solicitudes.

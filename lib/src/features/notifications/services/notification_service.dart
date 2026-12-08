@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/config/app_config.dart';
 import '../../../core/network/network_request_executor.dart';
 import '../models/notification_model.dart';
+import '../../../global/services/auth/user_service.dart';
 
 /// Servicio para gestionar las notificaciones del usuario
 /// Maneja la comunicación con el backend de notificaciones
@@ -38,7 +39,10 @@ class NotificationService {
 
       final result = await _network.getJson(
         url: uri,
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          ...await UserService.sessionAuthorizationHeaders(),
+        },
         timeout: AppConfig.connectionTimeout,
       );
 
@@ -87,7 +91,10 @@ class NotificationService {
 
       final result = await _network.getJson(
         url: uri,
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          ...await UserService.sessionAuthorizationHeaders(),
+        },
         timeout: AppConfig.connectionTimeout,
       );
 
@@ -125,7 +132,10 @@ class NotificationService {
 
       final result = await _network.postJson(
         url: Uri.parse('${AppConfig.baseUrl}$_basePath/mark_as_read.php'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          ...await UserService.sessionAuthorizationHeaders(),
+        },
         body: json.encode(body),
         timeout: AppConfig.connectionTimeout,
       );
@@ -177,7 +187,10 @@ class NotificationService {
 
       final result = await _network.postJson(
         url: Uri.parse('${AppConfig.baseUrl}$_basePath/delete_notification.php'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          ...await UserService.sessionAuthorizationHeaders(),
+        },
         body: json.encode(body),
         timeout: AppConfig.connectionTimeout,
       );
@@ -215,7 +228,10 @@ class NotificationService {
 
       final result = await _network.getJson(
         url: uri,
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          ...await UserService.sessionAuthorizationHeaders(),
+        },
         timeout: AppConfig.connectionTimeout,
       );
 
@@ -249,7 +265,10 @@ class NotificationService {
 
       final result = await _network.postJson(
         url: Uri.parse('${AppConfig.baseUrl}$_basePath/update_settings.php'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          ...await UserService.sessionAuthorizationHeaders(),
+        },
         body: json.encode(body),
         timeout: AppConfig.connectionTimeout,
       );
@@ -303,7 +322,10 @@ class NotificationService {
 
       final result = await _network.postJson(
         url: Uri.parse('${AppConfig.baseUrl}$_basePath/register_push_token.php'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          ...await UserService.sessionAuthorizationHeaders(),
+        },
         body: json.encode(body),
         timeout: AppConfig.connectionTimeout,
       );
@@ -348,7 +370,10 @@ class NotificationService {
 
       final result = await _network.postJson(
         url: Uri.parse('${AppConfig.baseUrl}$_basePath/unregister_push_token.php'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+          'Content-Type': 'application/json',
+          ...await UserService.sessionAuthorizationHeaders(),
+        },
         body: json.encode(body),
         timeout: AppConfig.connectionTimeout,
       );

@@ -28,89 +28,34 @@ class _LegalGuardState extends State<LegalGuard> {
   }
 
   Future<void> _validateLegalRequirement() async {
-    String role = 'cliente';
-    int userId = 0;
-    bool hasCachedAcceptance = false;
+    if (!mounted) return;
+    final legalProvider = context.read<LegalProvider>();
+    final session = await UserService.getSavedSession();
+    if (!mounted) return;
 
-    try {
-      final legalProv = context.read<LegalProvider>();
-
-      // 1. Si ya aceptó en esta sesión, abrimos la puerta de inmediato.
-      if (legalProv.isAccepted) {
-        if (mounted) setState(() => _gateOpen = true);
-        return;
-      }
-
-      // 2. Verificar si hay sesión.
-      final session = await UserService.getSavedSession();
-      if (session == null || session['id'] == null) {
-        if (mounted) setState(() => _gateOpen = true);
-        return;
-      }
-
-      // 3. Abrir de inmediato si existe aceptación local y validar en segundo plano.
-      role = (session['tipo_usuario'] ?? 'cliente').toString().toLowerCase();
-      userId = int.tryParse(session['id'].toString()) ?? 0;
-      hasCachedAcceptance = await legalProv.hasCachedAcceptance(
-        role: role,
-        userId: userId,
-      );
-
-      if (hasCachedAcceptance && mounted && !_gateOpen) {
-        setState(() => _gateOpen = true);
-      }
-
-      final status = await legalProv
-          .checkLegalStatus(role: role, userId: userId)
-          .timeout(
-            const Duration(seconds: 8),
-            onTimeout: () => hasCachedAcceptance
-                ? LegalStatus.accepted
-                : LegalStatus.notAccepted,
-          );
-
-      if (!mounted) return;
-
-      if (status == LegalStatus.accepted) {
-        if (!_gateOpen) {
-          setState(() => _gateOpen = true);
-        }
-        return;
-      }
-
-      await _redirectToLegalAcceptance(
-        role: role,
-        userId: userId,
-        version: legalProv.currentRequiredVersion ?? 'v1.0',
-      );
-    } catch (e) {
-      debugPrint('[LegalGuard] Error validando estado legal: $e');
-      if (!mounted) return;
-
-      if (hasCachedAcceptance) {
-        if (!_gateOpen) {
-          setState(() => _gateOpen = true);
-        }
-        return;
-      }
-
-      if (userId == 0) {
-        final session = await UserService.getSavedSession();
-        if (session == null || session['id'] == null) {
-          if (mounted) setState(() => _gateOpen = true);
-          return;
-        }
-
-        role = (session['tipo_usuario'] ?? 'cliente').toString().toLowerCase();
-        userId = int.tryParse(session['id'].toString()) ?? 0;
-      }
-
-      await _redirectToLegalAcceptance(
-        role: role,
-        userId: userId,
-        version: 'v1.0',
-      );
+    final userId = int.tryParse(session?['id']?.toString() ?? '');
+    if (userId == null || userId <= 0) {
+      setState(() => _gateOpen = true);
+      return;
     }
+    final role = (session?['tipo_usuario'] ?? 'cliente')
+        .toString()
+        .toLowerCase();
+    final status = await legalProvider.checkLegalStatus(
+      role: role,
+      userId: userId,
+    );
+    if (!mounted) return;
+
+    if (status == LegalStatus.accepted) {
+      setState(() => _gateOpen = true);
+      return;
+    }
+    await _redirectToLegalAcceptance(
+      role: role,
+      userId: userId,
+      version: legalProvider.currentRequiredVersion ?? '',
+    );
   }
 
   Future<void> _redirectToLegalAcceptance({

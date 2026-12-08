@@ -3,9 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:viax/src/core/network/network_request_executor.dart';
 
-import 'app_secrets_service.dart';
+import 'google_location_api.dart';
 import 'location_cache_service.dart';
 
 class LandmarkResolverResult {
@@ -21,8 +20,6 @@ class LandmarkResolverResult {
 }
 
 class LandmarkResolverService {
-  static const NetworkRequestExecutor _network = NetworkRequestExecutor();
-
   static const Set<String> _allowedTypes = {
     'transit_station',
     'bus_station',
@@ -45,41 +42,24 @@ class LandmarkResolverService {
 
     try {
       if (LocationCacheService.hasLandmarkEntry(position)) {
-        final cached = LocationCacheService.getLandmark<LandmarkResolverResult?>(position);
+        final cached =
+            LocationCacheService.getLandmark<LandmarkResolverResult?>(position);
         debugPrint(
           '[LandmarkResolver] cache_hit key=$cacheKey latency_ms=${stopwatch.elapsedMilliseconds} has_landmark=${cached != null}',
         );
         return cached;
       }
 
-      final apiKey = AppSecretsService.instance.googlePlacesApiKey;
-      if (apiKey.isEmpty) {
-        LocationCacheService.setLandmark<LandmarkResolverResult?>(position, null);
-        debugPrint(
-          '[LandmarkResolver] missing_api_key key=$cacheKey latency_ms=${stopwatch.elapsedMilliseconds}',
-        );
-        return null;
-      }
-
-      final uri = Uri.https(
-        'maps.googleapis.com',
-        '/maps/api/place/findplacefromtext/json',
-        {
-          'input': '${position.latitude},${position.longitude}',
-          'inputtype': 'textquery',
-          'fields': 'name,geometry,types,place_id',
-          'language': language,
-          'key': apiKey,
-        },
-      );
-
-      final response = await _network.getJson(
-        url: uri,
-        timeout: const Duration(seconds: 8),
-      );
+      final response = await GoogleLocationApi.query('landmark', {
+        'input': '${position.latitude},${position.longitude}',
+        'language': language,
+      });
 
       if (!response.success || response.json == null) {
-        LocationCacheService.setLandmark<LandmarkResolverResult?>(position, null);
+        LocationCacheService.setLandmark<LandmarkResolverResult?>(
+          position,
+          null,
+        );
         debugPrint(
           '[LandmarkResolver] api_error key=$cacheKey latency_ms=${stopwatch.elapsedMilliseconds} reason=${response.error?.userMessage}',
         );
@@ -98,7 +78,10 @@ class LandmarkResolverService {
       );
 
       if (resultMap == null) {
-        LocationCacheService.setLandmark<LandmarkResolverResult?>(position, null);
+        LocationCacheService.setLandmark<LandmarkResolverResult?>(
+          position,
+          null,
+        );
         debugPrint(
           '[LandmarkResolver] no_match key=$cacheKey latency_ms=${stopwatch.elapsedMilliseconds}',
         );
@@ -108,10 +91,14 @@ class LandmarkResolverService {
       final landmark = LandmarkResolverResult(
         name: resultMap['name']?.toString() ?? '',
         placeId: resultMap['placeId']?.toString(),
-        distanceMeters: (resultMap['distanceMeters'] as num?)?.toDouble() ?? 9999,
+        distanceMeters:
+            (resultMap['distanceMeters'] as num?)?.toDouble() ?? 9999,
       );
 
-      LocationCacheService.setLandmark<LandmarkResolverResult?>(position, landmark);
+      LocationCacheService.setLandmark<LandmarkResolverResult?>(
+        position,
+        landmark,
+      );
       debugPrint(
         '[LandmarkResolver] match key=$cacheKey latency_ms=${stopwatch.elapsedMilliseconds} landmark=${landmark.name} dist_m=${landmark.distanceMeters.toStringAsFixed(1)}',
       );
@@ -220,8 +207,10 @@ double _haversineDistanceMeters({
   final sinDLat = math.sin(dLat / 2);
   final sinDLng = math.sin(dLng / 2);
 
-  final a = (sinDLat * sinDLat) +
-      (sinDLng * sinDLng *
+  final a =
+      (sinDLat * sinDLat) +
+      (sinDLng *
+          sinDLng *
           math.cos(_toRadians(lat1)) *
           math.cos(_toRadians(lat2)));
 

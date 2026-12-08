@@ -27,6 +27,7 @@ class TripVehicleBottomSheet extends StatelessWidget {
     this.onOpenCompanyPicker,
     this.noVehiclesAvailable = false,
     this.noVehiclesMessage,
+    this.onRetryAvailability,
     this.isLoading = false,
     this.lockDrag = false,
     this.modeLabel,
@@ -56,6 +57,7 @@ class TripVehicleBottomSheet extends StatelessWidget {
   // Estado del listado.
   final bool noVehiclesAvailable;
   final String? noVehiclesMessage;
+  final VoidCallback? onRetryAvailability;
   final bool isLoading;
   final bool lockDrag;
   final String? modeLabel;
@@ -220,7 +222,9 @@ class TripVehicleBottomSheet extends StatelessWidget {
                   title: isLoading
                       ? 'Cargando opciones de viaje'
                       : noVehiclesAvailable
-                      ? 'Sin vehículos disponibles'
+                      ? (onRetryAvailability == null
+                            ? 'Sin vehículos disponibles'
+                            : 'Disponibilidad sin confirmar')
                       : compactMode
                       ? 'Viaje seleccionado'
                       : 'Elige tu viaje',
@@ -364,44 +368,40 @@ class TripVehicleBottomSheet extends StatelessWidget {
               color: isDark ? Colors.white : Colors.black87,
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            'No hay conductores disponibles en esta zona en este momento',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              color: isDark ? Colors.white60 : Colors.black54,
-              height: 1.4,
-            ),
-          ),
           const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.05)
-                  : Colors.grey.shade100,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.lightbulb_outline,
-                  size: 16,
-                  color: Colors.amber.shade600,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  'Intenta cambiar el punto de origen',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? Colors.white70 : Colors.black54,
+          if (onRetryAvailability != null)
+            TextButton(
+              onPressed: onRetryAvailability,
+              child: const Text('Reintentar'),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.05)
+                    : Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.lightbulb_outline,
+                    size: 16,
+                    color: Colors.amber.shade600,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 6),
+                  Text(
+                    'Intenta cambiar el punto de origen',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? Colors.white70 : Colors.black54,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
         ],
       ),
     );

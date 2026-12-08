@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../global/config/api_config.dart';
 import '../core/network/network_request_executor.dart';
 
@@ -15,29 +15,38 @@ class DatabaseProvider with ChangeNotifier {
     try {
       // Verificar conexión con el backend de producción
       final result = await _network.getJson(
-        url: Uri.parse('${ApiConfig.baseUrl}/scripts/verify_system_json.php'),
+        url: Uri.parse('${ApiConfig.baseUrl}/health.php'),
         headers: {'Content-Type': 'application/json'},
         timeout: const Duration(seconds: 10),
       );
 
       if (!result.success || result.json == null) {
-        throw Exception(result.error?.userMessage ?? 'No se pudo validar la conexión con el backend.');
+        throw Exception(
+          result.error?.userMessage ??
+              'No se pudo validar la conexión con el backend.',
+        );
       }
 
       final data = result.json!;
-      if (data['status'] == 'success' && data['database'] == 'connected') {
+      final checks = data['checks'];
+      if (data['status'] == 'ok' &&
+          checks is Map &&
+          checks['postgresql'] == true) {
         _isConnected = true;
         _errorMessage = '';
-        print('✅ Conexión con backend verificada correctamente');
+        debugPrint('✅ Conexión con backend verificada correctamente');
       } else {
-        throw Exception('Backend respondió, pero no confirmó conexión de base de datos.');
+        throw Exception(
+          'Backend respondió, pero no confirmó conexión de base de datos.',
+        );
       }
 
       notifyListeners();
     } catch (e) {
       _isConnected = false;
-      _errorMessage = 'No se pudo conectar con el backend. Verifica tu internet e inténtalo nuevamente.';
-      print('❌ Error al conectar con backend: $e');
+      _errorMessage =
+          'No se pudo conectar con el backend. Verifica tu internet e inténtalo nuevamente.';
+      debugPrint('❌ Error al conectar con backend: $e');
       notifyListeners();
       // Don't rethrow to prevent app crash
     }

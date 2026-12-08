@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 void main() async {
   // Cambiar según el entorno:
   // LOCAL: 'http://localhost/viax/backend'
-  // PRODUCCIÓN: 'http://76.13.114.194'
+  // PRODUCCIÓN: 'http://168.231.71.225'
   const String baseUrl = 'http://localhost/viax/backend';
 
   print('🧪 Testing Viax Backend API');

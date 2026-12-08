@@ -3,9 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:viax/src/core/network/network_request_executor.dart';
 
-import 'app_secrets_service.dart';
+import 'google_location_api.dart';
 import 'location_cache_service.dart';
 
 class PoiResolverResult {
@@ -21,8 +20,6 @@ class PoiResolverResult {
 }
 
 class PoiResolverService {
-  static const NetworkRequestExecutor _network = NetworkRequestExecutor();
-
   static const List<String> _allowedTypes = [
     'transit_station',
     'bus_station',
@@ -49,37 +46,19 @@ class PoiResolverService {
 
     try {
       if (LocationCacheService.hasPoiEntry(position)) {
-        final cached = LocationCacheService.getPoi<PoiResolverResult?>(position);
+        final cached = LocationCacheService.getPoi<PoiResolverResult?>(
+          position,
+        );
         debugPrint(
           '[POIResolver] cache_hit key=$cacheKey latency_ms=${stopwatch.elapsedMilliseconds} has_poi=${cached != null}',
         );
         return cached;
       }
 
-      final apiKey = AppSecretsService.instance.googlePlacesApiKey;
-      if (apiKey.isEmpty) {
-        LocationCacheService.setPoi<PoiResolverResult?>(position, null);
-        debugPrint(
-          '[POIResolver] missing_api_key key=$cacheKey latency_ms=${stopwatch.elapsedMilliseconds}',
-        );
-        return null;
-      }
-
-      final uri = Uri.https(
-        'maps.googleapis.com',
-        '/maps/api/place/nearbysearch/json',
-        {
-          'location': '${position.latitude},${position.longitude}',
-          'radius': '120',
-          'language': language,
-          'key': apiKey,
-        },
-      );
-
-      final response = await _network.getJson(
-        url: uri,
-        timeout: const Duration(seconds: 8),
-      );
+      final response = await GoogleLocationApi.query('nearby', {
+        'location': '${position.latitude},${position.longitude}',
+        'language': language,
+      });
 
       if (!response.success || response.json == null) {
         LocationCacheService.setPoi<PoiResolverResult?>(position, null);
@@ -111,7 +90,8 @@ class PoiResolverService {
       final poi = PoiResolverResult(
         name: resultMap['name']?.toString() ?? '',
         placeId: resultMap['placeId']?.toString(),
-        distanceMeters: (resultMap['distanceMeters'] as num?)?.toDouble() ?? 9999,
+        distanceMeters:
+            (resultMap['distanceMeters'] as num?)?.toDouble() ?? 9999,
       );
 
       LocationCacheService.setPoi<PoiResolverResult?>(position, poi);
@@ -146,10 +126,11 @@ Map<String, dynamic>? _parseAndRankPoiInIsolate(String payload) {
   final allowedTypes = (decoded['allowedTypes'] as List<dynamic>? ?? const [])
       .map((e) => e.toString())
       .toSet();
-  final radii = (decoded['radii'] as List<dynamic>? ?? const [])
-      .map((e) => (e as num).toDouble())
-      .toList()
-    ..sort();
+  final radii =
+      (decoded['radii'] as List<dynamic>? ?? const [])
+          .map((e) => (e as num).toDouble())
+          .toList()
+        ..sort();
 
   final candidates = <Map<String, dynamic>>[];
 
@@ -219,8 +200,10 @@ double _haversineDistanceMeters({
   final sinDLat = math.sin(dLat / 2);
   final sinDLng = math.sin(dLng / 2);
 
-  final a = (sinDLat * sinDLat) +
-      (sinDLng * sinDLng *
+  final a =
+      (sinDLat * sinDLat) +
+      (sinDLng *
+          sinDLng *
           math.cos(_toRadians(lat1)) *
           math.cos(_toRadians(lat2)));
 

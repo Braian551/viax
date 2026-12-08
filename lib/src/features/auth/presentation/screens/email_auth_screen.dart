@@ -143,7 +143,15 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
                           final data = check['data'] as Map<String, dynamic>?;
                           final status = data != null ? (data['status'] as String?) : null;
 
-                          if (success && data != null && data['exists'] == true) {
+                          if (!context.mounted) return;
+                          if (!success || data == null) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('No pudimos consultar tu cuenta. Intenta nuevamente.')),
+                            );
+                            return;
+                          }
+
+                          if (data['exists'] == true) {
                             // Usuario existe
                             if (status == 'trusted') {
                               // Ir directo a contraseña
@@ -183,7 +191,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
                               );
                             }
                           } else {
-                            // Usuario no existe o error -> flujo de registro (verificación de email)
+                            // El servidor confirmó que la cuenta no existe.
                             Navigator.pushNamed(
                               context,
                               RouteNames.emailVerification,

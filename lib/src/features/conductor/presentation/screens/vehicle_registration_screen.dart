@@ -1,6 +1,7 @@
 ﻿import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:provider/provider.dart';
 import '../../models/vehicle_model.dart';
 import '../../models/driver_license_model.dart';
@@ -1039,7 +1040,7 @@ class _VehicleRegistrationScreenState extends State<VehicleRegistrationScreen> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
+                          FaIcon(
                             type.icon,
                             size: 20,
                             color: isSelected ? const Color(0xFFFFFF00) : Colors.white,

@@ -196,7 +196,7 @@ class _ViaxAppRootState extends State<ViaxAppRoot> {
         '   - Mapbox Token: ${AppSecretsService.instance.mapboxToken.isNotEmpty ? "✓" : "✗"}',
       );
       debugPrint(
-        '   - Google Places API: ${AppSecretsService.instance.googlePlacesApiKey.isNotEmpty ? "✓" : "✗"}',
+        '   - Google Places backend: ${AppSecretsService.instance.googlePlacesAvailable ? "✓" : "✗"}',
       );
     } catch (e) {
       debugPrint('⚠️ Error cargando API Keys: $e');

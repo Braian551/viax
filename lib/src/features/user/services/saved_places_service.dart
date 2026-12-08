@@ -67,7 +67,9 @@ class SavedPlacesService {
       },
     );
 
-    final response = await http.get(uri, headers: const {'Accept': 'application/json'});
+    final response = await UserService.authorizedRequest(
+      (headers) => http.get(uri, headers: {'Accept': 'application/json', ...headers}),
+    );
     final data = await _decodeJsonResponse(response);
 
     if (response.statusCode != 200 || data['success'] != true) {

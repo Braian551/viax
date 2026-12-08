@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -562,24 +562,21 @@ class _HomeUserScreenState extends State<HomeUserScreen>
       backgroundColor: isDark
           ? AppColors.darkBackground
           : AppColors.lightBackground,
-      extendBodyBehindAppBar: _selectedIndex == 0 || _selectedIndex == 1,
+      extendBodyBehindAppBar: _selectedIndex == 0,
       extendBody: true, // Para que el bottom nav flote sobre el mapa
       appBar: _buildAppBar(isDark),
-      body: _selectedIndex == 0 || _selectedIndex == 1
+      body: _selectedIndex == 0
           ? Stack(
               children: [
                 _buildMap(isDark),
-                _buildHomeOverlay(
-                  isDark,
-                  temporaryBoatMode: _selectedIndex == 1,
-                ),
+                _buildHomeOverlay(isDark),
                 if (_currentPosition != null && !_isLoadingLocation)
                   _buildCenterLocationButton(),
                 if (_countryRestricted) _buildCountryRestrictionOverlay(isDark),
               ],
             )
           : IndexedStack(
-              index: _selectedIndex - 2,
+              index: _selectedIndex - 1,
               children: [
                 _buildTripHistoryTab(isDark),
                 _buildProfileTab(isDark),
@@ -591,10 +588,11 @@ class _HomeUserScreenState extends State<HomeUserScreen>
         isDark: isDark,
         items: [
           const DraggableNavItem(icon: Icons.home_rounded, label: 'Inicio'),
-          const DraggableNavItem(
-            icon: Icons.directions_boat_filled_rounded,
-            label: 'Lancha',
-          ),
+          // Temporalmente oculto hasta reactivar el flujo fluvial en producción.
+          // const DraggableNavItem(
+          //   icon: Icons.directions_boat_filled_rounded,
+          //   label: 'Lancha',
+          // ),
           const DraggableNavItem(icon: Icons.history_rounded, label: 'Viajes'),
           const DraggableNavItem(icon: Icons.person_rounded, label: 'Perfil'),
         ],

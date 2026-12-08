@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import '../../../../core/config/app_config.dart';
+import '../../../../global/services/auth/user_service.dart';
 import '../../domain/models/company_vehicle_models.dart';
 
 /// Servicio para obtener empresas y vehículos por municipio
@@ -31,21 +32,23 @@ class CompanyVehicleService {
         '   📏 Distancia: ${distanciaKm}km, Duración: ${duracionMinutos}min',
       );
 
-      final response = await http
-          .post(
-            url,
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'latitud': latitud,
-              'longitud': longitud,
-              'municipio': municipio,
-              'distancia_km': distanciaKm,
-              'duracion_minutos': duracionMinutos,
-              'radio_km': radioKm,
-              'search': search,
-            }),
-          )
-          .timeout(const Duration(seconds: 15));
+      final response = await UserService.authorizedRequest(
+        (headers) => http
+            .post(
+              url,
+              headers: {'Content-Type': 'application/json', ...headers},
+              body: jsonEncode({
+                'latitud': latitud,
+                'longitud': longitud,
+                'municipio': municipio,
+                'distancia_km': distanciaKm,
+                'duracion_minutos': duracionMinutos,
+                'radio_km': radioKm,
+                'search': search,
+              }),
+            )
+            .timeout(const Duration(seconds: 15)),
+      );
 
       debugPrint('📥 Response status: ${response.statusCode}');
       debugPrint(

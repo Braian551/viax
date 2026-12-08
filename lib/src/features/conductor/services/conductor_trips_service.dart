@@ -1,7 +1,8 @@
-﻿import 'dart:convert';
+import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../../core/config/app_config.dart';
 import '../../../core/utils/date_time_utils.dart';
+import '../../../global/services/auth/user_service.dart';
 
 /// Modelo para el desglose de precio de un viaje
 class PriceBreakdownModel {
@@ -39,7 +40,7 @@ class PriceBreakdownModel {
 
   factory PriceBreakdownModel.fromJson(Map<String, dynamic>? json) {
     if (json == null) return PriceBreakdownModel();
-    
+
     double parseDouble(dynamic value) {
       if (value == null) return 0;
       if (value is double) return value;
@@ -66,10 +67,10 @@ class PriceBreakdownModel {
   }
 
   /// Indica si hay algún recargo aplicado
-  bool get tieneRecargos => 
-      recargoNocturno > 0 || 
-      recargoHoraPico > 0 || 
-      recargoFestivo > 0 || 
+  bool get tieneRecargos =>
+      recargoNocturno > 0 ||
+      recargoHoraPico > 0 ||
+      recargoFestivo > 0 ||
       recargoEspera > 0;
 
   /// Total de recargos
@@ -142,12 +143,14 @@ class TripModel {
     this.comisionPorcentaje,
     this.desglosePrecio,
   });
-  
+
   /// Formatea la duración de forma legible (seg/min/horas)
   String get duracionFormateada {
-    final segundos = duracionSegundos ?? (duracionMinutos != null ? duracionMinutos! * 60 : null);
+    final segundos =
+        duracionSegundos ??
+        (duracionMinutos != null ? duracionMinutos! * 60 : null);
     if (segundos == null) return '-';
-    
+
     if (segundos < 60) {
       return '$segundos seg';
     } else if (segundos < 3600) {
@@ -197,8 +200,9 @@ class TripModel {
       }
 
       final id = parseInt(json['id']) ?? 0;
-      final fechaSolicitud = parseDate(json['fecha_solicitud']) ?? DateTime.now();
-      
+      final fechaSolicitud =
+          parseDate(json['fecha_solicitud']) ?? DateTime.now();
+
       // Parsear desglose de precio si existe
       PriceBreakdownModel? desglose;
       if (json['desglose_precio'] != null) {
@@ -214,7 +218,7 @@ class TripModel {
           } catch (_) {}
         }
       }
-      
+
       return TripModel(
         id: id,
         clienteId: parseInt(json['cliente_id']),
@@ -232,14 +236,20 @@ class TripModel {
         fechaCompletado: parseDate(json['fecha_completado']),
         fechaAceptado: parseDate(json['fecha_aceptado']),
         fechaSolicitudColombia:
-          DateTimeUtils.formatServerDateToColombia(json['fecha_solicitud']?.toString()) ??
-          json['fecha_solicitud_colombia']?.toString(),
+            DateTimeUtils.formatServerDateToColombia(
+              json['fecha_solicitud']?.toString(),
+            ) ??
+            json['fecha_solicitud_colombia']?.toString(),
         fechaCompletadoColombia:
-          DateTimeUtils.formatServerDateToColombia(json['fecha_completado']?.toString()) ??
-          json['fecha_completado_colombia']?.toString(),
+            DateTimeUtils.formatServerDateToColombia(
+              json['fecha_completado']?.toString(),
+            ) ??
+            json['fecha_completado_colombia']?.toString(),
         fechaAceptadoColombia:
-          DateTimeUtils.formatServerDateToColombia(json['fecha_aceptado']?.toString()) ??
-          json['fecha_aceptado_colombia']?.toString(),
+            DateTimeUtils.formatServerDateToColombia(
+              json['fecha_aceptado']?.toString(),
+            ) ??
+            json['fecha_aceptado_colombia']?.toString(),
         origen: json['origen']?.toString(),
         destino: json['destino']?.toString(),
         clienteNombre: json['cliente_nombre']?.toString() ?? '',
@@ -268,9 +278,11 @@ class TripModel {
     if (formatted != null && formatted.trim().isNotEmpty) {
       return formatted;
     }
-    return DateTimeUtils.formatForHistoryCard(fechaCompletado ?? fechaSolicitud);
+    return DateTimeUtils.formatForHistoryCard(
+      fechaCompletado ?? fechaSolicitud,
+    );
   }
-  
+
   double get calificacionDouble => (calificacion ?? 0).toDouble();
 
   /// Total cobrado al cliente
@@ -282,13 +294,15 @@ class TripModel {
     if (comisionEmpresa != null && comisionEmpresa! > 0) {
       return comisionEmpresa!;
     }
-    if (desglosePrecio?.comisionValor != null && desglosePrecio!.comisionValor > 0) {
+    if (desglosePrecio?.comisionValor != null &&
+        desglosePrecio!.comisionValor > 0) {
       return desglosePrecio!.comisionValor;
     }
     if (comisionPorcentaje != null && comisionPorcentaje! > 0) {
       return totalCobradoViaje * (comisionPorcentaje! / 100);
     }
-    if (desglosePrecio?.comisionPorcentaje != null && desglosePrecio!.comisionPorcentaje > 0) {
+    if (desglosePrecio?.comisionPorcentaje != null &&
+        desglosePrecio!.comisionPorcentaje > 0) {
       return totalCobradoViaje * (desglosePrecio!.comisionPorcentaje / 100);
     }
     return 0;
@@ -299,7 +313,8 @@ class TripModel {
     if (gananciaViaje != null && gananciaViaje! > 0) {
       return gananciaViaje!;
     }
-    if (desglosePrecio?.gananciaConductor != null && desglosePrecio!.gananciaConductor > 0) {
+    if (desglosePrecio?.gananciaConductor != null &&
+        desglosePrecio!.gananciaConductor > 0) {
       return desglosePrecio!.gananciaConductor;
     }
     final neta = totalCobradoViaje - comisionCalculada;
@@ -332,7 +347,7 @@ class PaginationModel {
 }
 
 /// Servicio para gestionar el historial de viajes del conductor
-/// 
+///
 /// NOTA: Redundante con ConductorRemoteDataSource.
 /// Se mantiene por compatibilidad.
 class ConductorTripsService {
@@ -352,25 +367,32 @@ class ConductorTripsService {
 
       print('Fetching trips history: $url');
 
-      final response = await http.get(
-        url,
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-      ).timeout(
-        const Duration(seconds: 10),
-        onTimeout: () {
-          print('Request timeout after 10 seconds');
-          throw Exception('Tiempo de espera agotado. Por favor, intenta de nuevo.');
-        },
+      final response = await UserService.authorizedRequest(
+        (authHeaders) => http
+            .get(
+              url,
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                ...authHeaders,
+              },
+            )
+            .timeout(
+              const Duration(seconds: 10),
+              onTimeout: () {
+                print('Request timeout after 10 seconds');
+                throw Exception(
+                  'Tiempo de espera agotado. Por favor, intenta de nuevo.',
+                );
+              },
+            ),
       );
 
       print('Trips response status: ${response.statusCode}');
-      
+
       if (response.statusCode == 200) {
         print('Trips response body length: ${response.body.length}');
-        
+
         final Map<String, dynamic> data;
         try {
           data = json.decode(response.body) as Map<String, dynamic>;
@@ -384,17 +406,22 @@ class ConductorTripsService {
             'message': 'Error al procesar la respuesta del servidor',
           };
         }
-        
+
         if (data['success'] == true) {
           print('Processing viajes list...');
           final viajesData = data['viajes'];
-          
+
           if (viajesData == null) {
             print('Warning: viajes is null');
             return {
               'success': true,
               'viajes': <TripModel>[],
-              'pagination': PaginationModel(page: 1, limit: 20, total: 0, totalPages: 0),
+              'pagination': PaginationModel(
+                page: 1,
+                limit: 20,
+                total: 0,
+                totalPages: 0,
+              ),
               'message': data['message'] ?? 'No hay viajes disponibles',
             };
           }
@@ -418,11 +445,18 @@ class ConductorTripsService {
           PaginationModel pagination;
           try {
             pagination = data['pagination'] != null
-                ? PaginationModel.fromJson(data['pagination'] as Map<String, dynamic>)
+                ? PaginationModel.fromJson(
+                    data['pagination'] as Map<String, dynamic>,
+                  )
                 : PaginationModel(page: 1, limit: 20, total: 0, totalPages: 0);
           } catch (e) {
             print('Error parsing pagination: $e');
-            pagination = PaginationModel(page: 1, limit: 20, total: 0, totalPages: 0);
+            pagination = PaginationModel(
+              page: 1,
+              limit: 20,
+              total: 0,
+              totalPages: 0,
+            );
           }
 
           return {
@@ -465,21 +499,27 @@ class ConductorTripsService {
         '$_baseUrl/conductor/get_viaje_detalle.php?conductor_id=$conductorId&viaje_id=$tripId',
       );
 
-      final response = await http.get(
-        url,
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-      ).timeout(const Duration(seconds: 10));
+      final response = await UserService.authorizedRequest(
+        (authHeaders) => http
+            .get(
+              url,
+              headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                ...authHeaders,
+              },
+            )
+            .timeout(const Duration(seconds: 10)),
+      );
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
-        
-        if (data['success'] == true && data['viaje'] != null) {
+
+        final viaje = data['viaje'] ?? data['trip'];
+        if (data['success'] == true && viaje != null) {
           return {
             'success': true,
-            'viaje': TripModel.fromJson(data['viaje']),
+            'viaje': TripModel.fromJson(viaje),
             'message': 'Detalles obtenidos exitosamente',
           };
         } else {
@@ -496,10 +536,7 @@ class ConductorTripsService {
       }
     } catch (e) {
       print('Error en getTripDetails: $e');
-      return {
-        'success': false,
-        'message': 'Error de conexiÃ³n: $e',
-      };
+      return {'success': false, 'message': 'Error de conexiÃ³n: $e'};
     }
   }
 }

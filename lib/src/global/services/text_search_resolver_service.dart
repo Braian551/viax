@@ -3,9 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:latlong2/latlong.dart';
-import 'package:viax/src/core/network/network_request_executor.dart';
 
-import 'app_secrets_service.dart';
+import 'google_location_api.dart';
 import 'location_cache_service.dart';
 
 class TextSearchResolverResult {
@@ -21,8 +20,6 @@ class TextSearchResolverResult {
 }
 
 class TextSearchResolverService {
-  static const NetworkRequestExecutor _network = NetworkRequestExecutor();
-
   static const Set<String> _allowedTypes = {
     'bus_station',
     'transit_station',
@@ -51,24 +48,12 @@ class TextSearchResolverService {
       if (LocationCacheService.hasTextSearchPoiEntry(position)) {
         final cached =
             LocationCacheService.getTextSearchPoi<TextSearchResolverResult?>(
-          position,
-        );
+              position,
+            );
         debugPrint(
           '[TextSearchResolver] cache_hit key=$cacheKey latency_ms=${stopwatch.elapsedMilliseconds} result_count=0 chosen_place=${cached?.name ?? 'none'}',
         );
         return cached;
-      }
-
-      final apiKey = AppSecretsService.instance.googlePlacesApiKey;
-      if (apiKey.isEmpty) {
-        LocationCacheService.setTextSearchPoi<TextSearchResolverResult?>(
-          position,
-          null,
-        );
-        debugPrint(
-          '[TextSearchResolver] missing_api_key key=$cacheKey latency_ms=${stopwatch.elapsedMilliseconds} result_count=0 chosen_place=none',
-        );
-        return null;
       }
 
       final allCandidates = <Map<String, dynamic>>[];
@@ -76,22 +61,11 @@ class TextSearchResolverService {
       for (final template in _queryTemplates) {
         final query =
             '$template ${position.latitude.toStringAsFixed(6)},${position.longitude.toStringAsFixed(6)}';
-        final uri = Uri.https(
-          'maps.googleapis.com',
-          '/maps/api/place/textsearch/json',
-          {
-            'query': query,
-            'location': '${position.latitude},${position.longitude}',
-            'radius': _radiusMeters.toInt().toString(),
-            'language': language,
-            'key': apiKey,
-          },
-        );
-
-        final response = await _network.getJson(
-          url: uri,
-          timeout: const Duration(seconds: 8),
-        );
+        final response = await GoogleLocationApi.query('text', {
+          'location': '${position.latitude},${position.longitude}',
+          'language': language,
+          'query': query,
+        });
 
         if (!response.success || response.json == null) {
           continue;
@@ -230,8 +204,10 @@ double _haversineDistanceMeters({
   final sinDLat = math.sin(dLat / 2);
   final sinDLng = math.sin(dLng / 2);
 
-  final a = (sinDLat * sinDLat) +
-      (sinDLng * sinDLng *
+  final a =
+      (sinDLat * sinDLat) +
+      (sinDLng *
+          sinDLng *
           math.cos(_toRadians(lat1)) *
           math.cos(_toRadians(lat2)));
   final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));

@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/config/app_config.dart';
+import '../../../global/services/auth/user_service.dart';
 
 /// Servicio SSE con reconexión automática infinita para eventos de viaje.
 class TripSseService {
@@ -80,7 +81,7 @@ class TripSseService {
       query['since_signature'] = sinceSignature;
     }
 
-    final uri = Uri.parse('${AppConfig.baseUrl}/sse/trip_updates.php').replace(
+    final uri = Uri.parse('${AppConfig.baseUrl}/user/stream_trip_updates.php').replace(
       queryParameters: query,
     );
 
@@ -89,8 +90,20 @@ class TripSseService {
 
     final request = await _client!.getUrl(uri);
     request.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
+    for (final entry in (await UserService.sessionAuthorizationHeaders()).entries) {
+      request.headers.set(entry.key, entry.value);
+    }
 
-    final response = await request.close();
+    var response = await request.close();
+    if (response.statusCode == 401 && await UserService.refreshAuthorization()) {
+      await response.drain();
+      final retryRequest = await _client!.getUrl(uri);
+      retryRequest.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
+      for (final entry in (await UserService.sessionAuthorizationHeaders()).entries) {
+        retryRequest.headers.set(entry.key, entry.value);
+      }
+      response = await retryRequest.close();
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw HttpException('SSE status ${response.statusCode}', uri: uri);
     }

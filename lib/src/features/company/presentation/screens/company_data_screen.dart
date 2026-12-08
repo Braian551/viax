@@ -866,15 +866,18 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
       canTapOnHeader: true,
       backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
       headerBuilder: (context, isExpanded) {
-        return ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-          leading: Icon(icon, color: AppColors.primary),
-          title: Text(
-            title,
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              color: isDark ? Colors.white : AppColors.lightTextPrimary,
+        return Material(
+          type: MaterialType.transparency,
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            leading: Icon(icon, color: AppColors.primary),
+            title: Text(
+              title,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: isDark ? Colors.white : AppColors.lightTextPrimary,
+              ),
             ),
           ),
         );

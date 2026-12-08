@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:viax/src/core/config/app_config.dart';
+import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/core/network/app_network_exception.dart';
 import 'package:viax/src/core/network/connectivity_service.dart';
 
@@ -19,7 +21,11 @@ class NetworkRequestResult {
   });
 
   factory NetworkRequestResult.ok(Map<String, dynamic> json, int statusCode) {
-    return NetworkRequestResult._(success: true, json: json, statusCode: statusCode);
+    return NetworkRequestResult._(
+      success: true,
+      json: json,
+      statusCode: statusCode,
+    );
   }
 
   factory NetworkRequestResult.fail(
@@ -47,7 +53,9 @@ class NetworkRequestExecutor {
     bool requireDataPayload = false,
   }) async {
     return _execute(
-      request: () => http.get(url, headers: headers),
+      url: url,
+      request: (requestHeaders) => http.get(url, headers: requestHeaders),
+      headers: headers,
       timeout: timeout,
       requireDataPayload: requireDataPayload,
     );
@@ -61,7 +69,10 @@ class NetworkRequestExecutor {
     bool requireDataPayload = false,
   }) async {
     return _execute(
-      request: () => http.post(url, headers: headers, body: body),
+      url: url,
+      request: (requestHeaders) =>
+          http.post(url, headers: requestHeaders, body: body),
+      headers: headers,
       timeout: timeout,
       requireDataPayload: requireDataPayload,
     );
@@ -75,7 +86,10 @@ class NetworkRequestExecutor {
     bool requireDataPayload = false,
   }) async {
     return _execute(
-      request: () => http.put(url, headers: headers, body: body),
+      url: url,
+      request: (requestHeaders) =>
+          http.put(url, headers: requestHeaders, body: body),
+      headers: headers,
       timeout: timeout,
       requireDataPayload: requireDataPayload,
     );
@@ -89,14 +103,20 @@ class NetworkRequestExecutor {
     bool requireDataPayload = false,
   }) async {
     return _execute(
-      request: () => http.delete(url, headers: headers, body: body),
+      url: url,
+      request: (requestHeaders) =>
+          http.delete(url, headers: requestHeaders, body: body),
+      headers: headers,
       timeout: timeout,
       requireDataPayload: requireDataPayload,
     );
   }
 
   Future<NetworkRequestResult> _execute({
-    required Future<http.Response> Function() request,
+    required Uri url,
+    required Future<http.Response> Function(Map<String, String> headers)
+    request,
+    Map<String, String>? headers,
     required Duration timeout,
     required bool requireDataPayload,
   }) async {
@@ -111,7 +131,16 @@ class NetworkRequestExecutor {
         );
       }
 
-      final response = await request().timeout(timeout);
+      var response = await request(
+        await _sessionHeaders(url, headers),
+      ).timeout(timeout);
+      if (response.statusCode == 401 &&
+          _isViaxHost(url) &&
+          await UserService.refreshAuthorization()) {
+        response = await request(
+          await _sessionHeaders(url, headers),
+        ).timeout(timeout);
+      }
 
       Map<String, dynamic>? json;
       if (response.body.trim().isNotEmpty) {
@@ -165,7 +194,8 @@ class NetworkRequestExecutor {
         );
       }
 
-      if (requireDataPayload && (!json.containsKey('data') || json['data'] == null)) {
+      if (requireDataPayload &&
+          (!json.containsKey('data') || json['data'] == null)) {
         return NetworkRequestResult.fail(
           AppNetworkException(
             type: AppNetworkErrorType.noData,
@@ -183,5 +213,27 @@ class NetworkRequestExecutor {
     } catch (e) {
       return NetworkRequestResult.fail(AppNetworkException.fromError(e));
     }
+  }
+
+  Future<Map<String, String>> _sessionHeaders(
+    Uri url,
+    Map<String, String>? headers,
+  ) async {
+    final merged = <String, String>{...?headers};
+    final hasAuthorization = merged.keys.any(
+      (key) => key.toLowerCase() == 'authorization',
+    );
+    if (!hasAuthorization && _isViaxHost(url)) {
+      merged.addAll(await UserService.sessionAuthorizationHeaders());
+    }
+    return merged;
+  }
+
+  bool _isViaxHost(Uri url) {
+    final viaxHosts = AppConfig.baseUrlCandidates
+        .map((candidate) => Uri.tryParse(candidate)?.host)
+        .whereType<String>()
+        .toSet();
+    return viaxHosts.contains(url.host);
   }
 }

@@ -7,6 +7,8 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:viax/src/core/config/app_config.dart';
 import 'package:viax/src/core/error/exceptions.dart';
+import 'package:viax/src/global/services/auth/user_service.dart';
+import '../../services/company_session_http.dart';
 
 abstract class CompanyRemoteDataSource {
   Future<List<Map<String, dynamic>>> getDrivers(dynamic empresaId);
@@ -82,10 +84,7 @@ class CompanyRemoteDataSourceImpl implements CompanyRemoteDataSource {
         '${AppConfig.baseUrl}/empresa/profile.php?id=$empresaId',
       );
       print('DEBUG: Fetching company profile from $url');
-      final response = await client.get(
-        url,
-        headers: {'Accept': 'application/json'},
-      );
+      final response = await CompanySessionHttp.get(url, client: client);
       
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -116,6 +115,7 @@ class CompanyRemoteDataSourceImpl implements CompanyRemoteDataSource {
       if (logoFile != null) {
         // Use MultipartRequest
         final request = http.MultipartRequest('POST', url);
+        request.headers.addAll(await UserService.sessionAuthorizationHeaders());
         
         // Add fields
         data.forEach((key, value) {
@@ -153,7 +153,10 @@ class CompanyRemoteDataSourceImpl implements CompanyRemoteDataSource {
         
         final response = await client.post(
           url,
-          headers: {'Content-Type': 'application/json'},
+          headers: {
+            'Content-Type': 'application/json',
+            ...await UserService.sessionAuthorizationHeaders(),
+          },
           body: json.encode(bodyData),
         );
 
@@ -181,10 +184,7 @@ class CompanyRemoteDataSourceImpl implements CompanyRemoteDataSource {
       final url = Uri.parse(
         '${AppConfig.baseUrl}/company/dashboard_stats.php?empresa_id=$empresaId&periodo=$periodo',
       );
-      final response = await client.get(
-        url,
-        headers: {'Accept': 'application/json'},
-      );
+      final response = await CompanySessionHttp.get(url, client: client);
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -208,10 +208,7 @@ class CompanyRemoteDataSourceImpl implements CompanyRemoteDataSource {
       final url = Uri.parse(
         '${AppConfig.baseUrl}/company/drivers.php?empresa_id=$empresaId',
       );
-      final response = await client.get(
-        url,
-        headers: {'Accept': 'application/json'},
-      );
+      final response = await CompanySessionHttp.get(url, client: client);
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -237,15 +234,14 @@ class CompanyRemoteDataSourceImpl implements CompanyRemoteDataSource {
       final url = Uri.parse(
         '${AppConfig.baseUrl}/company/pricing.php?empresa_id=$empresaId',
       );
-      final response = await client.get(
-        url,
-        headers: {'Accept': 'application/json'},
-      );
+      final response = await CompanySessionHttp.get(url, client: client);
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         if (data['success'] == true) {
-          return List<Map<String, dynamic>>.from(data['data'] ?? []);
+          final payload = data['data'];
+          final prices = payload is Map ? payload['precios'] : payload;
+          return List<Map<String, dynamic>>.from(prices ?? []);
         }
         throw ServerException(data['message'] ?? 'Error al obtener tarifas');
       }
@@ -302,10 +298,7 @@ class CompanyRemoteDataSourceImpl implements CompanyRemoteDataSource {
       }
       url += '&page=$page&per_page=$perPage';
 
-      final response = await client.get(
-        Uri.parse(url),
-        headers: {'Accept': 'application/json'},
-      );
+      final response = await CompanySessionHttp.get(Uri.parse(url), client: client);
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -373,10 +366,7 @@ class CompanyRemoteDataSourceImpl implements CompanyRemoteDataSource {
       final url = Uri.parse(
         '${AppConfig.baseUrl}/company/reports.php?action=overview&empresa_id=$empresaId&periodo=$periodo',
       );
-      final response = await client.get(
-        url,
-        headers: {'Accept': 'application/json'},
-      );
+      final response = await CompanySessionHttp.get(url, client: client);
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -398,10 +388,7 @@ class CompanyRemoteDataSourceImpl implements CompanyRemoteDataSource {
       final url = Uri.parse(
         '${AppConfig.baseUrl}/empresa/settings.php?action=get_settings&empresa_id=$empresaId',
       );
-      final response = await client.get(
-        url,
-        headers: {'Accept': 'application/json'},
-      );
+      final response = await CompanySessionHttp.get(url, client: client);
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -430,7 +417,10 @@ class CompanyRemoteDataSourceImpl implements CompanyRemoteDataSource {
 
       final response = await client.post(
         url,
-        headers: {'Content-Type': 'application/json'},
+        headers: {
+            'Content-Type': 'application/json',
+            ...await UserService.sessionAuthorizationHeaders(),
+          },
         body: json.encode(bodyData),
       );
 

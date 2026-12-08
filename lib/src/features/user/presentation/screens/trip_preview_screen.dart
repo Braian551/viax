@@ -73,6 +73,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
 
   // Estado para indicar que no hay vehículos disponibles
   bool _noVehiclesAvailable = false;
+  bool _companyAvailabilityFailed = false;
   String? _noVehiclesMessage;
   int _nearbyDriversInLargeRadius = 0;
 
@@ -831,9 +832,11 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
       final start = widget.origin;
       final double distanciaKm = route.distanceKm;
       final int duracionMin = route.durationMinutes.ceil();
+      final pickupMunicipality = widget.origin.municipality?.trim();
       final municipio =
-          widget.origin.municipality ??
-          widget.destination.municipality ??
+          (pickupMunicipality?.isNotEmpty == true
+              ? pickupMunicipality
+              : null) ??
           CompanyVehicleService.extractMunicipalityFromAddress(
             widget.origin.address,
           ) ??
@@ -847,8 +850,9 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
           setState(() {
             _nearbyDriversInLargeRadius = 0;
             _noVehiclesAvailable = true;
+            _companyAvailabilityFailed = false;
             _noVehiclesMessage =
-                'No hay empresas disponibles cerca de tu punto de origen';
+                'No pudimos identificar el municipio de origen';
             _vehicles = [];
             _vehicleQuotes.clear();
           });
@@ -874,73 +878,6 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
       if (response.success && response.vehiculosDisponibles.isNotEmpty) {
         debugPrint('🔍 TripPreviewScreen: Got valid vehicle response');
 
-        // Normalizar texto para comparación robusta (sin tildes, minúsculas)
-        String normalize(String? text) {
-          if (text == null) return '';
-          return text
-              .toLowerCase()
-              .replaceAll(RegExp(r'[áàäâ]'), 'a')
-              .replaceAll(RegExp(r'[éèëê]'), 'e')
-              .replaceAll(RegExp(r'[íìïî]'), 'i')
-              .replaceAll(RegExp(r'[óòöô]'), 'o')
-              .replaceAll(RegExp(r'[úùüû]'), 'u')
-              .replaceAll('ñ', 'n');
-        }
-
-        final normalizedMunicipio = normalize(municipio);
-        const maxDriverDistanceKm = 35.0;
-
-        // Resolver detalles de empresa una sola vez evita repetir búsquedas por ID.
-        final companyDetailsMap = {for (var e in response.empresas) e.id: e};
-
-        // Filtrar por municipio y distancia mantiene la lista alineada con la
-        // zona real donde se encuentra el usuario.
-        final filteredVehicles = <AvailableVehicleType>[];
-        for (var v in response.vehiculosDisponibles) {
-          final exactMunicipioCompanies = <CompanyVehicleOption>[];
-
-          for (final e in v.empresas) {
-            final details = companyDetailsMap[e.id];
-            final companyMunicipio = details?.municipio;
-
-            final driverDistanceKm = e.distanciaConductorKm;
-            if (driverDistanceKm != null &&
-                driverDistanceKm > maxDriverDistanceKm) {
-              continue;
-            }
-
-            if (companyMunicipio == null || companyMunicipio.trim().isEmpty) {
-              if (driverDistanceKm != null &&
-                  driverDistanceKm <= maxDriverDistanceKm) {
-                exactMunicipioCompanies.add(e);
-              }
-              continue;
-            }
-
-            final companyMun = normalize(companyMunicipio);
-            if (companyMun == normalizedMunicipio) {
-              exactMunicipioCompanies.add(e);
-            }
-          }
-          final availableCompanies = exactMunicipioCompanies;
-
-          if (availableCompanies.isNotEmpty) {
-            if (v.empresaRecomendada != null &&
-                availableCompanies.contains(v.empresaRecomendada)) {
-              availableCompanies.remove(v.empresaRecomendada);
-              availableCompanies.insert(0, v.empresaRecomendada!);
-            }
-
-            filteredVehicles.add(
-              AvailableVehicleType(
-                tipo: v.tipo,
-                nombre: v.nombre,
-                empresas: availableCompanies,
-              ),
-            );
-          }
-        }
-
         String normalizeVehicleType(String type) {
           final t = type.trim().toLowerCase();
           if (t == 'moto_taxi' || t == 'moto taxi') return 'mototaxi';
@@ -963,52 +900,11 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
           }
         }
 
-        final effectiveVehicles = List<AvailableVehicleType>.from(
-          filteredVehicles,
-        );
-
-        final hasMototaxi = effectiveVehicles.any(
-          (v) => normalizeVehicleType(v.tipo) == 'mototaxi',
-        );
-
-        if (!hasMototaxi) {
-          AvailableVehicleType? motoSource;
-          for (final v in effectiveVehicles) {
-            if (normalizeVehicleType(v.tipo) == 'moto' &&
-                v.empresas.isNotEmpty) {
-              motoSource = v;
-              break;
-            }
-          }
-
-          if (motoSource != null) {
-            effectiveVehicles.add(
-              AvailableVehicleType(
-                tipo: 'mototaxi',
-                nombre: 'Mototaxi',
-                empresas: List<CompanyVehicleOption>.from(motoSource.empresas),
-              ),
-            );
-            debugPrint(
-              '🛠️ Fallback UI: se agrega mototaxi usando empresas de moto para mantener visibilidad en el drag',
-            );
-          }
-        }
+        final effectiveVehicles = response.vehiculosDisponibles.toList();
 
         effectiveVehicles.sort(
           (a, b) => vehiclePriority(a.tipo).compareTo(vehiclePriority(b.tipo)),
         );
-
-        if (effectiveVehicles.isEmpty) {
-          setState(() {
-            _noVehiclesAvailable = true;
-            _noVehiclesMessage =
-                'No hay conductores disponibles cerca de tu ubicación';
-            _vehicles = [];
-            _vehicleQuotes.clear();
-          });
-          return;
-        }
 
         _vehicles = _mapToVehicleInfo(effectiveVehicles);
 
@@ -1052,11 +948,14 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
 
         setState(() {
           _noVehiclesAvailable = false;
+          _companyAvailabilityFailed = false;
           _noVehiclesMessage = null;
         });
       } else {
         String message;
-        if (!response.hasEmpresas) {
+        if (!response.success) {
+          message = 'No pudimos consultar la disponibilidad';
+        } else if (!response.hasEmpresas) {
           message = 'No hay empresas de transporte en esta zona';
         } else if (!response.hasVehicles) {
           message = 'No hay vehículos disponibles en esta zona';
@@ -1069,17 +968,21 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
           _noVehiclesAvailable = true;
           _nearbyDriversInLargeRadius = response.totalConductoresCerca;
           _noVehiclesMessage = message;
+          _companyAvailabilityFailed = !response.success;
           _vehicles = [];
           _vehicleQuotes.clear();
         });
       }
     } catch (e) {
       debugPrint('Error loading company vehicles: $e');
+      if (!mounted) return;
       setState(() {
         _nearbyDriversInLargeRadius = 0;
         _noVehiclesAvailable = true;
-        _noVehiclesMessage = 'Error al buscar vehículos disponibles';
+        _noVehiclesMessage = 'No pudimos consultar la disponibilidad';
+        _companyAvailabilityFailed = true;
         _vehicles = [];
+        _vehicleQuotes.clear();
       });
     } finally {
       _isLoadingCompanyVehicles = false;
@@ -1930,6 +1833,9 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
                       currentSheetSize: currentSheetSize,
                       noVehiclesAvailable: _noVehiclesAvailable,
                       noVehiclesMessage: _noVehiclesMessage,
+                      onRetryAvailability: _companyAvailabilityFailed
+                          ? () => _refreshVehicleOptions(trigger: 'retry')
+                          : null,
                       isLoading: _isLoadingQuote || _isRefreshingVehicleOptions,
                       lockDrag: widget.temporaryBoatMode,
                       modeLabel: widget.temporaryBoatMode

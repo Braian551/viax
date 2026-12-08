@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../../core/config/app_config.dart';
+import '../../../global/services/auth/user_service.dart';
 
 class TripRequestSearchService {
   static Timer? _searchTimer;
@@ -307,13 +308,15 @@ class TripRequestSearchService {
     for (final base in AppConfig.baseUrlCandidates) {
       final url = Uri.parse('$base$path');
       try {
-        final response = await http
-            .post(
-              url,
-              headers: {'Content-Type': 'application/json'},
-              body: jsonEncode(body),
-            )
-            .timeout(timeout);
+        final response = await UserService.authorizedRequest(
+          (authHeaders) => http
+              .post(
+                url,
+                headers: {'Content-Type': 'application/json', ...authHeaders},
+                body: jsonEncode(body),
+              )
+              .timeout(timeout),
+        );
 
         AppConfig.rememberWorkingBaseUrl(base);
         return response;

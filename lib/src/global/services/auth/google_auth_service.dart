@@ -7,7 +7,7 @@ import 'package:viax/src/core/network/app_network_exception.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
 
 /// Servicio para autenticación con Google OAuth
-/// 
+///
 /// Implementa flujo de autenticación nativo con Google Sign-In SDK
 /// compatible con Android, iOS y Web.
 class GoogleAuthService {
@@ -17,13 +17,13 @@ class GoogleAuthService {
   // Este es el client ID del tipo "Web application" de Google Cloud Console
   // Se usa para obtener el id_token que el backend puede verificar
   static String? _cachedWebClientId;
-  
+
   /// Obtiene el Web Client ID desde el backend o usa el fallback
   static Future<String> _getWebClientId() async {
     if (_cachedWebClientId != null) {
       return _cachedWebClientId!;
     }
-    
+
     try {
       final result = await _network.getJson(
         url: Uri.parse('${AppConfig.authServiceUrl}/google/client_config.php'),
@@ -33,7 +33,9 @@ class GoogleAuthService {
 
       if (result.success && result.json != null) {
         final data = result.json!;
-        if (data['success'] == true && data['config'] != null && data['config']['web_client_id'] != null) {
+        if (data['success'] == true &&
+            data['config'] != null &&
+            data['config']['web_client_id'] != null) {
           _cachedWebClientId = data['config']['web_client_id'].toString();
           debugPrint('Web Client ID cargado desde backend');
           return _cachedWebClientId!;
@@ -42,26 +44,23 @@ class GoogleAuthService {
     } catch (e) {
       debugPrint('Error cargando config de Google: $e');
     }
-    
+
     // Fallback hardcodeado (por si el backend no está disponible)
     // Web Client ID del proyecto viax-81a5e
-    _cachedWebClientId = '879318355876-ii7g05sqsun2fijeqe9mik186a3fbisb.apps.googleusercontent.com';
+    _cachedWebClientId =
+        '879318355876-ii7g05sqsun2fijeqe9mik186a3fbisb.apps.googleusercontent.com';
     return _cachedWebClientId!;
   }
-  
+
   /// Crea instancia de Google Sign-In con el client ID configurado
   static Future<GoogleSignIn> _getGoogleSignIn() async {
     final webClientId = await _getWebClientId();
     return GoogleSignIn(
-      scopes: [
-        'email',
-        'profile',
-        'openid',
-      ],
+      scopes: ['email', 'profile', 'openid'],
       serverClientId: webClientId,
     );
   }
-  
+
   /// Inicia sesión con Google usando el SDK nativo
   /// Retorna un Map con la información del usuario si es exitoso
   static Future<Map<String, dynamic>> signInWithGoogle({
@@ -70,13 +69,13 @@ class GoogleAuthService {
     try {
       // Obtener instancia de Google Sign-In
       final googleSignIn = await _getGoogleSignIn();
-      
+
       // Cerrar sesión previa si existe (para permitir cambiar de cuenta)
       await googleSignIn.signOut();
-      
+
       // Iniciar flujo de Google Sign-In
       final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
-      
+
       if (googleUser == null) {
         // Usuario canceló el login
         return {
@@ -85,72 +84,51 @@ class GoogleAuthService {
           'cancelled': true,
         };
       }
-      
-      debugPrint('Google Sign-In exitoso: ${googleUser.email}');
-      
+
       // Obtener tokens de autenticación
-      final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
-      
+      final GoogleSignInAuthentication googleAuth =
+          await googleUser.authentication;
+
       final String? idToken = googleAuth.idToken;
-      final String? accessToken = googleAuth.accessToken;
-      
+
       debugPrint('ID Token obtenido: ${idToken != null ? 'Sí' : 'No'}');
-      debugPrint('Access Token obtenido: ${accessToken != null ? 'Sí' : 'No'}');
-      
-      if (idToken == null && accessToken == null) {
+
+      if (idToken == null || idToken.isEmpty) {
         return {
           'success': false,
           'message': 'No se pudo obtener el token de autenticación',
         };
       }
-      
+
       // Enviar token al backend para verificación y registro/login
       final result = await _sendTokenToBackend(
         idToken: idToken,
-        accessToken: accessToken,
         deviceUuid: deviceUuid,
       );
 
       if (result['success'] != true) {
-        return {
-          ...result,
-          'email': googleUser.email,
-          if (idToken != null) 'id_token': idToken,
-          if (accessToken != null) 'access_token': accessToken,
-        };
+        return {...result, 'email': googleUser.email, 'id_token': idToken};
       }
-      
+
       return result;
-      
     } catch (e) {
       debugPrint('Error en Google Sign-In: $e');
       final networkError = AppNetworkException.fromError(e);
-      return {
-        'success': false,
-        'message': networkError.userMessage,
-      };
+      return {'success': false, 'message': networkError.userMessage};
     }
   }
-  
+
   /// Envía el token al backend para verificación
   static Future<Map<String, dynamic>> _sendTokenToBackend({
-    String? idToken,
-    String? accessToken,
+    required String idToken,
     String? deviceUuid,
   }) async {
     try {
-      final Map<String, dynamic> body = {};
-      
-      if (idToken != null) {
-        body['id_token'] = idToken;
-      }
-      if (accessToken != null) {
-        body['access_token'] = accessToken;
-      }
+      final body = <String, dynamic>{'id_token': idToken};
       if (deviceUuid != null) {
         body['device_uuid'] = deviceUuid;
       }
-      
+
       final result = await _network.postJson(
         url: Uri.parse('${AppConfig.authServiceUrl}/google/callback.php'),
         headers: {
@@ -185,7 +163,10 @@ class GoogleAuthService {
             'user': user,
             'session_data': sessionData,
             'is_new_user': userData['is_new_user'] ?? false,
-            'requires_phone': userData['requires_phone'] ?? user?['requiere_telefono'] ?? false,
+            'requires_phone':
+                userData['requires_phone'] ??
+                user?['requiere_telefono'] ??
+                false,
             'error_code': data['error_code']?.toString(),
             'data': userData,
           };
@@ -193,7 +174,10 @@ class GoogleAuthService {
 
         return {
           'success': false,
-          'message': data['message']?.toString() ?? result.error?.userMessage ?? 'No fue posible validar tu cuenta de Google.',
+          'message':
+              data['message']?.toString() ??
+              result.error?.userMessage ??
+              'No fue posible validar tu cuenta de Google.',
           'error_code': data['error_code']?.toString(),
           'data': data['data'],
         };
@@ -202,7 +186,9 @@ class GoogleAuthService {
       if (!result.success) {
         return {
           'success': false,
-          'message': result.error?.userMessage ?? 'No fue posible validar tu cuenta de Google.',
+          'message':
+              result.error?.userMessage ??
+              'No fue posible validar tu cuenta de Google.',
         };
       }
 
@@ -213,13 +199,10 @@ class GoogleAuthService {
     } catch (e) {
       debugPrint('Error enviando token al backend: $e');
       final networkError = AppNetworkException.fromError(e);
-      return {
-        'success': false,
-        'message': networkError.userMessage,
-      };
+      return {'success': false, 'message': networkError.userMessage};
     }
   }
-  
+
   /// Cierra la sesión de Google
   static Future<void> signOut() async {
     try {
@@ -229,13 +212,13 @@ class GoogleAuthService {
       debugPrint('Error cerrando sesión de Google: $e');
     }
   }
-  
+
   /// Verifica si hay una sesión de Google activa
   static Future<bool> isSignedIn() async {
     final googleSignIn = await _getGoogleSignIn();
     return await googleSignIn.isSignedIn();
   }
-  
+
   /// Actualiza el número de teléfono del usuario
   /// Requerido después del registro con Google si no tiene teléfono
   static Future<Map<String, dynamic>> updatePhone({
@@ -243,16 +226,22 @@ class GoogleAuthService {
     required String phone,
   }) async {
     try {
+      final session = await UserService.getSavedSession();
+      final token = session?['access_token']?.toString();
+      if (token == null || token.isEmpty) {
+        return {
+          'success': false,
+          'message': 'Vuelve a iniciar sesión para completar tu teléfono.',
+        };
+      }
       final result = await _network.postJson(
         url: Uri.parse('${AppConfig.authServiceUrl}/update_phone.php'),
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
+          'Authorization': 'Bearer $token',
         },
-        body: jsonEncode({
-          'user_id': userId,
-          'phone': phone,
-        }),
+        body: jsonEncode({'user_id': userId, 'phone': phone}),
         timeout: AppConfig.connectionTimeout,
         requireDataPayload: false,
       );
@@ -260,7 +249,9 @@ class GoogleAuthService {
       if (!result.success || result.json == null) {
         return {
           'success': false,
-          'message': result.error?.userMessage ?? 'No pudimos actualizar tu teléfono. Intenta nuevamente.',
+          'message':
+              result.error?.userMessage ??
+              'No pudimos actualizar tu teléfono. Intenta nuevamente.',
         };
       }
 
@@ -288,42 +279,41 @@ class GoogleAuthService {
 
       return {
         'success': false,
-        'message': data['message'] ?? 'No pudimos actualizar tu teléfono. Intenta nuevamente.',
+        'message':
+            data['message'] ??
+            'No pudimos actualizar tu teléfono. Intenta nuevamente.',
       };
     } catch (e) {
       debugPrint('Error actualizando teléfono: $e');
       final networkError = AppNetworkException.fromError(e);
-      return {
-        'success': false,
-        'message': networkError.userMessage,
-      };
+      return {'success': false, 'message': networkError.userMessage};
     }
   }
-  
+
   /// Verifica si el usuario actual necesita ingresar su teléfono
   static Future<bool> checkRequiresPhone() async {
     try {
       final session = await UserService.getSavedSession();
       if (session == null) return false;
-      
+
       // Si ya tiene teléfono en la sesión local, no requiere
-      if (session['telefono'] != null && 
+      if (session['telefono'] != null &&
           session['telefono'].toString().isNotEmpty) {
         return false;
       }
-      
+
       // Verificar en el servidor
       final profile = await UserService.getProfile(
         userId: session['id'] as int?,
         email: session['email'] as String?,
       );
-      
+
       if (profile != null && profile['user'] != null) {
         final user = profile['user'];
         final telefono = user['telefono'];
         return telefono == null || telefono.toString().isEmpty;
       }
-      
+
       return true;
     } catch (e) {
       debugPrint('Error verificando teléfono requerido: $e');

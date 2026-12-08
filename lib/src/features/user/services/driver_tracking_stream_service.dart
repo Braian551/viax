@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../../../core/config/app_config.dart';
+import '../../../global/services/auth/user_service.dart';
 
 class DriverTrackingEvent {
   DriverTrackingEvent({required this.event, required this.payload});
@@ -29,9 +30,29 @@ class DriverTrackingStreamService {
         '${AppConfig.baseUrl}/user/stream_trip_updates.php',
       ).replace(queryParameters: {'trip_id': '$tripId', 'wait_seconds': '35'});
 
-      final request = await _client!.getUrl(uri);
-      request.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
-      final response = await request.close();
+      Future<HttpClientResponse> openAuthorizedSse() async {
+        var request = await _client!.getUrl(uri);
+        request.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
+        for (final entry
+            in (await UserService.sessionAuthorizationHeaders()).entries) {
+          request.headers.set(entry.key, entry.value);
+        }
+        var response = await request.close();
+        if (response.statusCode == 401 &&
+            await UserService.refreshAuthorization()) {
+          await response.drain();
+          request = await _client!.getUrl(uri);
+          request.headers.set(HttpHeaders.acceptHeader, 'text/event-stream');
+          for (final entry
+              in (await UserService.sessionAuthorizationHeaders()).entries) {
+            request.headers.set(entry.key, entry.value);
+          }
+          response = await request.close();
+        }
+        return response;
+      }
+
+      final response = await openAuthorizedSse();
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw HttpException('SSE status ${response.statusCode}', uri: uri);
       }

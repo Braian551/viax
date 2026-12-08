@@ -6,8 +6,10 @@ import 'package:latlong2/latlong.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/config/app_config.dart';
+import '../../features/user/data/local/search_history_service.dart';
 import '../models/simple_location.dart';
 import 'auth/user_service.dart';
+import 'app_secrets_service.dart';
 import 'google_places_service.dart';
 import 'mapbox_service.dart';
 
@@ -78,6 +80,17 @@ class LocationSuggestionService {
     // Generar session token si no existe
     _currentSessionToken ??= _uuid.v4();
 
+    if (!AppSecretsService.instance.googlePlacesAvailable) {
+      debugPrint(
+        'LocationSuggestionService: Google Places proxy unavailable; using Mapbox suggestions.',
+      );
+      return _searchMapboxSuggestions(
+        query: query,
+        limit: limit,
+        referencePoint: distanceRef,
+      );
+    }
+
     try {
       // Usar Google Places Autocomplete
       final places = await GooglePlacesService.searchPlaces(
@@ -92,7 +105,14 @@ class LocationSuggestionService {
       debugPrint('GooglePlaces returned ${places.length} results for "$query"');
 
       if (places.isEmpty) {
-        return [];
+        debugPrint(
+          'LocationSuggestionService: Google Places returned no results; trying Mapbox.',
+        );
+        return await _searchMapboxSuggestions(
+          query: query,
+          limit: limit,
+          referencePoint: distanceRef,
+        );
       }
 
       // Convertir GooglePlace a SimpleLocation SIN obtener detalles (más rápido)
@@ -137,6 +157,62 @@ class LocationSuggestionService {
             place.placeId, // Guardar el placeId para obtener detalles después
       );
     }).toList();
+  }
+
+  Future<List<SimpleLocation>> _searchMapboxSuggestions({
+    required String query,
+    required int limit,
+    required LatLng? referencePoint,
+  }) async {
+    final places = await MapboxService.searchPlaces(
+      query: query,
+      proximity: referencePoint,
+      limit: limit.clamp(1, 10),
+      types: const ['poi', 'address', 'place', 'locality', 'neighborhood'],
+      country: countryCode,
+    );
+
+    final results = places.map((place) {
+      final parts = place.placeName
+          .split(',')
+          .map((part) => part.trim())
+          .toList();
+      final distanceKm = referencePoint == null
+          ? null
+          : const Distance().as(
+              LengthUnit.Kilometer,
+              referencePoint,
+              place.coordinates,
+            );
+
+      return SimpleLocation(
+        latitude: place.coordinates.latitude,
+        longitude: place.coordinates.longitude,
+        address: place.placeName,
+        placeName: place.text,
+        subtitle: parts.length > 1 ? parts.skip(1).join(', ') : '',
+        distanceKm: distanceKm,
+        placeType: place.placeType ?? 'address',
+        sourceType: 'search',
+      );
+    }).toList();
+
+    if (referencePoint != null) {
+      results.sort((a, b) {
+        return (a.distanceKm ?? double.infinity).compareTo(
+          b.distanceKm ?? double.infinity,
+        );
+      });
+    }
+
+    final limitedResults = results.take(limit).toList();
+    if (limitedResults.isNotEmpty) {
+      final cacheKey =
+          '${query.toLowerCase()}_${referencePoint?.latitude}_${referencePoint?.longitude}_${countryCode}_$limit';
+      _addToCache(cacheKey, limitedResults);
+    }
+    debugPrint('Mapbox returned ${limitedResults.length} results for "$query"');
+    return limitedResults;
   }
 
   /// Obtener los detalles completos (coordenadas) de un lugar seleccionado
@@ -200,6 +276,8 @@ class LocationSuggestionService {
     final userId = await _resolveUserId();
     if (userId == null || userId <= 0) return [];
 
+    final local = await _getLocalRecents(userId);
+    final fallback = _dedupeAndLimitRecents(local, limit: limit);
     try {
       final uri = Uri.parse('${AppConfig.baseUrl}/user/get_recent_searches.php')
           .replace(
@@ -208,14 +286,17 @@ class LocationSuggestionService {
               '_ts': DateTime.now().millisecondsSinceEpoch.toString(),
             },
           );
-      final response = await http
-          .get(uri, headers: {'Content-Type': 'application/json'})
-          .timeout(const Duration(seconds: 8));
+      final response = await UserService.authorizedRequest(
+        (headers) => http
+            .get(uri, headers: {'Content-Type': 'application/json', ...headers})
+            .timeout(const Duration(seconds: 8)),
+      );
 
-      if (response.statusCode != 200) return [];
+      if (response.statusCode != 200) return fallback;
 
       final data = jsonDecode(response.body);
-      if (data is! Map<String, dynamic> || data['success'] != true) return [];
+      if (data is! Map<String, dynamic> || data['success'] != true)
+        return fallback;
 
       final rows =
           (data['recent_searches'] as List<dynamic>?) ??
@@ -247,7 +328,28 @@ class LocationSuggestionService {
           .whereType<SimpleLocation>()
           .toList();
 
-      return _dedupeAndLimitRecents(parsed, limit: limit);
+      return _dedupeAndLimitRecents([...local, ...parsed], limit: limit);
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  Future<List<SimpleLocation>> _getLocalRecents(int userId) async {
+    try {
+      final history = await SearchHistoryService(
+        userId: userId,
+      ).getRecentSearches();
+      return history.map((item) {
+        final parts = item.address.split(',');
+        return SimpleLocation(
+          latitude: item.lat,
+          longitude: item.lng,
+          address: item.address,
+          placeName: parts.first.trim(),
+          subtitle: parts.skip(1).join(',').trim(),
+          placeType: 'recent',
+        );
+      }).toList();
     } catch (_) {
       return [];
     }
@@ -325,6 +427,14 @@ class LocationSuggestionService {
     if (userId == null || userId <= 0) return;
 
     try {
+      await SearchHistoryService(
+        userId: userId,
+      ).saveSearch(location.address, location.latitude, location.longitude);
+    } catch (_) {
+      // La sincronización sigue disponible si falla el almacenamiento local.
+    }
+
+    try {
       final payload = {
         'user_id': userId,
         'place_name': location.displayName,
@@ -333,13 +443,15 @@ class LocationSuggestionService {
         'place_lng': location.longitude,
       };
 
-      await http
-          .post(
-            Uri.parse('${AppConfig.baseUrl}/user/save_recent_search.php'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode(payload),
-          )
-          .timeout(const Duration(seconds: 8));
+      await UserService.authorizedRequest(
+        (headers) => http
+            .post(
+              Uri.parse('${AppConfig.baseUrl}/user/save_recent_search.php'),
+              headers: {'Content-Type': 'application/json', ...headers},
+              body: jsonEncode(payload),
+            )
+            .timeout(const Duration(seconds: 8)),
+      );
     } catch (_) {
       // No bloquear UX por fallas de red en sincronización de recientes.
     }

@@ -565,7 +565,7 @@ class UserDetailsSheet extends StatelessWidget {
 /// Sheet para editar usuario
 class UserEditSheet extends StatefulWidget {
   final Map<String, dynamic> user;
-  final Future<void> Function(
+  final Future<bool> Function(
     String nombre,
     String apellido,
     String telefono,
@@ -728,6 +728,24 @@ class _UserEditSheetState extends State<UserEditSheet> {
               width: double.infinity,
               child: ElevatedButton(
                 onPressed: () async {
+                  final navigator = Navigator.of(context);
+                  var confirmRoleDowngrade = _confirmRoleDowngrade;
+                  if (_originalRole == 'conductor' &&
+                      _selectedRole != 'conductor' &&
+                      !confirmRoleDowngrade) {
+                    // Revalidar al guardar evita que la confirmación se pierda
+                    // si el selector del rol no disparó el flujo esperado.
+                    final confirmed =
+                        await _showRoleDowngradeConfirmation(_selectedRole);
+                    if (!confirmed || !mounted) {
+                      return;
+                    }
+                    setState(() {
+                      _confirmRoleDowngrade = true;
+                    });
+                    confirmRoleDowngrade = true;
+                  }
+
                   int? finalEmpresaId = _selectedEmpresaId;
                   String? finalEmpresaNombre = _selectedCompany?['nombre'];
 
@@ -740,17 +758,17 @@ class _UserEditSheetState extends State<UserEditSheet> {
                       finalEmpresaId = -1;
                   }
 
-                  await widget.onSave(
+                  final saved = await widget.onSave(
                     _nombreController.text,
                     _apellidoController.text,
                     _telefonoController.text,
                     _selectedRole,
                     finalEmpresaId,
                     finalEmpresaNombre,
-                    _confirmRoleDowngrade,
+                    confirmRoleDowngrade,
                   );
-                  if (mounted) {
-                    Navigator.pop(context);
+                  if (saved && mounted) {
+                    navigator.pop();
                   }
                 },
                 style: ElevatedButton.styleFrom(

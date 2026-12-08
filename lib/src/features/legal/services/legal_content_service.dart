@@ -12,16 +12,15 @@ class LegalContentService {
     required LegalRole role,
     required LegalDocType docType,
   }) async {
-    try {
-      return _loadStructuredDocumentFromRemoteJson(role: role, docType: docType);
-    } catch (_) {
-      return _loadStructuredDocumentFromLocalAsset(role: role, docType: docType);
-    }
+    return _loadStructuredDocumentFromRemoteJson(role: role, docType: docType);
   }
 
   static Future<String> fetchTerms({required LegalRole role}) async {
     try {
-      final remoteJsonText = await _loadFromRemoteJson(role: role, docType: 'terms');
+      final remoteJsonText = await _loadFromRemoteJson(
+        role: role,
+        docType: 'terms',
+      );
       if (_isSubstantive(remoteJsonText)) return remoteJsonText;
     } catch (_) {}
 
@@ -38,7 +37,10 @@ class LegalContentService {
 
   static Future<String> fetchPrivacy({required LegalRole role}) async {
     try {
-      final remoteJsonText = await _loadFromRemoteJson(role: role, docType: 'privacy');
+      final remoteJsonText = await _loadFromRemoteJson(
+        role: role,
+        docType: 'privacy',
+      );
       if (_isSubstantive(remoteJsonText)) return remoteJsonText;
     } catch (_) {}
 
@@ -57,27 +59,32 @@ class LegalContentService {
     required LegalRole role,
     required String docType,
   }) async {
-    final response = await http.get(
-      LegalLinksService.contentJsonUri(),
-      headers: const {'Accept': 'application/json'},
-    ).timeout(const Duration(seconds: 10));
+    final response = await http
+        .get(
+          LegalLinksService.contentJsonUri(),
+          headers: const {'Accept': 'application/json'},
+        )
+        .timeout(const Duration(seconds: 10));
 
     if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
       throw Exception('No se pudo cargar JSON legal remoto.');
     }
 
     final raw = utf8.decode(response.bodyBytes);
-    return _parseDocumentFromJson(raw, role: role, docType: docType).toPlainText();
+    return _parseDocumentFromJson(
+      raw,
+      role: role,
+      docType: docType,
+    ).toPlainText();
   }
 
   static Future<String> _fetchAndNormalize(
     Uri uri, {
     required String mainTitle,
   }) async {
-    final response = await http.get(
-      uri,
-      headers: const {'Accept': 'text/html,application/xhtml+xml'},
-    ).timeout(const Duration(seconds: 10));
+    final response = await http
+        .get(uri, headers: const {'Accept': 'text/html,application/xhtml+xml'})
+        .timeout(const Duration(seconds: 10));
 
     if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
       throw Exception('No se pudo cargar el documento legal.');
@@ -100,7 +107,10 @@ class LegalContentService {
     );
     html = html.replaceAll(RegExp(r'<br\\s*/?>', caseSensitive: false), '\n');
     html = html.replaceAll(
-      RegExp(r'</(p|div|h1|h2|h3|h4|h5|section|article|li|tr)>', caseSensitive: false),
+      RegExp(
+        r'</(p|div|h1|h2|h3|h4|h5|section|article|li|tr)>',
+        caseSensitive: false,
+      ),
       '\n',
     );
     html = html.replaceAll(RegExp(r'<li[^>]*>', caseSensitive: false), '* ');
@@ -120,8 +130,10 @@ class LegalContentService {
     final compact = text.replaceAll(RegExp(r'\s+'), ' ').trim();
     if (compact.length < 1200) return false;
     if (!compact.toLowerCase().contains('viax')) return false;
-    return RegExp(r'\b1\.|\b2\.|\b3\.|\b4\.|\b5\.', caseSensitive: false)
-        .hasMatch(compact);
+    return RegExp(
+      r'\b1\.|\b2\.|\b3\.|\b4\.|\b5\.',
+      caseSensitive: false,
+    ).hasMatch(compact);
   }
 
   static Future<String> _loadFromLocalAsset({
@@ -129,31 +141,29 @@ class LegalContentService {
     required String docType,
   }) async {
     final raw = await rootBundle.loadString(_localAssetPath);
-    return _parseDocumentFromJson(raw, role: role, docType: docType).toPlainText();
+    return _parseDocumentFromJson(
+      raw,
+      role: role,
+      docType: docType,
+    ).toPlainText();
   }
 
   static Future<LegalDocumentData> _loadStructuredDocumentFromRemoteJson({
     required LegalRole role,
     required LegalDocType docType,
   }) async {
-    final response = await http.get(
-      LegalLinksService.contentJsonUri(),
-      headers: const {'Accept': 'application/json'},
-    ).timeout(const Duration(seconds: 10));
+    final response = await http
+        .get(
+          LegalLinksService.contentJsonUri(),
+          headers: const {'Accept': 'application/json'},
+        )
+        .timeout(const Duration(seconds: 10));
 
     if (response.statusCode != 200 || response.bodyBytes.isEmpty) {
       throw Exception('No se pudo cargar JSON legal remoto.');
     }
 
     final raw = utf8.decode(response.bodyBytes);
-    return _parseDocumentFromJson(raw, role: role, docType: docType.key);
-  }
-
-  static Future<LegalDocumentData> _loadStructuredDocumentFromLocalAsset({
-    required LegalRole role,
-    required LegalDocType docType,
-  }) async {
-    final raw = await rootBundle.loadString(_localAssetPath);
     return _parseDocumentFromJson(raw, role: role, docType: docType.key);
   }
 
@@ -193,7 +203,7 @@ class LegalContentService {
 
     final doc = roleDoc[docType];
     if (doc is! Map<String, dynamic>) {
-      throw Exception('No hay documento legal local: $docType para rol $roleKey');
+      throw Exception('No hay documento legal: $docType para rol $roleKey');
     }
 
     final title = doc['title']?.toString().trim() ?? '';
@@ -241,13 +251,16 @@ class LegalContentService {
 
     final result = documentData.toPlainText();
     if (result.isEmpty) {
-      throw Exception('El contenido legal local esta vacio.');
+      throw Exception('El contenido legal está vacío.');
     }
 
     return documentData;
   }
 
-  static String _extractMainLegalText(String text, {required String mainTitle}) {
+  static String _extractMainLegalText(
+    String text, {
+    required String mainTitle,
+  }) {
     final normalized = _normalizeForSearch(text);
     final normalizedTitle = _normalizeForSearch(mainTitle);
 

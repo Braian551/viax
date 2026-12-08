@@ -197,7 +197,7 @@ enum VehicleType {
 
   final String value;
   final String label;
-  final IconData icon;
+  final FaIconData icon;
 
   const VehicleType(this.value, this.label, this.icon);
 

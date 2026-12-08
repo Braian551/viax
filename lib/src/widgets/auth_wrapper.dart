@@ -1,6 +1,7 @@
 ﻿// lib/src/widgets/auth_wrapper.dart
 import 'package:flutter/material.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
+import 'package:viax/src/global/services/auth/role_change_realtime_service.dart';
 import 'package:viax/src/routes/route_names.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:viax/src/theme/app_colors.dart';
@@ -73,6 +74,7 @@ class _AuthWrapperState extends State<AuthWrapper>
       if (session != null) {
         // Inicializar conexión WebSocket para recibir eventos en tiempo real.
         RealtimeService.instance.initialize();
+        await RoleChangeRealtimeService.instance.initializeForCurrentSession();
 
         final tipoUsuarioGuardado = UserService.normalizeUserRole(
           session['tipo_usuario'],

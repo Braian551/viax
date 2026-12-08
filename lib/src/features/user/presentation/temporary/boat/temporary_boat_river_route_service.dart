@@ -26,7 +26,10 @@ class TemporaryBoatRiverRouteService {
     'https://overpass.kumi.systems/api/interpreter',
     'https://overpass.openstreetmap.ru/api/interpreter',
   ];
+
+  // Para evitar bloqueos de CORS en endpoints públicos, se usan queries POST con
   static const _overpassHeaders = {
+    // Estos headers son necesarios para evitar bloqueos CORS en algunos endpoints
     'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
     'Accept': 'application/json',
     'User-Agent': 'Viax-Fluvial-Route-Debug/1.0',
@@ -45,7 +48,7 @@ class TemporaryBoatRiverRouteService {
 
   String get lastFinalFailReason => _lastFinalFailReason;
 
-  Future<TemporaryBoatRiverRouteResult?> buildRiverRouteResult(
+  Future<TemporaryBoatRiverRouteResult?> buildRiverRouteResult( //evidencia: no es necesario que el resultado incluya las razones de fallo, pero se deja para facilitar debug y análisis de resultados
     List<LatLng> waypoints, {
     String? originDisplayAddress,
     String? destinationDisplayAddress,
