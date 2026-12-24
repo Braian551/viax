@@ -1,7 +1,7 @@
 // lib/src/features/auth/presentation/screens/password_recovery_verification_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:viax/src/global/services/email_service.dart';
+import 'package:viax/src/global/services/auth/password_recovery_service.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/routes/route_names.dart';
 import 'package:viax/src/widgets/entrance_fader.dart';
@@ -29,10 +29,10 @@ class PasswordRecoveryVerificationScreen extends StatefulWidget {
 
 class _PasswordRecoveryVerificationScreenState extends State<PasswordRecoveryVerificationScreen>
     with TickerProviderStateMixin {
-  static const String _testingBypassCode = '8052';
+  String? _recoveryChallenge;
+  int get _codeLength => _isPasswordChangeFlow ? 4 : 6;
   late final List<TextEditingController> _digitControllers;
   late final List<FocusNode> _focusNodes;
-  String _verificationCode = '';
   bool _isLoading = false;
   bool _isResending = false;
   bool _isVerifying = false;
@@ -54,9 +54,9 @@ class _PasswordRecoveryVerificationScreenState extends State<PasswordRecoveryVer
   @override
   void initState() {
     super.initState();
-    _digitControllers = List.generate(4, (_) => TextEditingController());
-    _focusNodes = List.generate(4, (_) => FocusNode());
-    _previousValues = List.filled(4, '');
+    _digitControllers = List.generate(_codeLength, (_) => TextEditingController());
+    _focusNodes = List.generate(_codeLength, (_) => FocusNode());
+    _previousValues = List.filled(_codeLength, '');
 
     _animationController = AnimationController(
       duration: const Duration(milliseconds: 400),
@@ -71,7 +71,7 @@ class _PasswordRecoveryVerificationScreenState extends State<PasswordRecoveryVer
       CurvedAnimation(parent: _animationController, curve: Curves.elasticOut),
     );
 
-    _pinControllers = List.generate(4, (index) => AnimationController(
+    _pinControllers = List.generate(_codeLength, (index) => AnimationController(
       duration: const Duration(milliseconds: 180),
       vsync: this,
     ));
@@ -154,13 +154,9 @@ class _PasswordRecoveryVerificationScreenState extends State<PasswordRecoveryVer
         );
         success = result['success'] == true;
       } else {
-        _verificationCode = EmailService.generateVerificationCode();
-        success = await EmailService.sendPasswordRecoveryCodeWithFallback(
-          email: widget.email,
-          code: _verificationCode,
-          userName: widget.userName,
-          useMock: false,
-        );
+        final result = await PasswordRecoveryService.request('request', {'email': widget.email});
+        _recoveryChallenge = result['data']?['challenge']?.toString();
+        success = result['success'] == true && _recoveryChallenge != null;
       }
 
       if (!mounted || _isDisposed) return;
@@ -252,39 +248,31 @@ class _PasswordRecoveryVerificationScreenState extends State<PasswordRecoveryVer
       return;
     }
     
-    if (inputCode == _verificationCode || inputCode == _testingBypassCode) {
-      _countdownTimer?.cancel();
-      
-      setState(() => _isVerifying = true);
-      
-      try {
-        if (!mounted || _isDisposed) return;
-        
-        // Navegar a la pantalla de nueva contraseña
-        Navigator.pushReplacementNamed(
-          context,
-          RouteNames.resetPassword,
-          arguments: {
-            'email': widget.email,
-            'userName': widget.userName,
-          },
-        );
-      } catch (e) {
-        if (!mounted || _isDisposed) return;
-        debugPrint('Error en verificación: $e');
-        _showErrorDialog('Error al verificar el código');
-      } finally {
-        if (mounted && !_isDisposed) {
-          setState(() => _isVerifying = false);
-        }
+    if (_recoveryChallenge == null) {
+      _showErrorDialog('Solicita un código de recuperación.');
+      return;
+    }
+    setState(() => _isVerifying = true);
+    try {
+      final result = await PasswordRecoveryService.request('verify', {
+        'challenge': _recoveryChallenge, 'code': inputCode,
+      });
+      if (!mounted || _isDisposed) return;
+      final grant = result['data']?['grant'];
+      if (result['success'] != true || grant is! String) {
+        await DialogHelper.showError(context, title: 'Código incorrecto',
+          message: result['message']?.toString() ?? 'Solicita un nuevo código.',
+          primaryButtonText: 'Reintentar');
+        return;
       }
-    } else {
-      await DialogHelper.showError(
-        context,
-        title: 'Código Incorrecto',
-        message: 'El código de verificación que ingresaste no es válido. Por favor, verifica e intenta nuevamente.',
-        primaryButtonText: 'Reintentar',
-      );
+      _countdownTimer?.cancel();
+      Navigator.pushReplacementNamed(context, RouteNames.resetPassword, arguments: {
+        'email': widget.email, 'userName': widget.userName, 'grant': grant,
+      });
+    } catch (_) {
+      if (mounted && !_isDisposed) _showErrorDialog('No se pudo verificar el código.');
+    } finally {
+      if (mounted && !_isDisposed) setState(() => _isVerifying = false);
     }
   }
 
@@ -366,8 +354,8 @@ class _PasswordRecoveryVerificationScreenState extends State<PasswordRecoveryVer
 
                       Text(
                         _isPasswordChangeFlow
-                            ? 'Hemos enviado un código de 4 dígitos a\n${widget.email}'
-                            : 'Hemos enviado un código de 4 dígitos a\n${widget.email}',
+                            ? 'Hemos enviado un código de $_codeLength dígitos a\n${widget.email}'
+                            : 'Hemos enviado un código de $_codeLength dígitos a\n${widget.email}',
                         style: TextStyle(
                           fontSize: 16,
                           color: Theme.of(context).textTheme.bodyMedium?.color?.withValues(alpha: 0.7),
@@ -387,11 +375,11 @@ class _PasswordRecoveryVerificationScreenState extends State<PasswordRecoveryVer
                           onPressed: (_isLoading || _isResending || _isVerifying)
                               ? null
                               : () async {
-                                  if (_enteredCode.length < 4) {
+                                  if (_enteredCode.length < _codeLength) {
                                     await DialogHelper.showWarning(
                                       context,
                                       title: 'Código incompleto',
-                                      message: 'Ingresa los 4 dígitos para continuar.',
+                                      message: 'Ingresa los $_codeLength dígitos para continuar.',
                                       primaryButtonText: 'Entendido',
                                     );
                                     return;
@@ -470,7 +458,7 @@ class _PasswordRecoveryVerificationScreenState extends State<PasswordRecoveryVer
       curve: Curves.easeInOut,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          const count = 4;
+          final count = _codeLength;
           double gap = 8;
           const double maxCellWidth = 54;
           const double minCellWidth = 44;
@@ -631,7 +619,7 @@ class _PasswordRecoveryVerificationScreenState extends State<PasswordRecoveryVer
         _focusNodes[targetIndex].requestFocus();
 
         final current = _enteredCode;
-        if (current.length == 4 &&
+        if (current.length == _codeLength &&
             !current.contains(RegExp(r'[^0-9]')) &&
             !_isLoading &&
             !_isVerifying) {
@@ -682,7 +670,7 @@ class _PasswordRecoveryVerificationScreenState extends State<PasswordRecoveryVer
     }
 
     final current = _enteredCode;
-    if (current.length == 4 &&
+    if (current.length == _codeLength &&
         !current.contains(RegExp(r'[^0-9]')) &&
         !_isLoading &&
         !_isVerifying) {

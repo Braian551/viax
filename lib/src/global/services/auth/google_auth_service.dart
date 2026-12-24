@@ -61,6 +61,17 @@ class GoogleAuthService {
     );
   }
 
+  /// Solicita una identidad para verificar o vincular una cuenta.
+  static Future<Map<String, dynamic>?> credentialForLinking() async {
+    final signIn = await _getGoogleSignIn();
+    await signIn.signOut();
+    final account = await signIn.signIn();
+    if (account == null) return null;
+    final token = (await account.authentication).idToken;
+    if (token == null || token.isEmpty) return null;
+    return {'id_token': token};
+  }
+
   /// Inicia sesión con Google usando el SDK nativo
   /// Retorna un Map con la información del usuario si es exitoso
   static Future<Map<String, dynamic>> signInWithGoogle({

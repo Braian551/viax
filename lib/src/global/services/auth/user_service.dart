@@ -73,7 +73,6 @@ class UserService {
       );
 
       print('Response status: ${response.statusCode}');
-      print('Response body: ${response.body}');
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -817,17 +816,14 @@ class UserService {
       }
 
       final Map<String, dynamic> data = result.json!;
-      print('UserService.login: response data = $data');
 
       if (data['success'] == true) {
         try {
           if (data['data']?['admin'] != null) {
-            print('UserService.login: admin data = ${data['data']['admin']}');
             final sessionData = Map<String, dynamic>.from(data['data']['admin']);
             _mergeAuthTokens(sessionData, data['data']);
             await saveSession(sessionData);
           } else if (data['data']?['user'] != null) {
-            print('UserService.login: user data = ${data['data']['user']}');
             final sessionData = Map<String, dynamic>.from(data['data']['user']);
             _mergeAuthTokens(sessionData, data['data']);
             await saveSession(sessionData);
@@ -843,7 +839,6 @@ class UserService {
         'data': data['data'] is Map<String, dynamic> ? data['data'] : null,
       };
     } catch (e) {
-      print('Error en login: $e');
       return {
         'success': false,
         'message': 'No se pudo completar el inicio de sesión. Verifica tu conexión e inténtalo de nuevo.',
@@ -1032,59 +1027,6 @@ class UserService {
   /// [email] - Email del usuario
   /// [newPassword] - Nueva contraseña
   /// 
-  /// Usa el endpoint change_password.php con action=set_password
-  /// que no requiere la contraseña actual
-  static Future<Map<String, dynamic>> resetPassword({
-    required String email,
-    required String newPassword,
-  }) async {
-    try {
-      // Primero obtenemos el userId usando el email
-      final userExists = await checkUserExists(email);
-      if (!userExists) {
-        return {'success': false, 'message': 'Usuario no encontrado'};
-      }
-
-      // Obtener el perfil para tener el userId
-      final profile = await getProfile(email: email);
-      if (profile == null || profile['user'] == null) {
-        return {'success': false, 'message': 'No se pudo obtener el perfil del usuario'};
-      }
-
-      final userId = profile['user']['id'];
-      if (userId == null) {
-        return {'success': false, 'message': 'ID de usuario no encontrado'};
-      }
-
-      print('resetPassword: Resetting password for userId=$userId, email=$email');
-
-      final resp = await http.post(
-        Uri.parse('${AppConfig.authServiceUrl}/change_password.php'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode({
-          'user_id': userId,
-          'action': 'set_password',
-          'new_password': newPassword,
-        }),
-      );
-
-      print('resetPassword: Response (${resp.statusCode}): ${resp.body}');
-
-      if (resp.statusCode == 200) {
-        final data = jsonDecode(resp.body) as Map<String, dynamic>;
-        return data;
-      } else {
-        return {'success': false, 'message': 'Error del servidor: ${resp.statusCode}'};
-      }
-    } catch (e) {
-      print('resetPassword: Error: $e');
-      return {'success': false, 'message': e.toString()};
-    }
-  }
-
   static Future<Map<String, dynamic>> checkPasswordStatus({
     required int userId,
   }) async {
@@ -1092,6 +1034,7 @@ class UserService {
       final resp = await http.post(
         Uri.parse('${AppConfig.authServiceUrl}/change_password.php'),
         headers: {
+          ...await sessionAuthorizationHeaders(),
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
@@ -1125,6 +1068,7 @@ class UserService {
       final resp = await http.post(
         Uri.parse('${AppConfig.authServiceUrl}/change_password.php'),
         headers: {
+          ...await sessionAuthorizationHeaders(),
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
@@ -1174,6 +1118,7 @@ class UserService {
       final resp = await http.post(
         Uri.parse('${AppConfig.authServiceUrl}/change_password.php'),
         headers: {
+          ...await sessionAuthorizationHeaders(),
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
@@ -1205,6 +1150,7 @@ class UserService {
       final resp = await http.post(
         Uri.parse('${AppConfig.authServiceUrl}/change_password.php'),
         headers: {
+          ...await sessionAuthorizationHeaders(),
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
@@ -1252,6 +1198,7 @@ class UserService {
       final resp = await http.post(
         Uri.parse('${AppConfig.authServiceUrl}/change_password.php'),
         headers: {
+          ...await sessionAuthorizationHeaders(),
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
@@ -1622,7 +1569,6 @@ class UserService {
       
       final response = await http.Response.fromStream(streamedResponse);
 
-      print('verifyBiometrics: Response body: ${response.body}');
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
@@ -1712,7 +1658,6 @@ class UserService {
       
       final response = await http.Response.fromStream(streamedResponse);
       
-      print('updateProfile: Response (${response.statusCode}): ${response.body}');
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;

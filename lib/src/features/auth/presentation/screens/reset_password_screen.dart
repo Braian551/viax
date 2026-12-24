@@ -2,7 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:viax/src/routes/route_names.dart';
 import 'package:viax/src/widgets/entrance_fader.dart';
-import 'package:viax/src/global/services/auth/user_service.dart';
+import 'package:viax/src/global/services/auth/password_recovery_service.dart';
 import 'package:viax/src/widgets/snackbars/custom_snackbar.dart';
 import 'package:viax/src/widgets/dialogs/dialog_helper.dart';
 import 'package:viax/src/theme/app_colors.dart';
@@ -12,11 +12,13 @@ import 'package:viax/src/widgets/auth_text_field.dart';
 class ResetPasswordScreen extends StatefulWidget {
   final String email;
   final String userName;
+  final String? grant;
 
   const ResetPasswordScreen({
     super.key,
     required this.email,
     required this.userName,
+    this.grant,
   });
 
   @override
@@ -43,10 +45,9 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       setState(() => _isLoading = true);
 
       try {
-        final result = await UserService.resetPassword(
-          email: widget.email,
-          newPassword: _passwordController.text,
-        );
+        final result = await PasswordRecoveryService.request('reset', {
+          'grant': widget.grant, 'password': _passwordController.text,
+        });
 
         if (!mounted) return;
 

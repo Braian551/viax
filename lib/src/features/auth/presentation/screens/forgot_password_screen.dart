@@ -2,7 +2,6 @@
 import 'package:flutter/material.dart';
 import 'package:viax/src/routes/route_names.dart';
 import 'package:viax/src/widgets/entrance_fader.dart';
-import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/widgets/snackbars/custom_snackbar.dart';
 import 'package:viax/src/theme/app_colors.dart';
 import 'package:viax/src/widgets/auth_text_field.dart';
@@ -34,14 +33,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       try {
         final email = _emailController.text.trim();
         
-        // Verificar que el usuario existe
-        final userExists = await UserService.checkUserExists(email);
-        
-        if (!userExists) {
-          _showError('No existe una cuenta con este correo electrónico.');
-          return;
-        }
-
         // Navegar a la pantalla de verificación de código
         if (mounted) {
           Navigator.pushNamed(

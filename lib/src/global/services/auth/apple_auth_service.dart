@@ -13,6 +13,16 @@ class AppleAuthService {
   static bool get isAvailable =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
+  static Future<Map<String, dynamic>?> credentialForNonce(String nonce) async {
+    if (!isAvailable) return null;
+    try {
+      return await _channel.invokeMapMethod<String, dynamic>('authorize', {'nonce': nonce});
+    } on PlatformException catch (error) {
+      if (error.code == 'cancelled') return null;
+      rethrow;
+    }
+  }
+
   static Future<Map<String, dynamic>> signIn({
     String? deviceUuid,
     bool link = false,
@@ -66,6 +76,8 @@ class AppleAuthService {
         return {
           'success': false,
           'message': body?['message'] ?? 'No pudimos completar el acceso con Apple.',
+          'error_code': body?['error_code'],
+          'data': body?['data'],
         };
       }
       if (link) return {'success': true, 'message': body['message']};

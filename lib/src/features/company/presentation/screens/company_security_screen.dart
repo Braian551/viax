@@ -1,3 +1,4 @@
+import 'package:viax/src/features/auth/presentation/screens/access_methods_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:viax/src/routes/route_names.dart';
 import 'package:viax/src/theme/app_colors.dart';
@@ -77,6 +78,14 @@ class _CompanySecurityScreenState extends State<CompanySecurityScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            ListTile(
+              leading: const Icon(Icons.key_rounded),
+              title: const Text('Métodos de acceso'),
+              subtitle: const Text('Administra tus métodos de acceso'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => openAccessMethods(context),
+            ),
+            const SizedBox(height: 16),
             _buildInfoCard(
               'Cambio con código de verificación',
               'Por seguridad, enviaremos un código de 4 dígitos a tu correo para autorizar el cambio de contraseña.',

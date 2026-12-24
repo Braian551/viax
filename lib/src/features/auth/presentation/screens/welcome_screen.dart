@@ -1,12 +1,10 @@
-﻿// lib/src/features/auth/presentation/screens/welcome_screen.dart
-import 'dart:convert';
+import 'package:viax/src/features/auth/presentation/widgets/account_link_sheet.dart';
+// lib/src/features/auth/presentation/screens/welcome_screen.dart
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:viax/src/features/legal/providers/legal_provider.dart';
-import 'package:viax/src/core/config/app_config.dart';
 import 'package:viax/src/global/services/device_id_service.dart';
 import 'package:viax/src/global/services/legal/legal_links_service.dart';
 import 'package:viax/src/routes/route_names.dart';
@@ -88,11 +86,39 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     try {
       final deviceUuid = await DeviceIdService.getOrCreateDeviceUuid();
 
-      final result = apple
+      var result = apple
           ? await AppleAuthService.signIn(deviceUuid: deviceUuid)
           : await GoogleAuthService.signInWithGoogle(deviceUuid: deviceUuid);
 
       if (!mounted) return;
+
+      if (result['error_code'] == 'LINK_REQUIRED') {
+        final data = result['data'];
+        if (data is Map && data['challenge'] is String && data['methods'] is Map) {
+          final linked = await showAccountVerification(context,
+            challenge: data['challenge'] as String,
+            methods: Map<String, dynamic>.from(data['methods'] as Map),
+            authenticated: false,
+            provider: apple ? 'apple' : 'google',
+            deviceUuid: deviceUuid,
+          );
+          if (!mounted || linked == null) return;
+          final payload = linked['data'];
+          if (payload is! Map || payload['user'] is! Map) return;
+          final user = Map<String, dynamic>.from(payload['user'] as Map);
+          result = {
+            'success': true,
+            'user': user,
+            'session_data': {
+              ...user,
+              for (final key in ['access_token', 'refresh_token', 'expires_in'])
+                if (payload[key] != null) key: payload[key],
+            },
+            'requires_phone': payload['requires_phone'] == true,
+            'is_new_user': false,
+          };
+        }
+      }
 
       if (result['cancelled'] == true) {
         // Usuario canceló, no mostrar error
@@ -103,33 +129,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         final user = (result['user'] as Map?)?.cast<String, dynamic>();
         final sessionData =
             (result['session_data'] as Map?)?.cast<String, dynamic>();
-        final isNewUser = result['is_new_user'] == true;
-
-        if ((isNewUser || apple) && user != null) {
-          // La consulta legal de Apple necesita la sesión recién emitida.
-          if (apple && sessionData != null) {
-            await UserService.saveActiveSession(sessionData);
-          }
+        if (user != null) {
+          // La comprobación legal utiliza la sesión recién emitida.
+          if (sessionData != null) await UserService.saveActiveSession(sessionData);
           final allowed = await _ensureLegalAcceptedForUser(user);
           if (!mounted) return;
           if (!allowed) {
-            // Si el alta por Google era nueva y el usuario rechaza el flujo legal, revertimos ese registro efímero.
-            if (apple) {
-              await AppleAuthService.endSession();
-            } else {
-              await _rollbackRejectedGoogleUser(
-                user: user,
-                deviceUuid: deviceUuid,
-              );
-              await GoogleAuthService.signOut();
-              await UserService.clearSession();
-            }
-            if (!mounted) return;
+            if (!apple) await GoogleAuthService.signOut();
+            await UserService.clearSession();
             return;
           }
         }
 
-        // Persistir la sesión solo después de aceptar evita saltos prematuros a teléfono o home.
         if (sessionData != null) {
           await UserService.saveActiveSession(sessionData);
         }
@@ -289,29 +300,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       message: message,
       duration: const Duration(seconds: 4),
     );
-  }
-
-  Future<void> _rollbackRejectedGoogleUser({
-    required Map<String, dynamic> user,
-    required String deviceUuid,
-  }) async {
-    final userId = int.tryParse(user['id']?.toString() ?? '') ?? 0;
-    if (userId <= 0 || deviceUuid.trim().isEmpty) {
-      return;
-    }
-
-    try {
-      await http.post(
-        Uri.parse('${AppConfig.authServiceUrl}/google/cancel_new_user.php'),
-        headers: const {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'user_id': userId,
-          'device_uuid': deviceUuid,
-        }),
-      );
-    } catch (error) {
-      debugPrint('No se pudo revertir el alta nueva de Google: $error');
-    }
   }
 
   @override
