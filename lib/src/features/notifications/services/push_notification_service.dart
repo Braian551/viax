@@ -134,10 +134,12 @@ class PushNotificationService {
 
     await _messaging.setAutoInitEnabled(true);
 
+    // En iOS la notificación local muestra los mensajes en primer plano.
+    final isIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
     await _messaging.setForegroundNotificationPresentationOptions(
-      alert: true,
-      badge: true,
-      sound: true,
+      alert: !isIOS,
+      badge: !isIOS,
+      sound: !isIOS,
     );
 
     FirebaseMessaging.onMessage.listen((message) async {

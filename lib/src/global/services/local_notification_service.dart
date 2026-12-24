@@ -29,6 +29,11 @@ class LocalNotificationService {
     
     const initSettings = InitializationSettings(
       android: androidSettings,
+      iOS: DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      ),
     );
 
     await _notifications.initialize(
@@ -115,7 +120,10 @@ class LocalNotificationService {
       playSound: soundEnabled,
     );
 
-    final details = NotificationDetails(android: androidDetails);
+    final details = NotificationDetails(
+      android: androidDetails,
+      iOS: DarwinNotificationDetails(presentSound: soundEnabled),
+    );
     final id = notificationId ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
     await _notifications.show(id, title, body, details, payload: payload);
@@ -181,7 +189,10 @@ class LocalNotificationService {
       ticker: 'Nueva solicitud de viaje',
     );
 
-    final details = NotificationDetails(android: androidDetails);
+    final details = NotificationDetails(
+      android: androidDetails,
+      iOS: DarwinNotificationDetails(presentSound: soundEnabled),
+    );
     final id = notificationId ?? DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
     await _notifications.show(id, title, body, details, payload: payload);

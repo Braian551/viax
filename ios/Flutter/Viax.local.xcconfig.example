@@ -1,0 +1,5 @@
+// Copia este archivo como Viax.local.xcconfig y usa los valores de Viax en Google Cloud.
+GOOGLE_IOS_CLIENT_ID = REEMPLAZAR_CON_CLIENT_ID_IOS
+GOOGLE_IOS_REVERSED_CLIENT_ID = REEMPLAZAR_CON_REVERSED_CLIENT_ID
+// Token público de Mapbox si se necesita antes de cargar la configuración del servidor.
+MAPBOX_ACCESS_TOKEN =

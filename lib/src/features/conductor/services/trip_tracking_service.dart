@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:viax/src/core/location/tracking_location_settings.dart';
 import 'package:http/http.dart' as http;
 import '../../../core/config/app_config.dart';
 import '../../../global/services/auth/user_service.dart';
@@ -238,9 +239,10 @@ class TripTrackingService {
 
       // Iniciar stream de posición
       _positionSubscription = Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(
+        locationSettings: trackingLocationSettings(
           accuracy: LocationAccuracy.bestForNavigation,
           distanceFilter: 10,
+          navigation: true,
         ),
       ).listen(_onPositionUpdate, onError: _onPositionError);
 

@@ -1,6 +1,6 @@
 ﻿// lib/src/global/services/quota_monitor_service.dart
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../core/config/env_config.dart';
+import '../../core/config/quota_config.dart';
 
 /// Servicio para monitorear el uso de cuotas de las APIs
 /// y alertar cuando se acerquen a los lÃ­mites
@@ -13,7 +13,7 @@ class QuotaMonitorService {
 
   /// Incrementar contador de tiles de Mapbox
   static Future<void> incrementMapboxTiles({int count = 1}) async {
-    if (!EnvConfig.enableQuotaMonitoring) return;
+    if (!QuotaConfig.enableQuotaMonitoring) return;
     
     final prefs = await SharedPreferences.getInstance();
     await _checkAndResetIfNeeded(prefs);
@@ -24,7 +24,7 @@ class QuotaMonitorService {
 
   /// Incrementar contador de routing de Mapbox
   static Future<void> incrementMapboxRouting({int count = 1}) async {
-    if (!EnvConfig.enableQuotaMonitoring) return;
+    if (!QuotaConfig.enableQuotaMonitoring) return;
     
     final prefs = await SharedPreferences.getInstance();
     await _checkAndResetIfNeeded(prefs);
@@ -35,7 +35,7 @@ class QuotaMonitorService {
 
   /// Incrementar contador de trÃ¡fico de TomTom
   static Future<void> incrementTomTomTraffic({int count = 1}) async {
-    if (!EnvConfig.enableQuotaMonitoring) return;
+    if (!QuotaConfig.enableQuotaMonitoring) return;
     
     final prefs = await SharedPreferences.getInstance();
     await _checkAndResetDailyIfNeeded(prefs);
@@ -56,11 +56,11 @@ class QuotaMonitorService {
     
     return QuotaStatus(
       mapboxTilesUsed: mapboxTiles,
-      mapboxTilesLimit: EnvConfig.mapboxMonthlyRequestLimit,
+      mapboxTilesLimit: QuotaConfig.mapboxMonthlyRequestLimit,
       mapboxRoutingUsed: mapboxRouting,
-      mapboxRoutingLimit: EnvConfig.mapboxMonthlyRoutingLimit,
+      mapboxRoutingLimit: QuotaConfig.mapboxMonthlyRoutingLimit,
       tomtomTrafficUsed: tomtomTraffic,
-      tomtomTrafficLimit: EnvConfig.tomtomDailyRequestLimit,
+      tomtomTrafficLimit: QuotaConfig.tomtomDailyRequestLimit,
     );
   }
 
@@ -149,11 +149,11 @@ class QuotaStatus {
 
   /// Nivel de alerta para Mapbox Tiles
   QuotaAlertLevel get mapboxTilesAlertLevel {
-    if (mapboxTilesPercentage >= EnvConfig.criticalThreshold) {
+    if (mapboxTilesPercentage >= QuotaConfig.criticalThreshold) {
       return QuotaAlertLevel.critical;
-    } else if (mapboxTilesPercentage >= EnvConfig.dangerThreshold) {
+    } else if (mapboxTilesPercentage >= QuotaConfig.dangerThreshold) {
       return QuotaAlertLevel.danger;
-    } else if (mapboxTilesPercentage >= EnvConfig.warningThreshold) {
+    } else if (mapboxTilesPercentage >= QuotaConfig.warningThreshold) {
       return QuotaAlertLevel.warning;
     }
     return QuotaAlertLevel.normal;
@@ -161,11 +161,11 @@ class QuotaStatus {
 
   /// Nivel de alerta para Mapbox Routing
   QuotaAlertLevel get mapboxRoutingAlertLevel {
-    if (mapboxRoutingPercentage >= EnvConfig.criticalThreshold) {
+    if (mapboxRoutingPercentage >= QuotaConfig.criticalThreshold) {
       return QuotaAlertLevel.critical;
-    } else if (mapboxRoutingPercentage >= EnvConfig.dangerThreshold) {
+    } else if (mapboxRoutingPercentage >= QuotaConfig.dangerThreshold) {
       return QuotaAlertLevel.danger;
-    } else if (mapboxRoutingPercentage >= EnvConfig.warningThreshold) {
+    } else if (mapboxRoutingPercentage >= QuotaConfig.warningThreshold) {
       return QuotaAlertLevel.warning;
     }
     return QuotaAlertLevel.normal;
@@ -173,11 +173,11 @@ class QuotaStatus {
 
   /// Nivel de alerta para TomTom Traffic
   QuotaAlertLevel get tomtomTrafficAlertLevel {
-    if (tomtomTrafficPercentage >= EnvConfig.criticalThreshold) {
+    if (tomtomTrafficPercentage >= QuotaConfig.criticalThreshold) {
       return QuotaAlertLevel.critical;
-    } else if (tomtomTrafficPercentage >= EnvConfig.dangerThreshold) {
+    } else if (tomtomTrafficPercentage >= QuotaConfig.dangerThreshold) {
       return QuotaAlertLevel.danger;
-    } else if (tomtomTrafficPercentage >= EnvConfig.warningThreshold) {
+    } else if (tomtomTrafficPercentage >= QuotaConfig.warningThreshold) {
       return QuotaAlertLevel.warning;
     }
     return QuotaAlertLevel.normal;

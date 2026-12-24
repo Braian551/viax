@@ -60,11 +60,11 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions ios = FirebaseOptions(
     apiKey: 'AIzaSyD5VuUR1fNtcuWzp3bS0MA89H7tVkDXbi4',
-    appId: '1:879318355876:ios:e44272cee9c3af2ee6bb31',
+    appId: '1:879318355876:ios:2258a2ba606d88fbe6bb31',
     messagingSenderId: '879318355876',
     projectId: 'viax-81a5e',
     storageBucket: 'viax-81a5e.firebasestorage.app',
-    iosBundleId: 'com.example.pingGo',
+    iosBundleId: 'com.viaxtechnology.viax',
   );
 
   static const FirebaseOptions macos = FirebaseOptions(
