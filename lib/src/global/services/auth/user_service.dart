@@ -1517,13 +1517,15 @@ class UserService {
     }
   }
   
-  /// Get driver profile/registration status for a user
+  /// Obtiene el perfil y el estado del conductor.
   static Future<Map<String, dynamic>?> getDriverProfile({required int userId}) async {
     try {
-      final response = await http.get(
-        Uri.parse('${AppConfig.conductorServiceUrl}/get_profile.php?conductor_id=$userId'),
-        headers: {'Accept': 'application/json'},
-      ).timeout(const Duration(seconds: 10));
+      final response = await authorizedRequest(
+        (headers) => http.get(
+          Uri.parse('${AppConfig.conductorServiceUrl}/get_profile.php?conductor_id=$userId'),
+          headers: {'Accept': 'application/json', ...headers},
+        ).timeout(const Duration(seconds: 10)),
+      );
       
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;

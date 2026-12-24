@@ -26,12 +26,12 @@ class ConductorRemoteDataSourceImpl implements ConductorRemoteDataSource {
   @override
   Future<Map<String, dynamic>> getProfile(int conductorId) async {
     try {
-      final response = await client.get(
-        Uri.parse('$baseUrl/get_profile.php?conductor_id=$conductorId'),
-        headers: {'Accept': 'application/json'},
+      final response = await UserService.authorizedRequest(
+        (headers) => client.get(
+          Uri.parse('$baseUrl/get_profile.php?conductor_id=$conductorId'),
+          headers: {'Accept': 'application/json', ...headers},
+        ).timeout(AppConfig.connectionTimeout),
       );
-
-      print('[HTTP] GET profile (${response.statusCode}): ${response.body}');
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -219,17 +219,17 @@ class ConductorRemoteDataSourceImpl implements ConductorRemoteDataSource {
   @override
   Future<Map<String, dynamic>> getStatistics(int conductorId) async {
     try {
-      final response = await client.get(
-        Uri.parse('$baseUrl/get_estadisticas.php?conductor_id=$conductorId'),
-        headers: {'Accept': 'application/json'},
+      final response = await UserService.authorizedRequest(
+        (headers) => client.get(
+          Uri.parse('$baseUrl/get_estadisticas.php?conductor_id=$conductorId'),
+          headers: {'Accept': 'application/json', ...headers},
+        ).timeout(AppConfig.connectionTimeout),
       );
-
-      print('[HTTP] GET estadisticas (${response.statusCode}): ${response.body}');
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         if (data['success'] == true) {
-          return data['statistics'] as Map<String, dynamic>;
+          return (data['estadisticas'] ?? data['statistics']) as Map<String, dynamic>;
         }
         throw ServerException(data['message'] ?? 'Error al obtener estadÃ­sticas');
       }
