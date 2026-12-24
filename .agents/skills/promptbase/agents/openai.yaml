@@ -1,0 +1,4 @@
+interface:
+  display_name: "Promptbase"
+  short_description: "Coordina las skills del proyecto VIAX"
+  default_prompt: "Usa $promptbase para seleccionar las skills de VIAX necesarias para esta tarea."

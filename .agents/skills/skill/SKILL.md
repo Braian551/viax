@@ -4,17 +4,14 @@ name: skill
 description: Skill Viax para despliegue seguro en producción, documentación controlada, análisis enfocado y mantenimiento de arquitectura
 -----------------------------------------------------------------------------------------------------------------------------------------
 
-# REGLA DE GIT NORMAL Y SIN GIT FLOW
+# Git y publicación
 
-Usar Git normal con `main` como rama de integración de Viax. Esta regla cubre el repositorio principal (Flutter móvil y web), `backend/` y `sitioweb/`, que pueden tener repositorios independientes. Revisar el remoto y la rama de cada repositorio antes de operar.
+Consulta [AGENTS.md](../../../AGENTS.md) y [viax-git](../viax-git/SKILL.md) para el flujo vigente.
 
-* No usar Git Flow ni crear ramas `develop`, `release/*` o `hotfix/*` como parte del flujo. Si existe configuración local `gitflow.*`, retirarla del repositorio correspondiente. Conservar las ramas históricas y no borrar ramas remotas automáticamente.
-* Antes de integrar, ejecutar `git status`, actualizar referencias con `git fetch` y revisar las diferencias respecto a `origin/main`. Preservar cambios ajenos y usar una rama de trabajo o un worktree limpio si el árbol tiene cambios previos.
-* Crear una rama de trabajo desde `main` actualizado para cada cambio, validar, hacer commit de los archivos propios y subir la rama al remoto. Integrar los cambios revisados en `main` y subir `main` cuando las validaciones y las reglas del remoto lo permitan. Si el remoto exige una solicitud de cambios, usarla para integrar. Nunca forzar el push ni descartar trabajo ajeno.
-* En macOS, cuando se modifique el backend, crear y subir su rama. Buscar ramas móviles pendientes, revisar sus diferencias e integrar en `main` las que correspondan al cambio. Revisar también las ramas web pendientes relacionadas y validar los contratos con el backend.
-* En Windows, cuando se modifique móvil, crear y subir su rama. Buscar ramas de backend pendientes, traer e integrar las relacionadas en una rama de trabajo, corregir la configuración de Docker necesaria para el despliegue y revisar los servicios antes de subir esa rama e integrar en `main`. Revisar también los cambios web relacionados.
-* Para cambios de `sitioweb/` o de Flutter web desde cualquier sistema, crear y subir una rama del repositorio correspondiente, revisar las ramas pendientes relacionadas con backend y móvil e integrar los cambios compatibles en `main`. Revisar el contrato con la API y dejar la compilación web al desarrollador. Respetar el flujo de despliegue del repositorio web.
-* Resolver conflictos revisando ambos cambios y ejecutar las pruebas pertinentes antes de integrar. No fusionar ramas pendientes sin revisar su contenido. Registrar las ramas integradas y cualquier bloqueo.
+- Publica móvil y reglas del repositorio principal en `origin/main` y backend en `origin/mac`.
+- Evita crear ramas adicionales salvo solicitud explícita o necesidad técnica. Revisa el estado y las referencias remotas antes de confirmar y subir.
+- Conserva cambios ajenos y ramas con trabajo sin integrar. Limpia ramas redundantes únicamente después de verificar que estén integradas y sin árboles de trabajo activos.
+- Un push no autoriza despliegues a producción.
 
 ## Compilación a cargo del desarrollador
 
@@ -335,7 +332,7 @@ debe evaluar si términos, condiciones o política de privacidad requieren actua
 
 El agente trabaja sobre Viax, una arquitectura híbrida Flutter + backend PHP + microservicios Node.js.
 
-El despliegue es obligatorio después de cada cambio de backend, salvo que el usuario diga explícitamente que no se despliegue todavía. En Windows, revisar e integrar las ramas pendientes relacionadas y revisar la configuración de Docker antes del despliegue. La compilación queda a cargo del desarrollador en ambos sistemas.
+El despliegue del backend requiere autorización explícita. Antes de un despliegue autorizado, revisa la configuración y los cambios relacionados. La compilación queda a cargo del desarrollador en ambos sistemas.
 
 ---
 
