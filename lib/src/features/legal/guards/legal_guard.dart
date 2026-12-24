@@ -4,7 +4,7 @@ import 'package:viax/src/features/legal/providers/legal_provider.dart';
 import 'package:viax/src/routes/route_names.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
 
-/// Guard que valida el estado legal sin pintar un loader bloqueante.
+/// Valida el estado legal antes de montar la pantalla protegida.
 class LegalGuard extends StatefulWidget {
   final Widget child;
 
@@ -68,7 +68,12 @@ class _LegalGuardState extends State<LegalGuard> {
 
     final accepted = await Navigator.of(context).pushNamed(
       RouteNames.legalAcceptance,
-      arguments: {'role': role, 'userId': userId, 'version': version},
+      arguments: {
+        'role': role,
+        'userId': userId,
+        'version': version,
+        'returnResultOnAccept': true,
+      },
     );
 
     if (!mounted) return;
@@ -83,7 +88,10 @@ class _LegalGuardState extends State<LegalGuard> {
   @override
   Widget build(BuildContext context) {
     if (!_gateOpen) {
-      return IgnorePointer(ignoring: true, child: widget.child);
+      // Montar la pantalla después de validar evita repetir sus efectos de inicio.
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
     }
 
     return widget.child;
