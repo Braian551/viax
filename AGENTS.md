@@ -1,5 +1,12 @@
 # VIAX
 
+## Git
+
+- Al terminar cada cambio solicitado, crea un commit con los archivos propios y súbelo a la rama remota correspondiente.
+- Revisa el estado y las referencias remotas antes de subir. Conserva los cambios ajenos y evita los pushes forzados.
+- Para `backend/`, usa la rama `mac` de su repositorio independiente.
+- Subir una rama no autoriza un despliegue a producción.
+
 ## Backend
 
 - El backend es un repositorio Git independiente ubicado en `backend/`.
