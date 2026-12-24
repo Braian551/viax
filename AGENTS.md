@@ -6,6 +6,7 @@
 - Revisa el estado y las referencias remotas antes de subir. Conserva los cambios ajenos y evita los pushes forzados.
 - Para `backend/`, usa la rama `mac` de su repositorio independiente.
 - Subir una rama no autoriza un despliegue a producción.
+- Al cerrar, avisa dónde se publicó cada commit e indica si corresponde a móvil, backend o web, junto con repositorio, remoto, rama y hash. Si no se publicó, informa el motivo.
 
 ## Reglas universales
 
