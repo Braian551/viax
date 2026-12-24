@@ -258,17 +258,17 @@ class ConductorProfileService {
   /// Obtener detalles de la empresa vinculada
   static Future<Map<String, dynamic>?> getCompanyDetails(int empresaId) async {
     try {
-      final response = await http.get(
-        Uri.parse('${AppConfig.baseUrl}/empresa/profile.php?id=$empresaId'),
-        headers: {'Accept': 'application/json'},
-      );
-
-      print('Company details response (${response.statusCode}): ${response.body}');
+      final response = await http.post(
+        Uri.parse('${AppConfig.baseUrl}/user/get_company_details.php'),
+        headers: {'Accept': 'application/json', 'Content-Type': 'application/json'},
+        body: jsonEncode({'empresa_id': empresaId}),
+      ).timeout(AppConfig.connectionTimeout);
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         if (data['success'] == true) {
-          return Map<String, dynamic>.from(data['data'] ?? data['empresa']);
+          final company = data['data'] ?? data['empresa'];
+          if (company is Map) return Map<String, dynamic>.from(company);
         }
       }
       return null;
