@@ -233,7 +233,7 @@ class _LegalAcceptanceScreenState extends State<LegalAcceptanceScreen> {
     provider.reset();
     Navigator.of(
       context,
-    ).pushNamedAndRemoveUntil(RouteNames.login, (route) => false);
+    ).pushNamedAndRemoveUntil(RouteNames.welcome, (route) => false);
   }
 
   Future<void> _openTermsLink() async {
@@ -495,7 +495,7 @@ class _LegalAcceptanceScreenState extends State<LegalAcceptanceScreen> {
                                             context
                                                     .read<LegalProvider>()
                                                     .sessionExpired
-                                                ? 'Iniciar sesión'
+                                                ? 'Cerrar sesión y volver al inicio'
                                                 : 'Reintentar',
                                           ),
                                         ),

@@ -20,6 +20,7 @@ class _AuthWrapperState extends State<AuthWrapper>
   late final Animation<double> _scaleAnim;
   late final Animation<double> _fadeAnim;
   late final Animation<double> _pulseAnim;
+  bool _validationFailed = false;
 
   @override
   void initState() {
@@ -102,10 +103,8 @@ class _AuthWrapperState extends State<AuthWrapper>
 
             _navigateForRole(user, tipoUsuario);
           } else {
-            // Si no se pudo obtener el perfil, limpiar sesión y mostrar welcome
-            await UserService.clearSession();
-            if (!mounted) return;
-            Navigator.of(context).pushReplacementNamed(RouteNames.welcome);
+            // Un fallo de red no debe borrar la sesión guardada.
+            setState(() => _validationFailed = true);
           }
         }
       } else {
@@ -113,11 +112,8 @@ class _AuthWrapperState extends State<AuthWrapper>
         Navigator.of(context).pushReplacementNamed(RouteNames.welcome);
       }
     } catch (e) {
-      // En caso de error, mostrar welcome por defecto
       debugPrint('Error en _checkSession: $e');
-      if (mounted) {
-        Navigator.of(context).pushReplacementNamed(RouteNames.welcome);
-      }
+      if (mounted) setState(() => _validationFailed = true);
     }
   }
 
@@ -169,8 +165,27 @@ class _AuthWrapperState extends State<AuthWrapper>
     super.dispose();
   }
 
+  Future<void> _retrySession() async {
+    setState(() => _validationFailed = false);
+    await _checkSession();
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_validationFailed) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('No se pudo recuperar tu sesión.'),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: _retrySession, child: const Text('Reintentar')),
+            ],
+          ),
+        ),
+      );
+    }
     final size = MediaQuery.of(context).size;
 
     return Scaffold(

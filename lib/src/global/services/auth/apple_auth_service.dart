@@ -95,17 +95,6 @@ class AppleAuthService {
   }
 
   static Future<void> endSession() async {
-    try {
-      await _network.postJson(
-        url: Uri.parse('${AppConfig.authServiceUrl}/logout.php'),
-        headers: {
-          'Content-Type': 'application/json',
-          ...await UserService.sessionAuthorizationHeaders(),
-        },
-        body: '{}',
-      );
-    } finally {
-      await UserService.clearSession();
-    }
+    await UserService.clearSession();
   }
 }

@@ -1,6 +1,8 @@
 ﻿
 import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart';
 import 'dart:convert';
+import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:viax/src/core/config/app_config.dart';
@@ -9,6 +11,13 @@ import 'package:viax/src/core/realtime/realtime_service.dart';
 
 class UserService {
   static const NetworkRequestExecutor _network = NetworkRequestExecutor();
+
+  static Map<String, String> get mobileSessionHeaders =>
+      !kIsWeb &&
+          (defaultTargetPlatform == TargetPlatform.iOS ||
+              defaultTargetPlatform == TargetPlatform.android)
+      ? const {'X-Viax-Mobile-Session': 'persistent-v1'}
+      : const {};
 
   static Future<Map<String, dynamic>> registerUser({
     required String email,
@@ -129,51 +138,97 @@ class UserService {
 
   static Future<Map<String, String>> sessionAuthorizationHeaders() async {
     final prefs = await SharedPreferences.getInstance();
+    final expiresAt = prefs.getInt(_kAccessTokenExpiresAt);
+    if (expiresAt != null &&
+        expiresAt <= DateTime.now().millisecondsSinceEpoch + 30000 &&
+        _normalizarToken(prefs.getString(_kRefreshToken)) != null) {
+      await refreshAuthorization();
+    }
     final token = _normalizarToken(prefs.getString(_kAccessToken));
     return token == null ? {} : {'Authorization': 'Bearer $token'};
   }
 
   static Future<bool>? _sessionRefresh;
+  static int _sessionGeneration = 0;
+  static DateTime? _lastRefreshFailure;
 
   static Future<http.Response> authorizedRequest(
     Future<http.Response> Function(Map<String, String>) send,
   ) async {
-    final response = await send(await sessionAuthorizationHeaders());
-    if (response.statusCode == 401 && await refreshAuthorization()) {
-      return send(await sessionAuthorizationHeaders());
+    final headers = await sessionAuthorizationHeaders();
+    final response = await send(headers);
+    if (response.statusCode == 401) {
+      final current = await sessionAuthorizationHeaders();
+      if (current['Authorization'] != headers['Authorization'] ||
+          await refreshAuthorization()) {
+        return send(await sessionAuthorizationHeaders());
+      }
     }
     return response;
   }
 
-  static Future<bool> refreshAuthorization() async {
+  static Future<bool> refreshAuthorization({String? rejectedAuthorization}) async {
+    if (rejectedAuthorization != null) {
+      final prefs = await SharedPreferences.getInstance();
+      final current = _normalizarToken(prefs.getString(_kAccessToken));
+      if (current != null && 'Bearer $current' != rejectedAuthorization) {
+        return true;
+      }
+    }
     final pending = _sessionRefresh;
     if (pending != null) return pending;
+    final lastFailure = _lastRefreshFailure;
+    if (lastFailure != null &&
+        DateTime.now().difference(lastFailure) < const Duration(seconds: 5)) {
+      return false;
+    }
     final refresh = _refreshAuthorization();
     _sessionRefresh = refresh;
     try {
-      return await refresh;
+      final success = await refresh;
+      _lastRefreshFailure = success ? null : DateTime.now();
+      return success;
     } finally {
       _sessionRefresh = null;
     }
   }
 
   static Future<bool> _refreshAuthorization() async {
+    final generation = _sessionGeneration;
     final prefs = await SharedPreferences.getInstance();
     final token = _normalizarToken(prefs.getString(_kRefreshToken));
     final userId = prefs.getInt(_kUserId);
     if (token == null || userId == null) return false;
     try {
+      String? requestId;
+      if (mobileSessionHeaders.isNotEmpty) {
+        requestId = prefs.getString(_kRefreshAttempt);
+        if (requestId == null) {
+          final random = Random.secure();
+          requestId = List.generate(32, (_) => random.nextInt(256))
+              .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+              .join();
+          await prefs.setString(_kRefreshAttempt, requestId);
+        }
+      }
       final response = await http
           .post(
             Uri.parse('${AppConfig.authServiceUrl}/refresh_token.php'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({'refresh_token': token}),
+            headers: {
+              'Content-Type': 'application/json',
+              ...mobileSessionHeaders,
+            },
+            body: jsonEncode({
+              'refresh_token': token,
+              if (requestId != null) 'request_id': requestId,
+            }),
           )
           .timeout(AppConfig.connectionTimeout);
       if (response.statusCode != 200) return false;
       final body = jsonDecode(response.body);
       final data = body['data'];
-      if (body['success'] != true ||
+      if (generation != _sessionGeneration ||
+          body['success'] != true ||
           data is! Map ||
           data['user_id'] != userId ||
           prefs.getInt(_kUserId) != userId ||
@@ -186,10 +241,30 @@ class UserService {
       await prefs.setString(_kRefreshToken, nextRefresh);
       if (prefs.getInt(_kUserId) != userId) return false;
       await prefs.setString(_kAccessToken, access);
-      return true;
+      final expiresIn = int.tryParse(data['expires_in']?.toString() ?? '');
+      if (expiresIn != null) {
+        await prefs.setInt(_kAccessTokenExpiresIn, expiresIn);
+        await prefs.setInt(_kAccessTokenExpiresAt,
+            DateTime.now().millisecondsSinceEpoch + expiresIn * 1000);
+      }
+      await prefs.remove(_kRefreshAttempt);
+      return generation == _sessionGeneration;
     } catch (_) {
       return false;
     }
+  }
+
+  /// Renueva el acceso antes de abrir una conexión persistente si ya venció.
+  static Future<String?> accessTokenForConnection() async {
+    final prefs = await SharedPreferences.getInstance();
+    final expiresAt = prefs.getInt(_kAccessTokenExpiresAt);
+    final refresh = _normalizarToken(prefs.getString(_kRefreshToken));
+    if (refresh != null &&
+        (expiresAt == null ||
+            expiresAt <= DateTime.now().millisecondsSinceEpoch + 60000)) {
+      await refreshAuthorization();
+    }
+    return _normalizarToken(prefs.getString(_kAccessToken));
   }
 
   static Future<Map<String, dynamic>?> getProfile({int? userId, String? email}) async {
@@ -197,10 +272,9 @@ class UserService {
       final uri = Uri.parse('${AppConfig.authServiceUrl}/profile.php')
           .replace(queryParameters: userId != null ? {'userId': userId.toString()} : (email != null ? {'email': email} : null));
 
-      final response = await http.get(uri, headers: {
-        'Accept': 'application/json',
-        ...await sessionAuthorizationHeaders(),
-      });
+      final response = await authorizedRequest((headers) => http
+          .get(uri, headers: {'Accept': 'application/json', ...headers})
+          .timeout(AppConfig.connectionTimeout));
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -288,7 +362,9 @@ class UserService {
   static const String _kUserEmpresaId = 'viax_user_empresa_id';
   static const String _kAccessToken = 'viax_access_token';
   static const String _kRefreshToken = 'viax_refresh_token';
+  static const String _kRefreshAttempt = 'viax_refresh_attempt';
   static const String _kAccessTokenExpiresIn = 'viax_access_token_expires_in';
+  static const String _kAccessTokenExpiresAt = 'viax_access_token_expires_at';
   static const String _kSessionState = 'viax_session_state';
 
   static const String _sessionStateActive = 'active';
@@ -386,10 +462,13 @@ class UserService {
   static Future<void> saveSession(
     Map<String, dynamic> user, {
     String? sessionState,
+    bool updateTokens = true,
   }) async {
     final prefs = await SharedPreferences.getInstance();
+    final previousAccess = prefs.getString(_kAccessToken);
+    final previousRefresh = prefs.getString(_kRefreshToken);
     final sessionData = Map<String, dynamic>.from(user);
-    _preservarTokensGuardados(sessionData, prefs);
+    if (updateTokens) _preservarTokensGuardados(sessionData, prefs);
     final resolvedRole = normalizeUserRole(sessionData['tipo_usuario']);
     if (resolvedRole != null) {
       sessionData['tipo_usuario'] = resolvedRole;
@@ -450,16 +529,24 @@ class UserService {
         await prefs.remove(_kUserEmpresaId);
       }
     }
-    if (sessionData.containsKey('access_token') && sessionData['access_token'] != null) {
+    if (updateTokens && sessionData.containsKey('access_token') && sessionData['access_token'] != null) {
       await prefs.setString(_kAccessToken, sessionData['access_token'].toString());
     }
-    if (sessionData.containsKey('refresh_token') && sessionData['refresh_token'] != null) {
+    if (updateTokens && sessionData.containsKey('refresh_token') && sessionData['refresh_token'] != null) {
       await prefs.setString(_kRefreshToken, sessionData['refresh_token'].toString());
+      if (sessionData['refresh_token'] != previousRefresh) {
+        await prefs.remove(_kRefreshAttempt);
+        _lastRefreshFailure = null;
+      }
     }
-    if (sessionData.containsKey('expires_in') && sessionData['expires_in'] != null) {
+    if (updateTokens && sessionData.containsKey('expires_in') && sessionData['expires_in'] != null) {
       final expiresIn = int.tryParse(sessionData['expires_in'].toString());
       if (expiresIn != null) {
         await prefs.setInt(_kAccessTokenExpiresIn, expiresIn);
+        if (user['access_token'] != null && user['access_token'] != previousAccess) {
+          await prefs.setInt(_kAccessTokenExpiresAt,
+              DateTime.now().millisecondsSinceEpoch + expiresIn * 1000);
+        }
       }
     }
     await _persistSessionState(prefs, resolvedSessionState);
@@ -547,8 +634,6 @@ class UserService {
       if (expiresIn != null) 'expires_in': expiresIn,
     };
     
-    // Debug: verificar qué estamos recuperando
-    
     return session;
   }
 
@@ -602,12 +687,16 @@ class UserService {
 
     if (profile != null && profile['success'] == true && profile['user'] is Map) {
       final resolvedUser = Map<String, dynamic>.from(profile['user'] as Map);
-      final mergedSession = _mergeResolvedSessionData(session, resolvedUser);
-      await saveActiveSession(mergedSession);
-      return mergedSession;
+      final latest = await getActiveSession();
+      if (latest == null || latest['id'] != session['id']) return latest;
+      // El perfil no debe sobrescribir tokens renovados mientras llegaba la respuesta.
+      await saveSession(resolvedUser,
+          sessionState: _sessionStateActive, updateTokens: false);
+      final saved = await getActiveSession();
+      return saved == null ? null : _mergeResolvedSessionData(saved, resolvedUser);
     }
 
-    return session;
+    return await getActiveSession();
   }
 
   static Future<int?> getCurrentEmpresaId() async {
@@ -623,13 +712,39 @@ class UserService {
     }
   }
 
+  static Future<void> _revokeRemoteSession(String? access, String? refresh, String? requestId) async {
+    if (access == null && refresh == null) return;
+    try {
+      await http.post(
+        Uri.parse('${AppConfig.authServiceUrl}/logout.php'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          if (access != null) 'access_token': access,
+          if (refresh != null) 'refresh_token': refresh,
+          if (requestId != null) 'request_id': requestId,
+        }),
+      ).timeout(const Duration(seconds: 4));
+    } catch (_) {
+      // El cierre local sigue funcionando sin conexión.
+    }
+  }
+
   static Future<void> clearSession() async {
+    _sessionGeneration++;
+    final pending = _sessionRefresh;
+    if (pending != null) {
+      try { await pending; } catch (_) {}
+    }
+    _lastRefreshFailure = null;
+    final prefs = await SharedPreferences.getInstance();
+    final access = _normalizarToken(prefs.getString(_kAccessToken));
+    final refresh = _normalizarToken(prefs.getString(_kRefreshToken));
+    final requestId = prefs.getString(_kRefreshAttempt);
     // Desconectar WebSocket al cerrar sesión.
     try {
       RealtimeService.instance.shutdown();
     } catch (_) {}
 
-    final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_kUserEmail);
     await prefs.remove(_kUserId);
     await prefs.remove(_kUserType);
@@ -641,7 +756,9 @@ class UserService {
     await prefs.remove(_kUserEmpresaId);
     await prefs.remove(_kAccessToken);
     await prefs.remove(_kRefreshToken);
+    await prefs.remove(_kRefreshAttempt);
     await prefs.remove(_kAccessTokenExpiresIn);
+    await prefs.remove(_kAccessTokenExpiresAt);
     await prefs.remove(_kSessionState);
     // También eliminar claves legacy
     await prefs.remove(_legacyUserEmail);
@@ -649,6 +766,7 @@ class UserService {
     await prefs.remove(_legacyUserType);
     await prefs.remove(_legacyUserName);
     await prefs.remove(_legacyUserPhone);
+    await _revokeRemoteSession(access, refresh, requestId);
   }
 
   static Future<Map<String, dynamic>> login({
