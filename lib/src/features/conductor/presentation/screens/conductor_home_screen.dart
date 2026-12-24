@@ -27,6 +27,7 @@ import '../widgets/common/radar_indicator.dart';
 import 'package:intl/intl.dart';
 import '../../../user/presentation/widgets/home/map_loading_shimmer.dart';
 import 'package:viax/src/features/company/presentation/widgets/company_logo.dart';
+import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/features/notifications/presentation/screens/notifications_screen.dart';
 import 'package:viax/src/features/notifications/presentation/widgets/notification_widgets.dart';
 import 'package:viax/src/features/notifications/services/notification_service.dart';
@@ -88,6 +89,7 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
   
   // Info Empresa
   Map<String, dynamic>? _companyInfo;
+  bool _isLoadingCompanyInfo = false;
   
   // Estadísticas del día
   int _viajesHoy = 0;
@@ -492,10 +494,22 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
   }
 
   Future<void> _loadCompanyInfo() async {
+    if (!mounted || _isDisposed || _isLoadingCompanyInfo) return;
+    _isLoadingCompanyInfo = true;
     try {
-      final empresaId = widget.conductorUser['empresa_id'];
-      if (empresaId != null) {
-        final info = await ConductorProfileService.getCompanyDetails(int.parse(empresaId.toString()));
+      var empresaId = int.tryParse(widget.conductorUser['empresa_id']?.toString() ?? '');
+      if (empresaId == null || empresaId <= 0) {
+        final conductorId = _conductorUserId;
+        if (conductorId == null) return;
+        // Recuperar la vinculación actual si la sesión aún no contiene la empresa.
+        final result = await UserService.getDriverProfile(userId: conductorId);
+        final profile = result?['profile'];
+        if (profile is Map) {
+          empresaId = int.tryParse(profile['empresa_id']?.toString() ?? '');
+        }
+      }
+      if (empresaId != null && empresaId > 0) {
+        final info = await ConductorProfileService.getCompanyDetails(empresaId);
         if (info != null && mounted) {
           _safeSetState(() {
             _companyInfo = info;
@@ -503,7 +517,9 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
         }
       }
     } catch (e) {
-      debugPrint('Error loading company info: $e');
+      debugPrint('No se pudieron cargar los datos de la empresa.');
+    } finally {
+      _isLoadingCompanyInfo = false;
     }
   }
 
@@ -597,6 +613,7 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
 
       case AppLifecycleState.resumed:
         _isAppInForeground = true;
+        unawaited(_loadCompanyInfo());
         _backgroundNotifiedRequestIds.clear();
         debugPrint('✅ App en foreground');
         // Actualizar posición del mapa si es necesario
@@ -1409,11 +1426,11 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
                           ),
                           child: Row(
                             children: [
-                              // Logo con efecto glass
-                              // Logo con efecto glass use R2 component
+                              // Mostrar el logo de la empresa vinculada.
                               CompanyLogo(
                                 logoKey: _companyInfo?['logo_url'] ?? _companyInfo?['logo'],
-                                nombreEmpresa: _companyInfo?['nombre'] ?? '',
+                                nombreEmpresa: _companyInfo?['nombre']?.toString() ??
+                                    widget.conductorUser['empresa_nombre']?.toString() ?? '',
                                 size: 44,
                                 fontSize: 18,
                               ),
