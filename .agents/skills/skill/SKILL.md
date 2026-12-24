@@ -4,55 +4,19 @@ name: skill
 description: Skill Viax para despliegue seguro en producción, documentación controlada, análisis enfocado y mantenimiento de arquitectura
 -----------------------------------------------------------------------------------------------------------------------------------------
 
-# REGLA ABSOLUTA — GIT COMPLETAMENTE PROHIBIDO EN PRODUCCIÓN
+# REGLA DE GIT NORMAL Y SIN GIT FLOW
 
-El agente que trabaja en Viax NUNCA puede ejecutar comandos Git en producción.
+Usar Git normal con `main` como rama de integración de Viax. Esta regla cubre el repositorio principal (Flutter móvil y web), `backend/` y `sitioweb/`, que pueden tener repositorios independientes. Revisar el remoto y la rama de cada repositorio antes de operar.
 
-## Comandos Git prohibidos en producción
+* No usar Git Flow ni crear ramas `develop`, `release/*` o `hotfix/*` como parte del flujo. Si existe configuración local `gitflow.*`, retirarla del repositorio correspondiente. Conservar las ramas históricas y no borrar ramas remotas automáticamente.
+* Antes de integrar, ejecutar `git status`, actualizar referencias con `git fetch` y revisar las diferencias respecto a `origin/main`. Preservar cambios ajenos y usar una rama de trabajo o un worktree limpio si el árbol tiene cambios previos.
+* Crear una rama de trabajo desde `main` actualizado para cada cambio, validar, hacer commit de los archivos propios y subir la rama al remoto. Integrar los cambios revisados en `main` y subir `main` cuando las validaciones y las reglas del remoto lo permitan. Si el remoto exige una solicitud de cambios, usarla para integrar. Nunca forzar el push ni descartar trabajo ajeno.
+* En macOS, cuando se modifique el backend, crear y subir su rama. Buscar ramas móviles pendientes, revisar sus diferencias e integrar en `main` las que correspondan al cambio. Revisar también las ramas web pendientes relacionadas y validar los contratos con el backend.
+* En Windows, cuando se modifique móvil, crear y subir su rama. Buscar ramas de backend pendientes, traer e integrar las relacionadas en una rama de trabajo, corregir la configuración de Docker necesaria para el despliegue y validar la imagen y los servicios antes de subir esa rama e integrar en `main`. Revisar también los cambios web relacionados.
+* Para cambios de `sitioweb/` o de Flutter web desde cualquier sistema, crear y subir una rama del repositorio correspondiente, revisar las ramas pendientes relacionadas con backend y móvil e integrar los cambios compatibles en `main`. Validar la compilación web y el contrato con la API. Respetar el flujo de despliegue del repositorio web.
+* Resolver conflictos revisando ambos cambios y ejecutar las pruebas pertinentes antes de integrar. No fusionar ramas pendientes sin revisar su contenido. Registrar las ramas integradas y cualquier bloqueo.
 
-* git commit
-* git add
-* git status
-* git push
-* git pull
-* git checkout
-* git reset
-* git clean
-* git merge
-* git rebase
-* git stash
-* git log
-* git diff
-* git branch
-* Cualquier otro subcomando de git
-
-## Aplica a
-
-* El repositorio principal `viax/`
-* El repositorio del backend `backend/`
-* Cualquier otro repositorio dentro del proyecto
-* Producción
-
-## Motivo
-
-* Los commits son decisiones del desarrollador, no del agente.
-* Los comandos Git en producción pueden introducir código incorrecto o heredado.
-* El agente no tiene contexto completo para hacer commits seguros.
-* Git en producción está prohibido por política de seguridad.
-
-## Si el agente necesita registrar cambios
-
-El agente documenta en el reporte final los archivos modificados.
-
-El desarrollador hace el commit manualmente cuando considere que los cambios están listos.
-
-## Si el agente ve cambios staged o uncommitted
-
-Los ignora completamente.
-
-No los toca.
-
-No los comenta como acción pendiente.
+Git se usa en los repositorios de desarrollo y sus remotos. En el servidor de producción se mantiene el despliegue por los mecanismos documentados y se evita ejecutar Git directamente.
 
 ---
 
@@ -365,7 +329,7 @@ debe evaluar si términos, condiciones o política de privacidad requieren actua
 
 El agente trabaja sobre Viax, una arquitectura híbrida Flutter + backend PHP + microservicios Node.js.
 
-El despliegue es obligatorio después de cada cambio de backend, salvo que el usuario diga explícitamente que no se despliegue todavía.
+El despliegue es obligatorio después de cada cambio de backend, salvo que el usuario diga explícitamente que no se despliegue todavía. En Windows, revisar e integrar las ramas pendientes relacionadas y validar Docker según la regla de Git normal antes del despliegue.
 
 ---
 
@@ -458,7 +422,7 @@ viax/
 
 # MANDATORY BACKEND CHANGE RULE
 
-Si cualquier archivo bajo `backend/` es modificado, el agente DEBE ejecutar el flujo completo de despliegue en el mismo turno.
+Si cualquier archivo bajo `backend/` es modificado, el agente DEBE ejecutar el flujo completo de despliegue en el mismo turno. En Windows, aplicar primero la integración y validación con Docker descritas en la regla de Git normal. Usar la configuración de despliegue vigente y reportar cualquier bloqueo real.
 
 Única excepción:
 
