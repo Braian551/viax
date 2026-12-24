@@ -7,13 +7,51 @@
 - Para `backend/`, usa la rama `mac` de su repositorio independiente.
 - Subir una rama no autoriza un despliegue a producción.
 
+## Reglas universales
+
+- Conserva el objetivo solicitado y revisa código, documentación y consumidores antes de modificar.
+- Protege cambios existentes, incluidos archivos sin seguimiento. Modifica solo archivos relacionados con la tarea.
+- No expongas secretos, credenciales ni contenido de archivos de entorno reales.
+- No despliegues ni modifiques producción sin autorización explícita.
+- Documenta cambios con impacto observable en la documentación del módulo. Escribe comentarios y documentación en español. Al modificar código, traduce los comentarios en inglés del archivo afectado.
+- Usa comprobaciones ligeras y reporta únicamente acciones y resultados reales. Elimina solo los temporales creados por la tarea.
+
 ## Backend
 
 - El backend es un repositorio Git independiente ubicado en `backend/`.
 - Realiza todos los cambios del backend en la rama `mac` de ese repositorio.
 - Antes de editar, comprueba la rama y el estado de `backend/`. Conserva los cambios existentes y evita forzar cambios de rama.
-- No despliegues ni modifiques producción sin autorización explícita.
+- Respeta también [backend/AGENTS.md](backend/AGENTS.md).
 
 ## Compilaciones en macOS y Windows
 
-- El desarrollador ejecuta las compilaciones y los arranques. No ejecutes builds de Flutter, Xcode, Gradle, backend ni Docker. Evita pruebas que compilen o procesos que sobrecarguen el equipo. Usa inspecciones ligeras y deja la compilación al desarrollador.
+El desarrollador ejecuta las compilaciones y los arranques. No ejecutes builds de Flutter, Xcode, Gradle, backend ni Docker. Evita pruebas que compilen o procesos que sobrecarguen el equipo. Usa inspecciones ligeras y deja la compilación al desarrollador.
+
+## Enrutamiento de skills
+
+Carga solo las skills pertinentes. Los enlaces apuntan a las fuentes canónicas en `.agents/skills/`.
+
+| Tipo de tarea | Skill principal y compañeras según impacto |
+|---|---|
+| Coordinar la skill base | [promptbase](.agents/skills/promptbase/SKILL.md) |
+| Editar reglas, skills o sus referencias | [viax-agent-rules](.agents/skills/viax-agent-rules/SKILL.md) |
+| Git, ramas e integración solicitada | [viax-git](.agents/skills/viax-git/SKILL.md) |
+| PHP, API, SQL, autenticación o workers | [viax-backend](.agents/skills/viax-backend/SKILL.md) |
+| Dispatch, pricing, tracking o Node.js | [viax-services](.agents/skills/viax-services/SKILL.md) |
+| Flutter, estado, navegación o permisos móviles | [viax-mobile](.agents/skills/viax-mobile/SKILL.md) |
+| UI, tema, responsive o accesibilidad | [viax-design](.agents/skills/viax-design/SKILL.md) + móvil |
+| Avisos, novedades o mantenimiento en app | [viax-announcements](.agents/skills/viax-announcements/SKILL.md) + móvil y diseño |
+| Estados, valores o contratos compartidos | [viax-data-contracts](.agents/skills/viax-data-contracts/SKILL.md) + componentes consumidores |
+| Privacidad, términos o uso de datos | [viax-legal](.agents/skills/viax-legal/SKILL.md) + componentes afectados |
+| Sitio web o Flutter web | [viax-web](.agents/skills/viax-web/SKILL.md) |
+| Infraestructura, backups o despliegue autorizado | [viax-infrastructure](.agents/skills/viax-infrastructure/SKILL.md) |
+| Documentación y trazabilidad | [viax-documentation](.agents/skills/viax-documentation/SKILL.md) |
+| Auditoría amplia o validación transversal | [viax-quality](.agents/skills/viax-quality/SKILL.md) + dominios afectados |
+
+## Protocolo entre skills
+
+1. La skill principal conserva el objetivo de la tarea.
+2. Carga compañeras cuando se cumplan las condiciones indicadas en cada skill. Reutiliza las que ya estén cargadas y evita ciclos.
+3. Cada compañera aporta sus reglas y devuelve el control al flujo principal.
+4. Consulta referencias extensas solo cuando sean necesarias. Mantén una sola fuente por regla.
+5. Antes de cerrar, revisa el diff, valida el alcance afectado y reporta resultados y pendientes reales.
