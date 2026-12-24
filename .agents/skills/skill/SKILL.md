@@ -12,9 +12,15 @@ Usar Git normal con `main` como rama de integración de Viax. Esta regla cubre e
 * Antes de integrar, ejecutar `git status`, actualizar referencias con `git fetch` y revisar las diferencias respecto a `origin/main`. Preservar cambios ajenos y usar una rama de trabajo o un worktree limpio si el árbol tiene cambios previos.
 * Crear una rama de trabajo desde `main` actualizado para cada cambio, validar, hacer commit de los archivos propios y subir la rama al remoto. Integrar los cambios revisados en `main` y subir `main` cuando las validaciones y las reglas del remoto lo permitan. Si el remoto exige una solicitud de cambios, usarla para integrar. Nunca forzar el push ni descartar trabajo ajeno.
 * En macOS, cuando se modifique el backend, crear y subir su rama. Buscar ramas móviles pendientes, revisar sus diferencias e integrar en `main` las que correspondan al cambio. Revisar también las ramas web pendientes relacionadas y validar los contratos con el backend.
-* En Windows, cuando se modifique móvil, crear y subir su rama. Buscar ramas de backend pendientes, traer e integrar las relacionadas en una rama de trabajo, corregir la configuración de Docker necesaria para el despliegue y validar la imagen y los servicios antes de subir esa rama e integrar en `main`. Revisar también los cambios web relacionados.
-* Para cambios de `sitioweb/` o de Flutter web desde cualquier sistema, crear y subir una rama del repositorio correspondiente, revisar las ramas pendientes relacionadas con backend y móvil e integrar los cambios compatibles en `main`. Validar la compilación web y el contrato con la API. Respetar el flujo de despliegue del repositorio web.
+* En Windows, cuando se modifique móvil, crear y subir su rama. Buscar ramas de backend pendientes, traer e integrar las relacionadas en una rama de trabajo, corregir la configuración de Docker necesaria para el despliegue y revisar los servicios antes de subir esa rama e integrar en `main`. Revisar también los cambios web relacionados.
+* Para cambios de `sitioweb/` o de Flutter web desde cualquier sistema, crear y subir una rama del repositorio correspondiente, revisar las ramas pendientes relacionadas con backend y móvil e integrar los cambios compatibles en `main`. Revisar el contrato con la API y dejar la compilación web al desarrollador. Respetar el flujo de despliegue del repositorio web.
 * Resolver conflictos revisando ambos cambios y ejecutar las pruebas pertinentes antes de integrar. No fusionar ramas pendientes sin revisar su contenido. Registrar las ramas integradas y cualquier bloqueo.
+
+## Compilación a cargo del desarrollador
+
+En macOS y Windows, el desarrollador se encarga de compilar. El agente no debe ejecutar compilaciones de Flutter, web, backend ni imágenes Docker, salvo que el desarrollador lo solicite explícitamente. Puede revisar código, configuración y ejecutar comprobaciones que no requieran compilar.
+
+Si una validación o un despliegue necesita una compilación nueva, indicar qué debe compilar el desarrollador y dejar esa parte pendiente hasta disponer del resultado. No ejecutar `docker build`, `docker compose build` ni opciones que provoquen una reconstrucción implícita. Los procesos automáticos del remoto siguen su configuración existente.
 
 Git se usa en los repositorios de desarrollo y sus remotos. En el servidor de producción se mantiene el despliegue por los mecanismos documentados y se evita ejecutar Git directamente.
 
@@ -329,7 +335,7 @@ debe evaluar si términos, condiciones o política de privacidad requieren actua
 
 El agente trabaja sobre Viax, una arquitectura híbrida Flutter + backend PHP + microservicios Node.js.
 
-El despliegue es obligatorio después de cada cambio de backend, salvo que el usuario diga explícitamente que no se despliegue todavía. En Windows, revisar e integrar las ramas pendientes relacionadas y validar Docker según la regla de Git normal antes del despliegue.
+El despliegue es obligatorio después de cada cambio de backend, salvo que el usuario diga explícitamente que no se despliegue todavía. En Windows, revisar e integrar las ramas pendientes relacionadas y revisar la configuración de Docker antes del despliegue. La compilación queda a cargo del desarrollador en ambos sistemas.
 
 ---
 
@@ -401,9 +407,9 @@ viax/
 | Componente       | Ruta local           | Ruta producción                           | Método                                |
 | ---------------- | -------------------- | ----------------------------------------- | ------------------------------------- |
 | Backend PHP      | `backend/`           | `/var/www/viax/backend/`                  | `scp + deploy.sh`                     |
-| Dispatch service | `services/dispatch/` | `/var/www/viax/services/dispatch/`        | `scp + docker build + docker compose` |
-| Pricing service  | `services/pricing/`  | `/var/www/viax/services/pricing/`         | `scp + docker build + docker compose` |
-| Tracking service | `services/tracking/` | `/var/www/viax/services/tracking/`        | `scp + docker build + docker compose` |
+| Dispatch service | `services/dispatch/` | `/var/www/viax/services/dispatch/`        | `scp + imagen compilada por el desarrollador + docker compose` |
+| Pricing service  | `services/pricing/`  | `/var/www/viax/services/pricing/`         | `scp + imagen compilada por el desarrollador + docker compose` |
+| Tracking service | `services/tracking/` | `/var/www/viax/services/tracking/`        | `scp + imagen compilada por el desarrollador + docker compose` |
 | Supervisor conf  | `infra/supervisor/`  | `/etc/supervisor/conf.d/`                 | `scp + supervisorctl reread`          |
 | Nginx conf       | `infra/nginx/`       | `/etc/nginx/sites-available/` o `conf.d/` | `scp + nginx -s reload`               |
 
@@ -422,7 +428,7 @@ viax/
 
 # MANDATORY BACKEND CHANGE RULE
 
-Si cualquier archivo bajo `backend/` es modificado, el agente DEBE ejecutar el flujo completo de despliegue en el mismo turno. En Windows, aplicar primero la integración y validación con Docker descritas en la regla de Git normal. Usar la configuración de despliegue vigente y reportar cualquier bloqueo real.
+Si cualquier archivo bajo `backend/` es modificado, el agente DEBE ejecutar el flujo completo de despliegue en el mismo turno. En Windows, aplicar primero la integración y revisión de Docker descritas en la regla de Git normal. Usar la configuración de despliegue vigente, respetar la compilación a cargo del desarrollador y reportar cualquier bloqueo real.
 
 Única excepción:
 
@@ -430,7 +436,7 @@ Si cualquier archivo bajo `backend/` es modificado, el agente DEBE ejecutar el f
 El usuario dice explícitamente que no se despliegue todavía.
 ```
 
-Si no puede desplegar, reportar:
+Si el despliegue requiere una compilación aún pendiente del desarrollador, dejar el despliegue pendiente e indicarlo. Si no puede desplegar, reportar:
 
 ```text
 DEPLOYMENT NOT EXECUTED
@@ -645,7 +651,9 @@ node --check services/{nombre}/src/*.js
 scp services/{nombre}/src/{archivo}.js root@168.231.71.225:/var/www/viax/services/{nombre}/src/
 ```
 
-## Paso 3 — Rebuild de imagen
+## Paso 3 — Imagen compilada por el desarrollador
+
+El desarrollador ejecuta la compilación de la imagen en macOS y Windows. El siguiente comando es una referencia para el desarrollador. El agente solo lo ejecuta si recibe una solicitud explícita.
 
 ```bash
 ssh root@168.231.71.225 'cd /var/www/viax/services/{nombre} && docker build -t viax-{nombre}:latest .'
@@ -653,8 +661,10 @@ ssh root@168.231.71.225 'cd /var/www/viax/services/{nombre} && docker build -t v
 
 ## Paso 4 — Reiniciar contenedor
 
+Usar la imagen disponible sin reconstruirla. Si falta la imagen actualizada, esperar la compilación del desarrollador.
+
 ```bash
-ssh root@168.231.71.225 'cd /var/www/viax/services/{nombre} && docker compose down && docker compose up -d'
+ssh root@168.231.71.225 'cd /var/www/viax/services/{nombre} && docker compose down && docker compose up -d --no-build'
 ```
 
 ## Paso 5 — Verificar logs y Redis
