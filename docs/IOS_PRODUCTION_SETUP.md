@@ -2,6 +2,9 @@
 
 El identificador de Runner es `com.viaxtechnology.viax` y el equipo de firma automática es `R7NYALYMKV`. RunnerTests usa el identificador con el sufijo `.RunnerTests`. Android conserva `com.viax.app`.
 
+En App Store Connect, el nombre es **VIAX: Viajes y movilidad** y el SKU es
+`com.viaxtechnology.viax`.
+
 ## Firebase y arranque
 
 El archivo de iOS está en `ios/Runner/GoogleService-Info.plist` y se incluye en los recursos de Runner. Pertenece al proyecto Firebase de VIAX. Al sustituirlo, comprueba su `BUNDLE_ID` y sincroniza las opciones iOS de `lib/firebase_options.dart` y los identificadores de Google Sign-In de `ios/Flutter/Viax.xcconfig`. El plist contiene configuración pública de cliente. No guardes claves privadas de Apple en el repositorio.
