@@ -23,11 +23,9 @@ Para verificar push, instala una compilación firmada en un iPhone, concede perm
 
 ## Sign in with Apple
 
-La capacidad nativa está configurada. El acceso de Apple sigue deshabilitado en la pantalla de bienvenida. El backend existente procesa notificaciones de Apple y revoca sesiones marcadas con `auth_provider=apple`, pero aún no ofrece un flujo de inicio de sesión nativo.
+La pantalla de bienvenida ofrece Continuar con Apple en iOS. El perfil permite vincular una identidad Apple a una sesión reciente mediante confirmación explícita. El servidor valida la identidad y el código de autorización antes de emitir una sesión. Android conserva sus métodos actuales.
 
-Antes de habilitarlo, se requiere implementar y probar el intercambio de códigos y la revocación con Apple, con una clave de Sign in with Apple emitida para el equipo correcto. Configura sus credenciales exclusivamente en el gestor de secretos del servidor. La implementación debe validar firma, emisor, audiencia y expiración del token, consumir un nonce de un solo uso emitido por el servidor y conservar de forma segura los datos necesarios para revocar el acceso al eliminar la cuenta. El nombre y correo pueden recibirse solo en el primer acceso. Vincula una identidad mediante una sesión autenticada y una autorización explícita, nunca por coincidencia de correo. Las notificaciones de revocación deben impedir nuevas sesiones y las renovaciones correspondientes.
-
-El backend usa `APPLE_NOTIFICATION_AUDIENCE` cuando está definida. Debe coincidir con `com.viaxtechnology.viax` para este App ID. Revisa el valor del entorno desplegado antes de activar las notificaciones. La URL se conserva.
+Para habilitar el flujo en un entorno, configura las credenciales privadas del servidor y aplica la migración indicada en [la guía del backend](../backend/docs/apple-native-sign-in.md). La audiencia de notificaciones debe coincidir con `com.viaxtechnology.viax`. Verifica el acceso, el correo privado, la vinculación y la revocación en un iPhone firmado antes de publicar. El contenido de privacidad local incluye Apple y debe revisarse y sincronizarse con los documentos legales publicados por el servidor mediante el proceso autorizado.
 
 ## TestFlight
 

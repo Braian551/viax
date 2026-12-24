@@ -158,7 +158,7 @@
     "privacy": {
       "title": "Política de Privacidad - Cliente",
       "intro": "Esta política describe cómo recolectamos, utilizamos y protegemos tu información personal cuando usas la aplicación Viax como cliente.",
-      "meta": "Última actualización: 20 de abril de 2026",
+      "meta": "Última actualización: 24 de diciembre de 2026",
       "sections": [
         {
           "id": "company_identification",
@@ -226,10 +226,11 @@
           "summary": "Viax utiliza proveedores de servicios en la nube que pueden almacenar datos fuera de Colombia, siempre con medidas de protección adecuadas conforme a la Ley 1581 de 2012.",
           "bullets": [
             "Base legal: La transferencia internacional de datos se realiza conforme al artículo 26 de la Ley 1581 de 2012 y sus decretos reglamentarios, garantizando niveles adecuados de protección.",
-            "Proveedores: Viax utiliza servicios de Firebase (Google LLC), Google Identity Services o Google Sign-In, Mapbox y Cloudflare, Inc., cuyos servidores o servicios pueden operar fuera de Colombia, en países que pueden incluir Estados Unidos y otras jurisdicciones donde dichos proveedores prestan su infraestructura.",
+            "Proveedores: Viax utiliza servicios de Firebase (Google LLC), Google Identity Services o Google Sign-In, Sign in with Apple (Apple), Mapbox y Cloudflare, Inc., cuyos servidores o servicios pueden operar fuera de Colombia, en países que pueden incluir Estados Unidos y otras jurisdicciones donde dichos proveedores prestan su infraestructura.",
             "Estándares de seguridad: Estos proveedores cumplen con estándares internacionales de seguridad de la información, incluyendo certificaciones ISO 27001, SOC 2 y el cumplimiento del GDPR.",
             "Medidas de protección: Se implementan medidas técnicas y contractuales adecuadas para garantizar la protección de tus datos personales durante y después de la transferencia.",
-            "Servicios específicos: Cuando utilizas mapas, geocodificación, cálculo de rutas, autenticación con Google o mensajería push, ciertos datos técnicos y de uso se transmiten al proveedor que procesa esa función exclusivamente para atender la solicitud del usuario y operar la plataforma.",
+            "Servicios específicos: Cuando utilizas mapas, geocodificación, cálculo de rutas, autenticación con Google, Apple o mensajería push, ciertos datos técnicos y de uso se transmiten al proveedor que procesa esa función exclusivamente para atender la solicitud del usuario y operar la plataforma.",
+            "Acceso con Apple: Si eliges este método, Viax recibe un identificador de Apple y, cuando Apple los proporciona, tu nombre y correo, incluido el correo privado de retransmisión si lo eliges. Conserva cifrado un token de renovación de Apple para gestionar la revocación al eliminar la cuenta.",
             "Finalidad: La transferencia se realiza únicamente para garantizar la prestación del servicio, la seguridad de la plataforma y el almacenamiento seguro de la información.",
             "Consentimiento: Al aceptar esta política de privacidad, el usuario autoriza expresamente la transferencia internacional de sus datos personales a los proveedores indicados, conforme a lo dispuesto en la Ley 1581 de 2012."
           ]
@@ -517,7 +518,7 @@
     "privacy": {
       "title": "Política de Privacidad - Conductor",
       "intro": "Esta política detalla cómo tratamos la información personal y de ubicación de los conductores registrados en la plataforma Viax.",
-      "meta": "Última actualización: 20 de abril de 2026",
+      "meta": "Última actualización: 24 de diciembre de 2026",
       "sections": [
         {
           "id": "company_identification",
@@ -597,10 +598,11 @@
           "summary": "Viax utiliza proveedores de servicios en la nube que pueden almacenar datos fuera de Colombia, siempre con medidas de protección adecuadas conforme a la Ley 1581 de 2012.",
           "bullets": [
             "Base legal: La transferencia internacional de datos se realiza conforme al artículo 26 de la Ley 1581 de 2012 y sus decretos reglamentarios, garantizando niveles adecuados de protección.",
-            "Proveedores: Viax utiliza servicios de Firebase (Google LLC), Google Identity Services o Google Sign-In, Mapbox y Cloudflare, Inc., cuyos servidores o servicios pueden operar fuera de Colombia, en países que pueden incluir Estados Unidos y otras jurisdicciones donde dichos proveedores prestan su infraestructura.",
+            "Proveedores: Viax utiliza servicios de Firebase (Google LLC), Google Identity Services o Google Sign-In, Sign in with Apple (Apple), Mapbox y Cloudflare, Inc., cuyos servidores o servicios pueden operar fuera de Colombia, en países que pueden incluir Estados Unidos y otras jurisdicciones donde dichos proveedores prestan su infraestructura.",
             "Estándares de seguridad: Estos proveedores cumplen con estándares internacionales de seguridad de la información, incluyendo certificaciones ISO 27001, SOC 2 y el cumplimiento del GDPR.",
             "Medidas de protección: Se implementan medidas técnicas y contractuales adecuadas para garantizar la protección de tus datos personales durante y después de la transferencia.",
-            "Servicios específicos: Cuando utilizas mapas, geocodificación, cálculo de rutas, autenticación con Google o mensajería push, ciertos datos técnicos y de uso se transmiten al proveedor que procesa esa función exclusivamente para atender la solicitud del usuario y operar la plataforma.",
+            "Servicios específicos: Cuando utilizas mapas, geocodificación, cálculo de rutas, autenticación con Google, Apple o mensajería push, ciertos datos técnicos y de uso se transmiten al proveedor que procesa esa función exclusivamente para atender la solicitud del usuario y operar la plataforma.",
+            "Acceso con Apple: Si eliges este método, Viax recibe un identificador de Apple y, cuando Apple los proporciona, tu nombre y correo, incluido el correo privado de retransmisión si lo eliges. Conserva cifrado un token de renovación de Apple para gestionar la revocación al eliminar la cuenta.",
             "Finalidad: La transferencia se realiza únicamente para garantizar la prestación del servicio, la seguridad de la plataforma y el almacenamiento seguro de la información.",
             "Consentimiento: Al aceptar esta política de privacidad, el usuario autoriza expresamente la transferencia internacional de sus datos personales a los proveedores indicados, conforme a lo dispuesto en la Ley 1581 de 2012."
           ]
@@ -877,7 +879,7 @@
     "privacy": {
       "title": "Política de Privacidad - Empresa",
       "intro": "Esta política describe el tratamiento de datos de las empresas registradas en Viax, incluyendo la información de sus conductores y operaciones.",
-      "meta": "Última actualización: 20 de abril de 2026",
+      "meta": "Última actualización: 24 de diciembre de 2026",
       "sections": [
         {
           "id": "company_identification",
@@ -945,10 +947,11 @@
           "summary": "Viax utiliza proveedores de servicios en la nube que pueden almacenar datos fuera de Colombia, siempre con medidas de protección adecuadas conforme a la Ley 1581 de 2012.",
           "bullets": [
             "Base legal: La transferencia internacional de datos se realiza conforme al artículo 26 de la Ley 1581 de 2012 y sus decretos reglamentarios, garantizando niveles adecuados de protección.",
-            "Proveedores: Viax utiliza servicios de Firebase (Google LLC), Google Identity Services o Google Sign-In, Mapbox y Cloudflare, Inc., cuyos servidores o servicios pueden operar fuera de Colombia, en países que pueden incluir Estados Unidos y otras jurisdicciones donde dichos proveedores prestan su infraestructura.",
+            "Proveedores: Viax utiliza servicios de Firebase (Google LLC), Google Identity Services o Google Sign-In, Sign in with Apple (Apple), Mapbox y Cloudflare, Inc., cuyos servidores o servicios pueden operar fuera de Colombia, en países que pueden incluir Estados Unidos y otras jurisdicciones donde dichos proveedores prestan su infraestructura.",
             "Estándares de seguridad: Estos proveedores cumplen con estándares internacionales de seguridad de la información, incluyendo certificaciones ISO 27001, SOC 2 y el cumplimiento del GDPR.",
             "Medidas de protección: Se implementan medidas técnicas y contractuales adecuadas para garantizar la protección de tus datos personales durante y después de la transferencia.",
-            "Servicios específicos: Cuando utilizas mapas, geocodificación, cálculo de rutas, autenticación con Google o mensajería push, ciertos datos técnicos y de uso se transmiten al proveedor que procesa esa función exclusivamente para atender la solicitud del usuario y operar la plataforma.",
+            "Servicios específicos: Cuando utilizas mapas, geocodificación, cálculo de rutas, autenticación con Google, Apple o mensajería push, ciertos datos técnicos y de uso se transmiten al proveedor que procesa esa función exclusivamente para atender la solicitud del usuario y operar la plataforma.",
+            "Acceso con Apple: Si eliges este método, Viax recibe un identificador de Apple y, cuando Apple los proporciona, tu nombre y correo, incluido el correo privado de retransmisión si lo eliges. Conserva cifrado un token de renovación de Apple para gestionar la revocación al eliminar la cuenta.",
             "Finalidad: La transferencia se realiza únicamente para garantizar la prestación del servicio, la seguridad de la plataforma y el almacenamiento seguro de la información.",
             "Consentimiento: Al aceptar esta política de privacidad, el usuario autoriza expresamente la transferencia internacional de sus datos personales a los proveedores indicados, conforme a lo dispuesto en la Ley 1581 de 2012."
           ]
@@ -1148,7 +1151,7 @@
     "privacy": {
       "title": "Política de Privacidad y Auditoría - Administrador",
       "intro": "Toda operación realizada en el panel de administración es registrada en un sistema de auditoría para garantizar la transparencia y seguridad de la plataforma.",
-      "meta": "Última actualización: 20 de abril de 2026",
+      "meta": "Última actualización: 24 de diciembre de 2026",
       "sections": [
         {
           "id": "company_identification",
@@ -1216,10 +1219,11 @@
           "summary": "Viax utiliza proveedores de servicios en la nube que pueden almacenar datos fuera de Colombia, siempre con medidas de protección adecuadas conforme a la Ley 1581 de 2012.",
           "bullets": [
             "Base legal: La transferencia internacional de datos se realiza conforme al artículo 26 de la Ley 1581 de 2012 y sus decretos reglamentarios, garantizando niveles adecuados de protección.",
-            "Proveedores: Viax utiliza servicios de Firebase (Google LLC), Google Identity Services o Google Sign-In, Mapbox y Cloudflare, Inc., cuyos servidores o servicios pueden operar fuera de Colombia, en países que pueden incluir Estados Unidos y otras jurisdicciones donde dichos proveedores prestan su infraestructura.",
+            "Proveedores: Viax utiliza servicios de Firebase (Google LLC), Google Identity Services o Google Sign-In, Sign in with Apple (Apple), Mapbox y Cloudflare, Inc., cuyos servidores o servicios pueden operar fuera de Colombia, en países que pueden incluir Estados Unidos y otras jurisdicciones donde dichos proveedores prestan su infraestructura.",
             "Estándares de seguridad: Estos proveedores cumplen con estándares internacionales de seguridad de la información, incluyendo certificaciones ISO 27001, SOC 2 y el cumplimiento del GDPR.",
             "Medidas de protección: Se implementan medidas técnicas y contractuales adecuadas para garantizar la protección de tus datos personales durante y después de la transferencia.",
-            "Servicios específicos: Cuando utilizas mapas, geocodificación, cálculo de rutas, autenticación con Google o mensajería push, ciertos datos técnicos y de uso se transmiten al proveedor que procesa esa función exclusivamente para atender la solicitud del usuario y operar la plataforma.",
+            "Servicios específicos: Cuando utilizas mapas, geocodificación, cálculo de rutas, autenticación con Google, Apple o mensajería push, ciertos datos técnicos y de uso se transmiten al proveedor que procesa esa función exclusivamente para atender la solicitud del usuario y operar la plataforma.",
+            "Acceso con Apple: Si eliges este método, Viax recibe un identificador de Apple y, cuando Apple los proporciona, tu nombre y correo, incluido el correo privado de retransmisión si lo eliges. Conserva cifrado un token de renovación de Apple para gestionar la revocación al eliminar la cuenta.",
             "Finalidad: La transferencia se realiza únicamente para garantizar la prestación del servicio, la seguridad de la plataforma y el almacenamiento seguro de la información.",
             "Consentimiento: Al aceptar esta política de privacidad, el usuario autoriza expresamente la transferencia internacional de sus datos personales a los proveedores indicados, conforme a lo dispuesto en la Ley 1581 de 2012."
           ]

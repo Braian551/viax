@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:viax/src/theme/app_colors.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
+import 'package:viax/src/global/services/auth/apple_auth_service.dart';
 import 'package:viax/src/widgets/snackbars/custom_snackbar.dart';
 import 'package:viax/src/routes/route_names.dart';
 import 'package:viax/src/widgets/dialogs/logout_dialog.dart';
@@ -36,6 +37,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
   double _rating = 5.0; // Calificacion por defecto
   bool _isLoading = true;
   bool _isLoggingOut = false;
+  bool _linkingApple = false;
   
   // Estado de registro como conductor: null = sin revisar, 'none' = no registrado, 'pendiente' = pendiente, 'activo' = aprobado
   // Estado de registro como conductor: null = sin revisar, 'none' = no registrado, 'pendiente' = pendiente, 'activo' = aprobado
@@ -309,6 +311,14 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
                             subtitle: 'Solo efectivo',
                             isDark: isDark,
                           ),
+                          if (AppleAuthService.isAvailable)
+                            _buildOptionTile(
+                              icon: Icons.apple,
+                              title: 'Vincular Apple',
+                              subtitle: 'Asocia tu cuenta de Apple a este perfil',
+                              isDark: isDark,
+                              onTap: _linkApple,
+                            ),
                           _buildOptionTile(
                             icon: Icons.notifications_none_rounded,
                             title: 'Configuración',
@@ -873,6 +883,34 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
         ),
       ),
     );
+  }
+
+  Future<void> _linkApple() async {
+    if (_linkingApple) return;
+    setState(() => _linkingApple = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Vincular Apple'),
+          content: const Text('¿Quieres asociar tu cuenta de Apple a este perfil de VIAX?'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+            TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Continuar')),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      final result = await AppleAuthService.signIn(link: true);
+      if (!mounted || result['cancelled'] == true) return;
+      if (result['success'] == true) {
+        CustomSnackbar.showSuccess(context, message: 'Cuenta de Apple vinculada.');
+      } else {
+        CustomSnackbar.showError(context, message: (result['message'] ?? 'No se pudo vincular Apple.').toString());
+      }
+    } finally {
+      if (mounted) setState(() => _linkingApple = false);
+    }
   }
 
   Widget _buildOptionTile({
