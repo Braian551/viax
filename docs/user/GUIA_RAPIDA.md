@@ -129,6 +129,9 @@ Usa los filtros:
 - **Completados** - Solo viajes finalizados
 - **Cancelados** - Solo viajes cancelados
 
+Los filtros se deslizan horizontalmente y usan superficies sólidas sin sombras
+para mantener limpia la separación con el contenido del historial.
+
 ### Ver Detalles
 1. Tap en cualquier viaje
 2. Se abre modal con información completa:
