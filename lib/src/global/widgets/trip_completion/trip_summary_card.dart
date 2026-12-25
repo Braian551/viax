@@ -88,9 +88,9 @@ class TripSummaryCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(
+              Icon(
                 Icons.receipt_long_rounded,
-                color: AppColors.primary,
+                color: _textoSecundario,
                 size: 22,
               ),
               const SizedBox(width: 10),
@@ -139,7 +139,9 @@ class TripSummaryCard extends StatelessWidget {
           if (mostrarPrecio &&
               desglosePrecio != null &&
               desglosePrecio!.isNotEmpty) ...[
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
+            Divider(height: 1, color: _borde),
+            const SizedBox(height: 16),
             _buildBreakdownCard(),
           ],
         ],
@@ -148,13 +150,8 @@ class TripSummaryCard extends StatelessWidget {
   }
 
   Widget _buildTotal() {
-    return Container(
+    return SizedBox(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkCard : const Color(0xFFE3F2FD),
-        borderRadius: BorderRadius.circular(14),
-      ),
       child: Wrap(
         alignment: WrapAlignment.spaceBetween,
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -175,8 +172,8 @@ class TripSummaryCard extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 '\$${_formatCurrency(precio)}',
-                style: TextStyle(
-                  color: _textoPrincipal,
+                style: const TextStyle(
+                  color: AppColors.primary,
                   fontSize: 30,
                   fontWeight: FontWeight.w800,
                 ),
@@ -190,22 +187,29 @@ class TripSummaryCard extends StatelessWidget {
   }
 
   Widget _buildPaymentLabel() {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.payments_outlined, color: AppColors.primary, size: 19),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            metodoPago!,
-            style: TextStyle(
-              color: _textoPrincipal,
-              fontWeight: FontWeight.w600,
-              fontSize: 13,
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkCard : AppColors.lightBackground,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.payments_outlined, color: _textoSecundario, size: 18),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              metodoPago!,
+              style: TextStyle(
+                color: _textoPrincipal,
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -269,69 +273,61 @@ class TripSummaryCard extends StatelessWidget {
               ? 'Ajuste por redondeo'
               : 'Ajuste final');
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkCard : AppColors.lightBackground,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Desglose del valor',
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: _textoPrincipal,
-            ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Desglose del valor',
+          style: TextStyle(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            color: _textoPrincipal,
           ),
-          const SizedBox(height: 10),
-          _buildBreakdownRow('Tarifa base', tarifaBase),
-          if (precioDistancia != 0)
-            _buildBreakdownRow('Costo por distancia', precioDistancia),
-          if (precioTiempo != 0)
-            _buildBreakdownRow('Costo por tiempo', precioTiempo),
-          if (descuentoDistancia > 0)
-            _buildBreakdownRow(
-              'Descuento por distancia larga',
-              -descuentoDistancia,
-            ),
-          if (recargoNocturno > 0)
-            _buildBreakdownRow('Recargo nocturno', recargoNocturno),
-          if (recargoHoraPico > 0)
-            _buildBreakdownRow('Recargo hora pico', recargoHoraPico),
-          if (recargoFestivo > 0)
-            _buildBreakdownRow('Recargo festivo', recargoFestivo),
-          if (recargoEspera > 0)
-            _buildBreakdownRow('Recargo por espera', recargoEspera),
+        ),
+        const SizedBox(height: 10),
+        _buildBreakdownRow('Tarifa base', tarifaBase),
+        if (precioDistancia != 0)
+          _buildBreakdownRow('Costo por distancia', precioDistancia),
+        if (precioTiempo != 0)
+          _buildBreakdownRow('Costo por tiempo', precioTiempo),
+        if (descuentoDistancia > 0)
           _buildBreakdownRow(
-            'Subtotal',
-            subtotalOperativoCop.toDouble(),
-            isStrong: true,
+            'Descuento por distancia larga',
+            -descuentoDistancia,
           ),
-          if (ajusteTarifaMinimaCop > 0)
-            _buildBreakdownRow(
-              'Ajuste por tarifa mínima',
-              ajusteTarifaMinimaCop.toDouble(),
-            ),
-          if (mostrarAjusteFinal)
-            _buildBreakdownRow(
-              etiquetaAjusteFinal,
-              ajustePrecioFinalCop.toDouble(),
-            ),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Divider(color: _borde, height: 1),
-          ),
+        if (recargoNocturno > 0)
+          _buildBreakdownRow('Recargo nocturno', recargoNocturno),
+        if (recargoHoraPico > 0)
+          _buildBreakdownRow('Recargo hora pico', recargoHoraPico),
+        if (recargoFestivo > 0)
+          _buildBreakdownRow('Recargo festivo', recargoFestivo),
+        if (recargoEspera > 0)
+          _buildBreakdownRow('Recargo por espera', recargoEspera),
+        _buildBreakdownRow(
+          'Subtotal',
+          subtotalOperativoCop.toDouble(),
+          isStrong: true,
+        ),
+        if (ajusteTarifaMinimaCop > 0)
           _buildBreakdownRow(
-            'Total final',
-            totalFinalCop.toDouble(),
-            isStrong: true,
+            'Ajuste por tarifa mínima',
+            ajusteTarifaMinimaCop.toDouble(),
           ),
-        ],
-      ),
+        if (mostrarAjusteFinal)
+          _buildBreakdownRow(
+            etiquetaAjusteFinal,
+            ajustePrecioFinalCop.toDouble(),
+          ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Divider(color: _borde, height: 1),
+        ),
+        _buildBreakdownRow(
+          'Total final',
+          totalFinalCop.toDouble(),
+          isStrong: true,
+        ),
+      ],
     );
   }
 
@@ -386,7 +382,7 @@ class TripSummaryCard extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: AppColors.primary, size: 20),
+        Icon(icon, color: _textoSecundario, size: 20),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -417,7 +413,7 @@ class TripSummaryCard extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: AppColors.primary, size: 19),
+        Icon(icon, color: _textoSecundario, size: 19),
         const SizedBox(width: 6),
         Flexible(
           child: Column(

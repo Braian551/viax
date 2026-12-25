@@ -230,7 +230,9 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: isDark ? const Color(0xFF0A0A0A) : Colors.grey[50],
+        backgroundColor: isDark
+            ? AppColors.darkBackground
+            : AppColors.lightBackground,
         body: FadeTransition(
           opacity: _fadeAnimation,
           child: SlideTransition(
@@ -387,16 +389,20 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
             return Transform.scale(scale: value, child: child);
           },
           child: Container(
-            width: 80,
-            height: 80,
+            width: 56,
+            height: 56,
             decoration: BoxDecoration(
-              color: AppColors.success,
+              color: isDark
+                  ? const Color(0xFF24372A)
+                  : const Color(0xFFE8F5E9),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.check_rounded,
-              color: Colors.white,
-              size: 45,
+              color: isDark
+                  ? const Color(0xFF81C784)
+                  : const Color(0xFF2E7D32),
+              size: 32,
             ),
           ),
         ),
