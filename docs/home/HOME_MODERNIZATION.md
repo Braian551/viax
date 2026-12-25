@@ -353,7 +353,7 @@ dependencies:
 ## Separación del botón de enfoque en el inicio
 
 El botón para volver a la ubicación se muestra al mover el mapa y se coloca
-12 píxeles lógicos por encima de la tarjeta de destino. Ambos comparten el
+20 píxeles lógicos por encima de la tarjeta de destino. Ambos comparten el
 mismo espacio de diseño, por lo que la separación se conserva al cambiar la
 cantidad de destinos recientes o el tamaño de pantalla. En pantallas bajas,
 el contenido de la tarjeta puede desplazarse para mantener accesible el botón.

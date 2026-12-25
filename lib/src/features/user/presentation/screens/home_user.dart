@@ -78,7 +78,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
 
   static const double _homeAppBarHeight = 94;
   static const double _focusButtonSize = 48;
-  static const double _focusButtonGap = 12;
+  static const double _focusButtonGap = 20;
 
   @override
   void initState() {
