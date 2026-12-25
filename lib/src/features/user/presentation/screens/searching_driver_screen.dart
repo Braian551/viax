@@ -350,7 +350,7 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [secondary, const SizedBox(height: 12), primary],
+        children: [primary, const SizedBox(height: 12), secondary],
       );
     }
 
@@ -359,9 +359,9 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: secondary),
-          const SizedBox(width: 12),
           Expanded(child: primary),
+          const SizedBox(width: 12),
+          Expanded(child: secondary),
         ],
       ),
     );
