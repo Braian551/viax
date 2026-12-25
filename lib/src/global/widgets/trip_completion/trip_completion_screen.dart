@@ -98,7 +98,6 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
   bool _hasDispute = false;
 
   bool get _isConductor => widget.userType == TripCompletionUserType.conductor;
-  bool get _isCliente => widget.userType == TripCompletionUserType.cliente;
   // Solo efectivo es soportado
   bool get _isEfectivo => true;
 
@@ -271,62 +270,6 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
 
                     const SizedBox(height: 20),
 
-                    // Información del pago en efectivo para el cliente
-                    if (_isCliente && _isEfectivo)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 24),
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 16,
-                            horizontal: 20,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? AppColors.darkSurface
-                                : AppColors.lightCard,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: isDark
-                                  ? AppColors.darkDivider
-                                  : AppColors.lightDivider,
-                            ),
-                          ),
-                          child: Column(
-                            children: [
-                              Icon(
-                                Icons.info_outline_rounded,
-                                color: AppColors.primary,
-                                size: 28,
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                'Pago realizado directamente al conductor',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w600,
-                                  color: isDark
-                                      ? Colors.white
-                                      : AppColors.lightTextPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Este viaje no requiere confirmación en la app',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: isDark
-                                      ? AppColors.darkTextSecondary
-                                      : Colors.grey[600],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-
                     // Sección de calificación
                     _buildRatingSection(isDark),
 
@@ -335,38 +278,6 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
                     // Botones de acción
                     _buildActionButtons(isDark),
 
-                    const SizedBox(height: 16),
-
-                    // Botón "Ir al inicio" siempre visible
-                    SizedBox(
-                      width: double.infinity,
-                      height: 50,
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          HapticFeedback.lightImpact();
-                          widget.onComplete();
-                        },
-                        icon: const Icon(Icons.home_rounded),
-                        label: const Text(
-                          'Ir al inicio',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 15,
-                          ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: isDark
-                              ? AppColors.darkTextSecondary
-                              : Colors.grey[700],
-                          side: BorderSide(
-                            color: isDark ? AppColors.darkDivider : Colors.grey[300]!,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -602,7 +513,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
                   : null,
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primary,
-                foregroundColor: Colors.black,
+                foregroundColor: Colors.white,
                 disabledBackgroundColor: isDark
                     ? AppColors.darkCard
                     : AppColors.lightDivider,
@@ -630,17 +541,16 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
                           _selectedRating > 0
                               ? Icons.send_rounded
                               : Icons.arrow_forward_rounded,
+                          color: Colors.white,
                         ),
                         const SizedBox(width: 8),
                         Text(
                           _selectedRating > 0
                               ? 'Enviar calificación'
-                              : (_isConductor
-                                    ? 'Finalizar viaje'
-                                    : 'Continuar sin calificar'),
+                              : 'Finalizar viaje',
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
-                            fontSize: 16,
+                            fontSize: 20,
                           ),
                         ),
                       ],
