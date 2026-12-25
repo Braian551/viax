@@ -1,5 +1,9 @@
 # Sistema de Solicitud de Viajes y Panel de Conductores
 
+## Cancelación de un viaje aceptado
+
+La pantalla muestra un solo aviso de cancelación aunque el estado llegue por varias vías. Al confirmar el aviso se limpia el viaje activo y se vuelve desde la pantalla del viaje si sigue abierta.
+
 ## Vista previa desde recientes
 
 La apertura desde un destino reciente se mantiene bloqueada hasta cerrar la vista previa. Las cargas simultáneas de la misma ruta comparten una sola solicitud, incluso si la precarga sigue pendiente.

@@ -133,6 +133,9 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
   // Evitar repetir alertas
   bool _driverArrivedDialogShown = false;
   bool _driverArrivedDialogShowing = false;
+  bool _cancelledDialogShown = false;
+  bool _tripCancellationReceived = false;
+  bool _cancelConfirmationOpen = false;
   bool _navigatedToActiveTrip = false; // Evitar navegaciones duplicadas
   bool _driverArrivedSoundPlayed = false; // Evitar repetir sonido de llegada
   bool _isTripSoundMuted = false;
@@ -1057,7 +1060,8 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
 
   void _applyTripStateChange(String estado) {
     final normalized = _normalizeTripState(estado);
-    if (normalized == null) return;
+    if (normalized == null || _tripCancellationReceived) return;
+    if (normalized == 'cancelada') _tripCancellationReceived = true;
 
     _syncActiveTripNavigationState(normalized);
 
@@ -1077,7 +1081,7 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
     } else if (normalized == 'cancelada') {
       _stopDriverArrivedSound();
       _dismissDriverArrivedDialogIfNeeded();
-      _showCancelledDialog();
+      unawaited(_showCancelledDialog());
     }
   }
 
@@ -1101,7 +1105,7 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
         waitSeconds: _fastStatusWaitSeconds,
       );
 
-      if (!mounted) return;
+      if (!mounted || _tripCancellationReceived) return;
 
       if (result['success'] == true) {
         final trip = result['trip'];
@@ -1305,8 +1309,12 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
     });
   }
 
-  void _showCancelledDialog() {
-    showDialog(
+  Future<void> _showCancelledDialog() async {
+    if (!mounted || _cancelledDialogShown || _cancelConfirmationOpen) return;
+    _cancelledDialogShown = true;
+    final route = ModalRoute.of(context);
+    final navigator = Navigator.of(context);
+    await showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
@@ -1324,9 +1332,7 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
         actions: [
           ElevatedButton(
             onPressed: () {
-              ActiveTripNavigationService().clearActiveTrip();
-              Navigator.pop(ctx);
-              Navigator.pop(context);
+              Navigator.of(ctx).pop();
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.error,
@@ -1337,6 +1343,11 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
         ],
       ),
     );
+    if (!mounted) return;
+    ActiveTripNavigationService().clearActiveTrip();
+    if (mounted && route?.isCurrent == true) {
+      navigator.pop();
+    }
   }
 
   Future<void> _callDriver() async {
@@ -1371,6 +1382,8 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
   }
 
   Future<void> _cancelTrip() async {
+    if (_cancelConfirmationOpen || _cancelledDialogShown) return;
+    _cancelConfirmationOpen = true;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1406,6 +1419,12 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
       ),
     );
 
+    _cancelConfirmationOpen = false;
+    if (!mounted) return;
+    if (_tripCancellationReceived) {
+      unawaited(_showCancelledDialog());
+      return;
+    }
     if (confirm == true) {
       // Detener sonido si está reproduciéndose
       _stopDriverArrivedSound();
@@ -1423,11 +1442,15 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
         canceladoPor: 'cliente',
       );
 
-      if (!mounted) return;
+      if (!mounted || _cancelledDialogShown) return;
 
       if (result['success'] == true) {
+        final route = ModalRoute.of(context);
+        final navigator = Navigator.of(context);
         ActiveTripNavigationService().clearActiveTrip();
-        Navigator.pop(context);
+        if (mounted && route?.isCurrent == true) {
+          navigator.pop();
+        }
       } else {
         GlobalOverlayMessage.showSnackBar(
           SnackBar(
