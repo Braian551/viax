@@ -89,6 +89,10 @@ incluida la primera fecha registrada. La consulta usa `periodo=todos` en
 
 La consulta requiere la sesión del conductor. La aplicación envía el token de acceso y, ante un 401, intenta renovar la sesión y repetir la consulta una vez. El servidor verifica que el conductor autenticado corresponda al identificador solicitado.
 
+### Llegada al punto de recogida
+
+El botón «Llegué al punto» envía el cambio mediante la cola de viajes con la sesión del conductor. Si el token vence, la aplicación intenta renovar la sesión antes de repetir la petición. Las pulsaciones repetidas reutilizan el comando pendiente. El servidor reconoce una llegada ya confirmada y evita repetir la notificación al pasajero.
+
 #### POST /actualizar_disponibilidad.php
 **Body**: `{ conductor_id, disponible, latitud?, longitud? }`
 **Respuesta**: Confirmación de actualización

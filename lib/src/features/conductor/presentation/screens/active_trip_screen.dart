@@ -153,7 +153,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     _requestSystemOverlayPermission();
   }
 
-  /// Configura WebSocket como fuente de eventos o cae a polling normal.
+  /// Configura WebSocket como fuente de eventos o usa consultas periódicas.
   void _setupRealtimeOrPolling() {
     final realtime = RealtimeService.instance;
     if (realtime.isRealtimeEnabled &&
@@ -185,7 +185,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         );
       }
 
-      // Con WS activo no hay polling continuo (solo fallback real).
+      // Con WebSocket activo solo se consulta si se pierde la conexión.
       unawaited(_checkTripStatus());
     } else {
       _startTripStatusPolling();
@@ -202,7 +202,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
 
   void _onChatRealtimeEvent(RealtimeEvent event) {
     if (!mounted) return;
-    // Al recibir mensaje nuevo vía WS, reiniciar polling para forzar fetch inmediato.
+    // Al recibir un mensaje por WebSocket, consultar el estado de inmediato.
     if ((event.type == 'chat.new_message' || event.type == 'chat.message') &&
         widget.solicitudId != null) {
       ChatService.startPolling(
@@ -298,7 +298,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   }
 
   void _startTripStatusPolling() {
-    // Polling cada 5 segundos para verificar estado
+    // Consultar el estado cada 5 segundos
     _pollingTimer?.cancel();
     _pollingTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
       _checkTripStatus();
@@ -325,6 +325,13 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
 
       if (tripData != null && mounted) {
         final estado = (tripData['estado'] as String?)?.toLowerCase();
+
+        // Recuperar la llegada si el servidor confirmó un envío anterior.
+        if ((estado == 'conductor_llego' || estado == 'driver_arrived') &&
+            _controller.toPickup && !_isProcessingAction) {
+          await _controller.onArrivedPickup();
+          _autoArrivalTriggered = true;
+        }
 
         // Si el usuario canceló
         if (estado == 'cancelada' || estado == 'cancelada_por_usuario') {
@@ -869,9 +876,6 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     unawaited(() async {
       try {
         await _onArrivedPickup();
-        if (mounted) {
-          _autoArrivalTriggered = true;
-        }
       } catch (e) {
         debugPrint('⚠️ [ConductorActiveTrip] Auto llegada falló: $e');
       }
@@ -901,7 +905,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       elapsed = now.difference(_tripStartTime!).inMinutes;
     }
 
-    // Enviar al backend (fire and forget)
+    // Enviar al servidor sin esperar la respuesta
     ConductorService.actualizarUbicacion(
       conductorId: widget.conductorId,
       latitud: lat,
@@ -947,9 +951,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
           _processingActionType = null;
         });
         _showStatus(
-          arrivedResult.pending
-              ? 'No se pudo confirmar llegada. Reintenta al recuperar conexión.'
-              : 'Error al confirmar llegada. Intenta nuevamente.',
+          arrivedResult.message,
           AppColors.warning,
         );
         return;
@@ -1249,7 +1251,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       // Tiempo del cronómetro del conductor (el más preciso)
       realDurationSeg = trackingResult.tiempoRealSeg;
     } else if (_tripStartTime != null) {
-      // Fallback: calcular localmente
+      // Si falta el dato, calcular localmente
       realDurationSeg = DateTime.now().difference(_tripStartTime!).inSeconds;
     } else {
       realDurationSeg = 0;

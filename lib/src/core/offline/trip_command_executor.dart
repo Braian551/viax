@@ -143,17 +143,21 @@ class TripCommandExecutor {
         tag: '[TripExecutor]',
         tripId: command.tripId,
         result: pending
-            ? 'retry_scheduled_${command.commandType}'
-            : 'failed_max_retries_${command.commandType}',
+            ? 'retry_scheduled_${command.commandType}_http_${response.statusCode}'
+            : 'failed_max_retries_${command.commandType}_http_${response.statusCode}',
         latencyMs: DateTime.now().difference(startedAt).inMilliseconds,
       );
 
       return TripCommandExecutionResult(
         success: false,
         pending: pending,
-        message: pending
-            ? 'Comando en cola, se reintentará automáticamente.'
-            : 'No fue posible sincronizar el comando después de varios intentos.',
+        message: response.statusCode == 401
+            ? 'Tu sesión venció. Inicia sesión nuevamente para confirmar el viaje.'
+            : response.statusCode == 403
+                ? 'Tu cuenta no tiene acceso a este viaje.'
+                : pending
+                    ? 'El cambio quedó pendiente. Intenta nuevamente.'
+                    : 'No fue posible sincronizar el cambio después de varios intentos.',
         responseData: parsed,
       );
     } catch (e) {
@@ -215,16 +219,18 @@ class TripCommandExecutor {
     final payload = command.payloadMap();
     final uri = _resolveEndpoint(command.commandType, payload);
 
-    return http
-        .post(
-          uri,
-          headers: const <String, String>{
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-          },
-          body: jsonEncode(payload),
-        )
-        .timeout(const Duration(seconds: 20));
+    // El endpoint verifica la sesión del conductor en cada intento.
+    return UserService.authorizedRequest(
+      (authHeaders) => http.post(
+        uri,
+        headers: <String, String>{
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          ...authHeaders,
+        },
+        body: jsonEncode(payload),
+      ).timeout(const Duration(seconds: 20)),
+    );
   }
 
   Uri _resolveEndpoint(String commandType, Map<String, dynamic> payload) {

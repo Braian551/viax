@@ -181,19 +181,16 @@ class TripCommandQueue {
 
     final startedAt = DateTime.now();
 
-    // Guardia de seguridad: evitar duplicar comandos críticos para el mismo viaje.
-    if (type == TripCommandType.finishTrip ||
-        type == TripCommandType.cancelTrip) {
-      final existing = await _findExistingPendingCommand(tripId, type);
-      if (existing != null) {
-        _log(
-          tag: '[TripCommandQueue]',
-          tripId: tripId,
-          result: 'duplicate_${type.wireValue}_ignored',
-          latencyMs: DateTime.now().difference(startedAt).inMilliseconds,
-        );
-        return existing;
-      }
+    // Reutilizar el comando pendiente aunque el conductor pulse varias veces.
+    final existing = await _findExistingPendingCommand(tripId, type);
+    if (existing != null) {
+      _log(
+        tag: '[TripCommandQueue]',
+        tripId: tripId,
+        result: 'duplicate_${type.wireValue}_ignored',
+        latencyMs: DateTime.now().difference(startedAt).inMilliseconds,
+      );
+      return existing;
     }
 
     final now = DateTime.now();
