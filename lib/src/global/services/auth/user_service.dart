@@ -1585,39 +1585,17 @@ class UserService {
     required String selfiePath,
   }) async {
     try {
-      print('verifyBiometrics: Starting request for userId=$userId, selfiePath=$selfiePath');
-      
       final uri = Uri.parse('${AppConfig.conductorServiceUrl}/verify_biometrics.php');
-      final request = http.MultipartRequest('POST', uri);
-      
-      request.fields['conductor_id'] = userId.toString();
-      
-      request.files.add(await http.MultipartFile.fromPath(
-        'selfie', 
-        selfiePath,
-      ));
-
-      print('verifyBiometrics: Sending request to $uri...');
-
-      // Limitar el tiempo de espera
-      final streamedResponse = await request.send().timeout(
-        const Duration(seconds: 30),
-        onTimeout: () {
-          print('verifyBiometrics: REQUEST TIMED OUT after 30 seconds');
-          throw Exception('Request timed out after 30 seconds');
-        },
-      );
-      
-      print('verifyBiometrics: Got streamed response, status=${streamedResponse.statusCode}');
-      
-      final response = await http.Response.fromStream(streamedResponse);
-
-
+      final response = await authorizedRequest((headers) async {
+        final request = http.MultipartRequest('POST', uri)..headers.addAll(headers);
+        request.fields['conductor_id'] = userId.toString();
+        request.files.add(await http.MultipartFile.fromPath('selfie', selfiePath));
+        return http.Response.fromStream(await request.send());
+      }).timeout(const Duration(seconds: 30));
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
-      } else {
-         return {'success': false, 'message': 'HTTP Error: ${response.statusCode}', 'body': response.body};
       }
+      return {'success': false, 'message': 'No pudimos verificar tu identidad. Revisa tu sesión e inténtalo de nuevo.'};
     } catch (e) {
       print('verifyBiometrics: Exception caught: $e');
       return {'success': false, 'message': 'Error: $e'};

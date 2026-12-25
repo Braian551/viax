@@ -184,23 +184,17 @@ class ConductorProfileService {
   /// Enviar perfil para verificaciÃ³n
   static Future<Map<String, dynamic>> submitForVerification(int conductorId) async {
     try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/submit_verification.php'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode({
-          'conductor_id': conductorId,
-        }),
+      final response = await UserService.authorizedRequest(
+        (headers) => http.post(
+          Uri.parse('$baseUrl/submit_verification.php'),
+          headers: {'Content-Type': 'application/json', 'Accept': 'application/json', ...headers},
+          body: jsonEncode({'conductor_id': conductorId}),
+        ).timeout(AppConfig.connectionTimeout),
       );
-
-      print('Submit verification response (${response.statusCode}): ${response.body}');
-
-      if (response.statusCode == 200) {
+      if (response.statusCode == 200 || response.statusCode == 422) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
-      return {'success': false, 'message': 'No pudimos guardar los cambios. Inténtalo de nuevo.'};
+      return _writeFailure(response.statusCode);
     } catch (e) {
       print('Error enviando para verificaciÃ³n: $e');
       return {'success': false, 'message': e.toString()};
@@ -210,9 +204,11 @@ class ConductorProfileService {
   /// Obtener estado de verificaciÃ³n
   static Future<Map<String, dynamic>> getVerificationStatus(int conductorId) async {
     try {
-      final response = await http.get(
-        Uri.parse('$baseUrl/get_verification_status.php?conductor_id=$conductorId'),
-        headers: {'Accept': 'application/json'},
+      final response = await UserService.authorizedRequest(
+        (headers) => http.get(
+          Uri.parse('$baseUrl/get_verification_status.php?conductor_id=$conductorId'),
+          headers: {'Accept': 'application/json', ...headers},
+        ).timeout(AppConfig.connectionTimeout),
       );
 
       print('Verification status response (${response.statusCode}): ${response.body}');

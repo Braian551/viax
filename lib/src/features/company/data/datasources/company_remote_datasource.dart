@@ -336,14 +336,13 @@ class CompanyRemoteDataSourceImpl implements CompanyRemoteDataSource {
       };
       print('DEBUG: procesarSolicitudConductor sending: $requestBody');
 
-      final response = await client.post(
-        url,
-        headers: {'Content-Type': 'application/json'},
-        body: json.encode(requestBody),
+      final response = await UserService.authorizedRequest(
+        (headers) => client.post(
+          url,
+          headers: {'Content-Type': 'application/json', ...headers},
+          body: json.encode(requestBody),
+        ).timeout(AppConfig.connectionTimeout),
       );
-
-      print('DEBUG: Response status: ${response.statusCode}');
-      print('DEBUG: Response body: ${response.body}');
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);

@@ -2,6 +2,7 @@ import '../../services/trip_tracking_service.dart';
 import '../../../../global/widgets/active_trip_alert.dart';
 import 'dart:async';
 import 'package:viax/src/core/network/app_network_exception.dart';
+import 'package:viax/src/routes/route_names.dart';
 import '../../services/conductor_profile_service.dart';
 import '../../services/conductor_service.dart';
 
@@ -1181,6 +1182,7 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
               ? e.userMessage
               : 'No se pudo cambiar la disponibilidad. Intenta de nuevo.',
           Colors.red,
+          openProfile: e is AppNetworkException && e.statusCode == 409,
         );
       }
     } else {
@@ -1243,12 +1245,13 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
               ? e.userMessage
               : 'No se pudo cambiar la disponibilidad. Intenta de nuevo.',
           Colors.red,
+          openProfile: e is AppNetworkException && e.statusCode == 409,
         );
       }
     }
   }
 
-  void _showStatusSnackbar(String message, Color color) {
+  void _showStatusSnackbar(String message, Color color, {bool openProfile = false}) {
     if (!mounted || _isDisposed) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -1278,7 +1281,20 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.all(16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        duration: Duration(seconds: color == Colors.red ? 4 : 2),
+        duration: Duration(seconds: openProfile ? 8 : color == Colors.red ? 4 : 2),
+        action: openProfile
+            ? SnackBarAction(
+                label: 'Ver perfil',
+                textColor: Colors.white,
+                onPressed: () {
+                  if (!mounted) return;
+                  Navigator.of(context).pushNamed(
+                    RouteNames.conductorProfile,
+                    arguments: widget.conductorUser,
+                  );
+                },
+              )
+            : null,
       ),
     );
   }

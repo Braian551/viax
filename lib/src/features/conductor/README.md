@@ -199,3 +199,11 @@ La app valida el contenido y el tamaño antes de subir licencias y documentos. A
 Al cambiar la disponibilidad, la app distingue la sesión vencida, la falta de
 permisos y la aprobación pendiente según la respuesta del servidor. El aviso
 se ajusta al ancho de la pantalla y puede ocupar varias líneas.
+
+## Verificación y disponibilidad
+
+La empresa y la app muestran el estado operativo calculado por el backend a
+partir de los datos, archivos, vencimientos y los tres indicadores de aprobación.
+La vinculación histórica conserva su significado independiente. Después de editar
+datos o archivos que requieren revisión, el conductor completa los pendientes y
+la empresa o un administrador revisa y aprueba de nuevo el perfil.

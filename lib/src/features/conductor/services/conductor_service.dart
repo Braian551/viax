@@ -150,6 +150,23 @@ class ConductorService {
       print('📥 Respuesta disponibilidad: ${result.statusCode}');
 
       if (!result.success || result.json == null) {
+        if (result.json?['error_code'] == 'DRIVER_PROFILE_INCOMPLETE') {
+          final details = result.json?['data'];
+          final missing = details is Map ? details['documentos_pendientes'] : null;
+          final expired = details is Map ? details['documentos_vencidos'] : null;
+          final messages = <String>[
+            if (missing is List && missing.isNotEmpty) 'Faltan: ${missing.join(', ')}.',
+            if (expired is List && expired.isNotEmpty) 'Vencidos: ${expired.join(', ')}.',
+          ];
+          throw AppNetworkException(
+            type: AppNetworkErrorType.business,
+            technicalMessage: 'Perfil de conductor incompleto',
+            backendMessage: messages.isEmpty
+                ? 'Completa o actualiza los datos y documentos de tu perfil.'
+                : messages.join(' '),
+            statusCode: result.statusCode,
+          );
+        }
         // Un 403 puede indicar falta de aprobación o permisos, aunque la sesión sea válida.
         if (result.statusCode == 403) {
           final code = result.json?['error_code'];

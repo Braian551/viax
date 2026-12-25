@@ -414,6 +414,22 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
     return Column(
       children: [
         _buildVerificationStatusCard(profile, isDark),
+        if (profile.motivoRechazo?.trim().isNotEmpty == true &&
+            profile.estadoVerificacion != VerificationStatus.aprobado) ...[
+          const SizedBox(height: 16),
+          Text('Motivo de la última revisión: ${profile.motivoRechazo}'),
+        ],
+        if (profile.documentosPendientes.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'Completa o actualiza estos datos y documentos:\n'
+              '${profile.documentosPendientes.map((item) => '• $item').join('\n')}',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+        ],
         const SizedBox(height: 24),
         _buildSectionTitle('Pasos para activar tu cuenta', isDark),
         const SizedBox(height: 16),
@@ -451,7 +467,10 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
         ),
         
         const SizedBox(height: 32),
-        if (profile.isProfileComplete && !profile.aprobado && profile.estadoVerificacion != VerificationStatus.enRevision)
+        if (profile.isProfileComplete &&
+            !profile.hasPendingDocuments &&
+            !profile.aprobado &&
+            profile.estadoVerificacion != VerificationStatus.enRevision)
           _buildSubmitButton(profile, isDark),
       ],
     );
@@ -800,7 +819,9 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
       case VerificationStatus.rechazado:
         color = AppColors.error;
         title = 'Documentos Rechazados';
-        desc = 'Por favor revisa los documentos marcados';
+        desc = profile.motivoRechazo?.trim().isNotEmpty == true
+            ? profile.motivoRechazo!.trim()
+            : 'Revisa y actualiza los documentos indicados.';
         icon = Icons.error_outline_rounded;
         break;
       default:
@@ -813,11 +834,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [color.withValues(alpha: 0.8), color],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        color: color,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(

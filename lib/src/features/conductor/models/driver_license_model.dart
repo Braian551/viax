@@ -50,7 +50,10 @@ class DriverLicenseModel {
 
   /// Verifica si la licencia estÃ¡ vigente
   bool get isValid {
-    return fechaVencimiento.isAfter(DateTime.now());
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final expiry = DateTime(fechaVencimiento.year, fechaVencimiento.month, fechaVencimiento.day);
+    return !expiry.isBefore(today);
   }
 
   /// Verifica si la licencia estÃ¡ prÃ³xima a vencer (30 dÃ­as)
@@ -68,7 +71,7 @@ class DriverLicenseModel {
   bool get isComplete {
     return numero.isNotEmpty &&
         categoria != LicenseCategory.ninguna &&
-        fechaVencimiento.isAfter(DateTime.now());
+        isValid;
   }
 
   DriverLicenseModel copyWith({
