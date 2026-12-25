@@ -295,14 +295,12 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
       children: [
         _QuickActionButton(
           icon: Icons.phone_rounded,
-          color: const Color(0xFF2E7D32),
           isDark: widget.isDark,
           onTap: widget.onCall ?? () {},
         ),
         const SizedBox(width: 8),
         _QuickActionButton(
           icon: Icons.message_rounded,
-          color: AppColors.blue800,
           isDark: widget.isDark,
           onTap: widget.onMessage ?? () {},
           badgeCount: widget.unreadCount,
@@ -404,7 +402,6 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
                 child: _NavigationButton(
                   label: 'Google Maps',
                   app: NavigationApp.googleMaps,
-                  color: AppColors.blue800,
                   onTap: () => _openGoogleMaps(targetLat, targetLng),
                 ),
               ),
@@ -413,7 +410,6 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
                 child: _NavigationButton(
                   label: 'Waze',
                   app: NavigationApp.waze,
-                  color: const Color(0xFF33CCFF),
                   onTap: () => _openWaze(targetLat, targetLng),
                 ),
               ),
@@ -508,26 +504,22 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
     // Determinar texto, acción y estilo según el estado actual
     String buttonText;
     VoidCallback buttonAction;
-    Color buttonColor;
     IconData buttonIcon;
 
     if (widget.toPickup) {
       // Estado 1: En camino al punto de recogida
       buttonText = 'Llegué al punto';
       buttonAction = widget.onArrivedPickup;
-      buttonColor = AppColors.blue800;
       buttonIcon = Icons.check_circle_rounded;
     } else if (widget.arrivedAtPickup) {
       // Estado 2: Llegó al punto, esperando al cliente
       buttonText = 'Comenzar viaje';
       buttonAction = widget.onStartTrip;
-      buttonColor = const Color(0xFF007C91);
       buttonIcon = Icons.play_arrow_rounded;
     } else {
       // Estado 3: Viaje en curso, hacia el destino
       buttonText = 'Finalizar viaje';
       buttonAction = widget.onFinishTrip;
-      buttonColor = const Color(0xFF2E7D32);
       buttonIcon = Icons.flag_rounded;
     }
 
@@ -544,7 +536,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
                   buttonAction();
                 },
           style: ElevatedButton.styleFrom(
-            backgroundColor: buttonColor,
+            backgroundColor: AppColors.primaryDark,
             foregroundColor: Colors.white,
             disabledBackgroundColor: const Color(0xFF56616F),
             shape: RoundedRectangleBorder(
@@ -665,14 +657,12 @@ class _RatingBadge extends StatelessWidget {
 
 class _QuickActionButton extends StatelessWidget {
   final IconData icon;
-  final Color color;
   final bool isDark;
   final VoidCallback onTap;
   final int badgeCount;
 
   const _QuickActionButton({
     required this.icon,
-    required this.color,
     required this.isDark,
     required this.onTap,
     this.badgeCount = 0,
@@ -681,7 +671,7 @@ class _QuickActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: color,
+      color: AppColors.primaryDark,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: () {
@@ -799,20 +789,18 @@ class _StatCard extends StatelessWidget {
 class _NavigationButton extends StatelessWidget {
   final String label;
   final NavigationApp app;
-  final Color color;
   final VoidCallback onTap;
 
   const _NavigationButton({
     required this.label,
     required this.app,
-    required this.color,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: color,
+      color: AppColors.primaryDark,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap,
@@ -829,9 +817,7 @@ class _NavigationButton extends StatelessWidget {
                   label,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: app == NavigationApp.waze
-                        ? const Color(0xFF102A36)
-                        : Colors.white,
+                    color: Colors.white,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),

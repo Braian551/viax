@@ -20,6 +20,11 @@
 - No despliegues ni modifiques producción sin autorización explícita.
 - Para cambios web solicitados, puedes desplegar únicamente `sitioweb/` mediante GitHub Actions. Esta autorización no incluye el backend ni el móvil.
 - No se permiten degradados en las interfaces de la app. Usa colores sólidos del tema o de la marca para botones, fondos, iconos y demás componentes.
+- Al sustituir transparencias por colores sólidos, conserva la función y la identidad visual existentes.
+  Usa el azul VIAX de `AppColors.primary` para acciones generales y
+  `AppColors.primaryDark` cuando haga falta contraste con texto blanco.
+  Reserva los colores semánticos para estados y conserva los logotipos de marca
+  sin trasladar sus colores a los botones, salvo petición explícita.
 - Documenta cambios con impacto observable en la documentación del módulo. Escribe comentarios y documentación en español. Al modificar código, traduce los comentarios en inglés del archivo afectado.
 - Usa comprobaciones ligeras y reporta únicamente acciones y resultados reales. Elimina solo los temporales creados por la tarea.
 
