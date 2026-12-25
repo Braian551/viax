@@ -15,6 +15,7 @@ import '../../../../global/widgets/map_retry_wrapper.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../theme/app_colors.dart';
 import '../widgets/pickup/pickup_walking_guide.dart';
+import '../widgets/trip_cancellation_dialog.dart';
 import 'searching_driver/searching_driver_controller.dart';
 import 'searching_driver/matching_status.dart';
 import 'searching_driver/searching_driver_state.dart';
@@ -296,29 +297,14 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
     try {
       shouldCancel = await showDialog<bool>(
         context: context,
-        builder: (ctx) => AlertDialog(
-          insetPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 24,
-          ),
-          constraints: const BoxConstraints(minWidth: 280, maxWidth: 400),
-          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          scrollable: true,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(18),
-          ),
-          icon: Icon(
-            closeOnly ? Icons.home_rounded : Icons.warning_amber_rounded,
-            color: AppColors.error,
-            size: 32,
-          ),
-          title: Text(closeOnly ? 'Cerrar búsqueda' : '¿Cancelar el viaje?'),
-          content: Text(
-            closeOnly
-                ? 'No hay conductores disponibles en este momento. Puedes volver al inicio.'
-                : 'Si sales de esta pantalla, se cancelará la búsqueda de conductor.',
-          ),
-          actions: [_buildCancelDialogActions(ctx, closeOnly)],
+        builder: (_) => TripCancellationDialog(
+          title: closeOnly ? 'Cerrar búsqueda' : '¿Cancelar el viaje?',
+          message: closeOnly
+              ? 'No hay conductores disponibles en este momento. Puedes volver al inicio.'
+              : 'Si sales de esta pantalla, se cancelará la búsqueda de conductor.',
+          continueLabel: 'Seguir buscando',
+          confirmLabel: closeOnly ? 'Volver al inicio' : 'Cancelar viaje',
+          icon: closeOnly ? Icons.home_rounded : Icons.warning_amber_rounded,
         ),
       );
     } finally {
@@ -336,62 +322,6 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       HapticFeedback.mediumImpact();
       await _controller.cancelSearch();
     }
-  }
-
-  Widget _buildCancelDialogActions(BuildContext context, bool closeOnly) {
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
-    );
-    const padding = EdgeInsets.symmetric(horizontal: 8, vertical: 12);
-    final secondary = FilledButton(
-      style: FilledButton.styleFrom(
-        backgroundColor: AppColors.primaryDark,
-        foregroundColor: Colors.white,
-        minimumSize: const Size(0, 48),
-        padding: padding,
-        shape: shape,
-      ),
-      onPressed: () => Navigator.pop(context, false),
-      child: const Text('Seguir buscando', textAlign: TextAlign.center),
-    );
-    final primary = FilledButton(
-      style: FilledButton.styleFrom(
-        backgroundColor: AppColors.error,
-        foregroundColor: Colors.white,
-        minimumSize: const Size(0, 48),
-        padding: padding,
-        shape: shape,
-      ),
-      onPressed: () => Navigator.pop(context, true),
-      child: Text(
-        closeOnly ? 'Volver al inicio' : 'Cancelar viaje',
-        textAlign: TextAlign.center,
-      ),
-    );
-
-    // Con texto muy ampliado o poco ancho, cada acción ocupa una fila completa.
-    final narrow =
-        MediaQuery.sizeOf(context).width < 288 ||
-        MediaQuery.textScalerOf(context).scale(14) >= 20;
-    if (narrow) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [primary, const SizedBox(height: 12), secondary],
-      );
-    }
-
-    // Las dos acciones comparten ancho y altura aunque una etiqueta use dos líneas.
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: primary),
-          const SizedBox(width: 12),
-          Expanded(child: secondary),
-        ],
-      ),
-    );
   }
 
   void _handleFareSelected() {

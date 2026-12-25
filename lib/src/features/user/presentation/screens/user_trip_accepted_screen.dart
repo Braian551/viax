@@ -20,6 +20,7 @@ import '../../services/driver_position_predictor.dart';
 import '../../services/driver_tracking_stream_service.dart';
 import '../../services/gps_filter.dart';
 import '../../services/trip_request_service.dart';
+import '../widgets/trip_cancellation_dialog.dart';
 import '../widgets/user_trip_accepted/draggable_driver_panel.dart';
 import '../widgets/user_trip_accepted/user_trip_accepted_focus_button.dart';
 import '../widgets/user_trip_accepted/user_trip_accepted_header.dart';
@@ -1389,36 +1390,11 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
     _cancelConfirmationOpen = true;
     final confirm = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
-          children: [
-            Icon(
-              Icons.warning_amber_rounded,
-              color: AppColors.warning,
-              size: 28,
-            ),
-            SizedBox(width: 12),
-            Text('¿Cancelar viaje?'),
-          ],
-        ),
-        content: const Text(
-          'Si cancelas ahora, es posible que se aplique una tarifa de cancelación.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('No, continuar'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.error,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Sí, cancelar'),
-          ),
-        ],
+      builder: (_) => const TripCancellationDialog(
+        title: '¿Cancelar viaje?',
+        message: 'Si cancelas ahora, es posible que se aplique una tarifa de cancelación.',
+        continueLabel: 'Seguir viaje',
+        confirmLabel: 'Cancelar viaje',
       ),
     );
 
