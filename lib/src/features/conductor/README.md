@@ -211,3 +211,7 @@ la empresa o un administrador revisa y aprueba de nuevo el perfil.
 ## Alertas de verificación al trabajar
 
 Al entrar al inicio del conductor y al intentar activar la disponibilidad, la app consulta el perfil. Si faltan datos o documentos, muestra una alerta con los pendientes y acceso para completar el perfil. Si el perfil está completo y aún no se ha enviado, permite enviar la solicitud desde la alerta. Durante la revisión se informa el estado al intentar conectarse. La disponibilidad se activa únicamente después de la aprobación del servidor.
+
+## Presentación de la activación del conductor
+
+El perfil agrupa los pasos de vehículo, licencia y documentos en una lista desplegable. El progreso indica cuántas secciones están completas y el primer paso pendiente se abre inicialmente. Cada sección conserva el acceso a su formulario y muestra los pendientes informados por el servidor.

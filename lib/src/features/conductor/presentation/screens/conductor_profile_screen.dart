@@ -450,36 +450,66 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
           Text('Motivo de la última revisión: ' + profile.motivoRechazo!.trim()),
         ],
         const SizedBox(height: 24),
-        _buildSectionTitle('Pasos para activar tu cuenta', isDark),
-        const SizedBox(height: 8),
+        Text(
+          'Activación de cuenta',
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 4),
         Text(
           '$completed de ${steps.length} secciones completas',
-          style: Theme.of(context).textTheme.bodyMedium,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 12),
         ClipRRect(
           borderRadius: BorderRadius.circular(8),
           child: LinearProgressIndicator(
             value: completed / steps.length,
-            minHeight: 6,
-            color: AppColors.primary,
+            minHeight: 4,
+            color: isDark ? AppColors.primaryLight : AppColors.primaryDark,
+            backgroundColor: isDark ? AppColors.darkDivider : AppColors.lightDivider,
+            semanticsLabel: 'Progreso de activación',
+            semanticsValue: '$completed de ${steps.length} secciones completas',
           ),
         ),
         const SizedBox(height: 16),
-        for (var index = 0; index < steps.length; index++) ...[
-          _buildVerificationStep(
-            title: steps[index].title,
-            icon: steps[index].icon,
-            isCompleted: steps[index].complete,
-            isDark: isDark,
-            initiallyExpanded: index == firstPending,
-            issues: issues[index],
-            description: steps[index].description,
-            action: steps[index].action,
-            onTap: steps[index].onTap,
+        Material(
+          color: isDark ? AppColors.darkCard : AppColors.lightCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(
+              color: isDark ? AppColors.darkDivider : AppColors.lightDivider,
+            ),
           ),
-          if (index < steps.length - 1) const SizedBox(height: 12),
-        ],
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            children: [
+              for (var index = 0; index < steps.length; index++) ...[
+                _buildVerificationStep(
+                  title: steps[index].title,
+                  icon: steps[index].icon,
+                  isCompleted: steps[index].complete,
+                  isDark: isDark,
+                  initiallyExpanded: index == firstPending,
+                  issues: issues[index],
+                  description: steps[index].description,
+                  action: steps[index].action,
+                  onTap: steps[index].onTap,
+                ),
+                if (index < steps.length - 1)
+                  Divider(
+                    height: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: isDark ? AppColors.darkDivider : AppColors.lightDivider,
+                  ),
+              ],
+            ],
+          ),
+        ),
         if (profile.isProfileComplete &&
             !profile.hasPendingDocuments &&
             !profile.hasRejectedDocuments &&
@@ -844,7 +874,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
         'Verificación pendiente',
         profile.isProfileComplete && !profile.hasPendingDocuments && !profile.hasRejectedDocuments
             ? 'Tus datos están completos. Envía tu perfil para que lo revisen.'
-            : 'Abre cada paso para ver qué debes completar antes de enviar tu perfil.',
+            : 'Completa los pasos para enviar tu perfil a revisión.',
       ),
       VerificationStatus.enRevision => (
         AppColors.info,
@@ -867,46 +897,50 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
         'Tu cuenta está activa.',
       ),
     };
+    final theme = Theme.of(context);
     final surface = isDark ? AppColors.darkCard : AppColors.lightCard;
-    final background = Color.alphaBlend(
-      color.withValues(alpha: isDark ? 0.16 : 0.10),
-      surface,
-    );
+    final statusColor = isDark
+        ? color
+        : Color.alphaBlend(Colors.black.withValues(alpha: 0.24), color);
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: background,
+        color: surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: color.withValues(alpha: 0.45)),
+        border: Border.all(
+          color: isDark ? AppColors.darkDivider : AppColors.lightDivider,
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(10),
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(12),
+              color: Color.alphaBlend(color.withValues(alpha: 0.12), surface),
+              borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(
-              icon,
-              color: ThemeData.estimateBrightnessForColor(color) == Brightness.light
-                  ? Colors.black87
-                  : Colors.white,
-              size: 24,
-            ),
+            child: Icon(icon, color: statusColor, size: 20),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                )),
-                const SizedBox(height: 4),
-                Text(description, style: Theme.of(context).textTheme.bodyMedium),
+                Text(
+                  title,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  description,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
+                  ),
+                ),
               ],
             ),
           ),
@@ -926,73 +960,99 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
     required String action,
     required VoidCallback onTap,
   }) {
-    final accent = isCompleted ? AppColors.success : AppColors.primary;
-    return Material(
-      color: isDark ? AppColors.darkCard : AppColors.lightCard,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: accent.withValues(alpha: 0.3)),
+    final theme = Theme.of(context);
+    final surface = isDark ? AppColors.darkCard : AppColors.lightCard;
+    final accent = isCompleted
+        ? (isDark ? AppColors.success : Color.alphaBlend(Colors.black.withValues(alpha: 0.30), AppColors.success))
+        : (isDark ? AppColors.primaryLight : AppColors.primaryDark);
+    final secondary = isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final divider = isDark ? AppColors.darkDivider : AppColors.lightDivider;
+    final buttonShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    );
+
+    return ExpansionTile(
+      key: PageStorageKey(title),
+      initiallyExpanded: initiallyExpanded,
+      shape: const Border(),
+      collapsedShape: const Border(),
+      backgroundColor: surface,
+      collapsedBackgroundColor: surface,
+      tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      iconColor: accent,
+      collapsedIconColor: secondary,
+      leading: Container(
+        padding: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: Color.alphaBlend(accent.withValues(alpha: 0.10), surface),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Icon(
+          isCompleted ? Icons.check_rounded : icon,
+          color: accent,
+          size: 20,
+        ),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: ExpansionTile(
-        key: PageStorageKey(title),
-        initiallyExpanded: initiallyExpanded,
-        tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        leading: Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: accent.withValues(alpha: 0.12),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(isCompleted ? Icons.check_rounded : icon, color: accent),
-        ),
-        title: Text(title, style: Theme.of(context).textTheme.titleSmall?.copyWith(
-          fontWeight: FontWeight.w600,
-        )),
-        subtitle: Text(
-          isCompleted ? 'Completo · Ver detalles' : 'Pendiente · Ver qué hacer',
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(description, style: Theme.of(context).textTheme.bodyMedium),
-          ),
-          if (issues.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Text('Por completar o corregir', style: Theme.of(context).textTheme.titleSmall),
-            ),
-            const SizedBox(height: 4),
-            for (final issue in issues)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 3),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.only(top: 3),
-                      child: Icon(Icons.radio_button_unchecked, size: 16, color: AppColors.primary),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(issue, style: Theme.of(context).textTheme.bodyMedium)),
-                  ],
-                ),
-              ),
-          ],
+      title: Text(
+        title,
+        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      subtitle: Text(
+        isCompleted ? 'Completado' : 'Pendiente',
+        style: theme.textTheme.bodySmall?.copyWith(color: secondary),
+      ),
+      children: [
+        Divider(height: 1, color: divider),
+        const SizedBox(height: 12),
+        Text(description, style: theme.textTheme.bodyMedium),
+        if (issues.isNotEmpty) ...[
           const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: FilledButton.icon(
-              onPressed: onTap,
-              icon: const Icon(Icons.edit_outlined, size: 18),
-              label: Text(action),
-            ),
+          Text(
+            'Por completar o corregir',
+            style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
           ),
+          const SizedBox(height: 4),
+          for (final issue in issues)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Icon(Icons.circle_outlined, size: 12, color: accent),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(issue, style: theme.textTheme.bodyMedium)),
+                ],
+              ),
+            ),
         ],
-      ),
+        const SizedBox(height: 14),
+        if (isCompleted)
+          OutlinedButton.icon(
+            onPressed: onTap,
+            style: OutlinedButton.styleFrom(
+              shape: buttonShape,
+              foregroundColor: accent,
+            ),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: Text(action),
+          )
+        else
+          FilledButton.icon(
+            onPressed: onTap,
+            style: FilledButton.styleFrom(
+              shape: buttonShape,
+              backgroundColor: isDark ? AppColors.primaryLight : AppColors.primaryDark,
+              foregroundColor: isDark ? Colors.black : Colors.white,
+            ),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: Text(action),
+          ),
+      ],
     );
   }
 
@@ -1001,7 +1061,6 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
     
     return SizedBox(
       width: double.infinity,
-      height: 56,
       child: ElevatedButton(
         onPressed: provider.isLoading
             ? null
@@ -1029,23 +1088,24 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
                 }
               },
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
+          backgroundColor: isDark ? AppColors.primaryLight : AppColors.primaryDark,
+          foregroundColor: isDark ? Colors.black : Colors.white,
+          minimumSize: const Size.fromHeight(48),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(12),
           ),
-          elevation: 8,
-          shadowColor: AppColors.primary.withValues(alpha: 0.4),
+          elevation: 0,
         ),
         child: provider.isLoading
-            ? const CircularProgressIndicator(color: Colors.white)
-            : const Text(
-                'Enviar Solicitud',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+            ? SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: isDark ? Colors.black : Colors.white,
                 ),
-              ),
+              )
+            : const Text('Enviar solicitud'),
       ),
     );
   }
