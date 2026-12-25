@@ -26,19 +26,35 @@ class _ConductorDrawerState extends State<ConductorDrawer> {
   String? _tipoVehiculo;
   String? _placaVehiculo;
 
-  String? _extractVehicleType(Map<String, dynamic>? source) {
+  String _normalizeVehicleType(String value) =>
+      value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+  String? _extractVehicleType(
+    Map<String, dynamic>? source, {
+    bool vehicleDetails = false,
+  }) {
     if (source == null) return null;
     final candidates = [
       source['tipo_vehiculo'],
       source['vehiculo_tipo'],
       source['vehicle_type'],
       source['tipoVehiculo'],
-      source['tipo'],
+      if (vehicleDetails) source['tipo'],
     ];
 
     for (final candidate in candidates) {
       final value = candidate?.toString().trim();
-      if (value != null && value.isNotEmpty) return value;
+      if (value == null || value.isEmpty) continue;
+      final normalized = _normalizeVehicleType(value);
+      if (normalized.isNotEmpty &&
+          !{'vehiculo', 'vehculo', 'vehicle', 'null'}.contains(normalized)) {
+        return value;
+      }
+    }
+
+    final vehicle = source['vehiculo'] ?? source['vehicle'];
+    if (vehicle is Map<String, dynamic>) {
+      return _extractVehicleType(vehicle, vehicleDetails: true);
     }
     return null;
   }
@@ -59,10 +75,11 @@ class _ConductorDrawerState extends State<ConductorDrawer> {
   }
 
   String _formatVehicleTypeLabel(String? rawType) {
-    final normalized = (rawType ?? '').toLowerCase().replaceAll('-', ' ').trim();
-    if (normalized.isEmpty) return 'Vehículo';
-
-    if (normalized.contains('mototaxi')) return 'Mototaxi';
+    final normalized = _normalizeVehicleType(rawType ?? '');
+    if (normalized.isEmpty) return 'Tipo sin asignar';
+    if (normalized.contains('mototaxi') || normalized.contains('motocarro')) {
+      return 'Mototaxi';
+    }
     if (normalized.contains('moto')) return 'Moto';
     if (normalized.contains('taxi')) return 'Taxi';
     if (normalized.contains('bicicleta') || normalized.contains('bici')) {
@@ -72,27 +89,32 @@ class _ConductorDrawerState extends State<ConductorDrawer> {
     if (normalized.contains('suv')) return 'SUV';
     if (normalized.contains('carro') ||
         normalized.contains('auto') ||
-        normalized.contains('sedan')) {
+        normalized.contains('sedan') ||
+        normalized == 'car') {
       return 'Carro';
     }
-
-    return rawType!.trim().isEmpty ? 'Vehículo' : rawType.trim();
+    return rawType!.trim();
   }
 
   IconData _vehicleIconForType(String? rawType) {
-    final normalized = (rawType ?? '').toLowerCase().replaceAll('-', ' ').trim();
-
-    if (normalized.contains('mototaxi')) return Icons.electric_rickshaw_rounded;
-    if (normalized.contains('moto')) return Icons.two_wheeler_rounded;
-    if (normalized.contains('taxi')) return Icons.local_taxi_rounded;
-    if (normalized.contains('bicicleta') || normalized.contains('bici')) {
-      return Icons.pedal_bike_rounded;
+    switch (_formatVehicleTypeLabel(rawType)) {
+      case 'Mototaxi':
+        return Icons.electric_rickshaw_rounded;
+      case 'Moto':
+        return Icons.two_wheeler_rounded;
+      case 'Taxi':
+        return Icons.local_taxi_rounded;
+      case 'Bicicleta':
+        return Icons.pedal_bike_rounded;
+      case 'Camioneta':
+        return Icons.airport_shuttle_rounded;
+      case 'SUV':
+        return Icons.directions_car_filled_rounded;
+      case 'Carro':
+        return Icons.directions_car_rounded;
+      default:
+        return Icons.commute_rounded;
     }
-    if (normalized.contains('camioneta') || normalized.contains('suv')) {
-      return Icons.airport_shuttle_rounded;
-    }
-
-    return Icons.directions_car_rounded;
   }
 
   @override
@@ -102,13 +124,11 @@ class _ConductorDrawerState extends State<ConductorDrawer> {
     _tipoVehiculo = _extractVehicleType(widget.conductorUser);
     _placaVehiculo = _extractPlate(widget.conductorUser);
     
-    // Si no hay foto en el conductorUser, intentar obtenerla del backend
-    if (_fotoPerfil == null || _fotoPerfil!.isEmpty) {
-      _fetchProfilePhoto();
-    }
+    // La sesión puede incluir la foto y omitir el tipo de vehículo.
+    _refreshDriverDetails();
   }
 
-  Future<void> _fetchProfilePhoto() async {
+  Future<void> _refreshDriverDetails() async {
     final conductorId = widget.conductorUser['id'];
     if (conductorId == null) return;
 
@@ -125,7 +145,8 @@ class _ConductorDrawerState extends State<ConductorDrawer> {
             : null;
 
         final foto = conductor?['foto_perfil']?.toString();
-        final fetchedVehicleType = _extractVehicleType(vehiculo) ?? _extractVehicleType(conductor);
+        final fetchedVehicleType = _extractVehicleType(vehiculo, vehicleDetails: true) ??
+            _extractVehicleType(conductor);
         final fetchedPlate = _extractPlate(vehiculo) ?? _extractPlate(conductor);
 
         setState(() {
@@ -141,7 +162,7 @@ class _ConductorDrawerState extends State<ConductorDrawer> {
         });
       }
     } catch (e) {
-      debugPrint('Error fetching profile photo for drawer: $e');
+      debugPrint('Error al actualizar los datos del conductor: $e');
     }
   }
 
@@ -276,7 +297,9 @@ class _ConductorDrawerState extends State<ConductorDrawer> {
                         _buildMenuItem(
                           context: context,
                           icon: iconoVehiculo,
-                          title: 'Mi Vehículo',
+                          title: rawTipoVehiculo == null
+                              ? 'Mi vehículo'
+                              : 'Mi ${_formatVehicleTypeLabel(rawTipoVehiculo)}',
                           onTap: () {
                             Navigator.pop(context);
                             Navigator.pushNamed(
@@ -395,14 +418,7 @@ class _ConductorDrawerState extends State<ConductorDrawer> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppColors.primary,
-            AppColors.primaryDark,
-          ],
-        ),
+        color: AppColors.primary,
         boxShadow: [
           BoxShadow(
             color: AppColors.primary.withValues(alpha: 0.3),

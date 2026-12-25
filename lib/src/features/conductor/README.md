@@ -370,3 +370,10 @@ del conductor hasta el punto de recogida. El encuadre reserva espacio para la
 barra superior y el panel de la solicitud. Las actualizaciones GPS mueven el
 marcador direccional sin volver a centrar la cámara. El marcador naranja señala
 el origen del pasajero. El destino del viaje se muestra al iniciar su recorrido.
+
+### Tipo de vehículo en el menú del conductor
+
+El encabezado muestra el tipo de vehículo registrado y su ícono. La opción del
+menú utiliza el mismo ícono y nombre. Al inicializarse se consultan los datos
+del conductor para completar el tipo aunque la sesión ya incluya una foto.
+Si no hay un tipo registrado, el encabezado indica que está sin asignar.
