@@ -2,7 +2,6 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../../../../theme/app_colors.dart';
-import 'glass_widgets.dart';
 
 /// Marcador del cliente estilo Google Maps (punto azul con cono de luz/linterna)
 class ClientLocationMarker extends StatelessWidget {
@@ -132,21 +131,9 @@ class PickupPointMarker extends StatelessWidget {
             width: size,
             height: size,
             decoration: BoxDecoration(
-              color: AppColors.success,
+              color: const Color(0xFF2E7D32),
               shape: BoxShape.circle,
               border: Border.all(color: Colors.white, width: isCompact ? 3 : 4),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.success.withValues(alpha: 0.5),
-                  blurRadius: 12,
-                  spreadRadius: 2,
-                ),
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
             ),
             child: Icon(Icons.place, color: Colors.white, size: iconSize),
           ),
@@ -162,7 +149,7 @@ class PickupPointMarker extends StatelessWidget {
     final size = isCompact ? 40.0 : 48.0;
     final iconSize = isCompact ? 22.0 : 26.0;
 
-    // Aumentamos el ancho para que la etiqueta quepa completa y aplicamos glass effect
+    // El espacio adicional permite mostrar la etiqueta sobre el marcador.
     return SizedBox(
       width: isCompact ? 130 : 220,
       height: isCompact ? 90 : 140,
@@ -176,14 +163,13 @@ class PickupPointMarker extends StatelessWidget {
             final waveSize =
                 (isCompact ? 35.0 : 45.0) +
                 ((isCompact ? 40.0 : 55.0) * progress);
-            final opacity = 0.5 * (1 - progress);
             return Container(
               width: waveSize,
               height: waveSize,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: AppColors.success.withValues(alpha: opacity),
+                  color: const Color(0xFFA5D6A7),
                   width: 2.5 * (1 - progress),
                 ),
               ),
@@ -195,45 +181,33 @@ class PickupPointMarker extends StatelessWidget {
             width: size,
             height: size,
             decoration: BoxDecoration(
-              color: AppColors.success,
+              color: const Color(0xFF2E7D32),
               shape: BoxShape.circle,
               border: Border.all(color: Colors.white, width: isCompact ? 3 : 4),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.success.withValues(alpha: 0.5),
-                  blurRadius: 12,
-                  spreadRadius: 2,
-                ),
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
             ),
             child: Icon(Icons.place, color: Colors.white, size: iconSize),
           ),
 
           // Etiqueta
-          if (showLabel) Positioned(top: isCompact ? 0 : 8, child: _buildLabel()),
+          if (showLabel)
+            Positioned(top: isCompact ? 0 : 8, child: _buildLabel()),
         ],
       ),
     );
   }
 
   Widget _buildLabel() {
-    // Usar GlassPanel para efecto de cristal, con borderRadius y mayor ancho
-    return GlassPanel(
-      padding: EdgeInsets.symmetric(
-        horizontal: isCompact ? 8 : 12,
-        vertical: isCompact ? 6 : 8,
-      ),
-      borderRadius: 12,
-      blur: 8,
-      backgroundColor: AppColors.success.withValues(alpha: 0.9),
-      showBorder: true,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: isCompact ? 100 : 160),
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: isCompact ? 120 : 190),
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: isCompact ? 8 : 12,
+          vertical: isCompact ? 6 : 8,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(0xFF2E7D32),
+          borderRadius: BorderRadius.circular(12),
+        ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -242,14 +216,14 @@ class PickupPointMarker extends StatelessWidget {
               color: Colors.white,
               size: isCompact ? 12 : 14,
             ),
-            const SizedBox(width: 8),
-            Expanded(
+            const SizedBox(width: 6),
+            Flexible(
               child: Text(
                 label ?? 'Punto de encuentro',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: isCompact ? 11 : 13,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w700,
                 ),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -298,7 +272,7 @@ class DriverMarker extends StatelessWidget {
     }
   }
 
-  /// Icono de fallback
+  /// Icono alternativo
   IconData _getVehicleFallbackIcon(String type) {
     if (type.toLowerCase().contains('moto')) {
       return Icons.two_wheeler;
@@ -309,8 +283,8 @@ class DriverMarker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final type = vehicleType ?? 'auto';
-    // Convertir heading a radianes para la rotación
-    // Los iconos miran hacia arriba (Norte = 0°), así que rotamos según el heading
+    // Convertir el rumbo a radianes para la rotación
+    // Los iconos miran hacia arriba (norte = 0°) y giran según el rumbo
     final rotationAngle = heading * (math.pi / 180);
 
     return SizedBox(
@@ -347,7 +321,7 @@ class DriverMarker extends StatelessWidget {
               height: size,
               fit: BoxFit.contain,
               errorBuilder: (context, error, stackTrace) {
-                // Fallback al icono si la imagen no carga
+                // Icono alternativo si la imagen no carga
                 return Transform.rotate(
                   angle: rotationAngle,
                   child: Container(
@@ -360,7 +334,7 @@ class DriverMarker extends StatelessWidget {
                           ? [
                               BoxShadow(
                                 color: Colors.black.withValues(alpha: 0.2),
-                                // Soft shadow for fallback vehicle icon
+                                // Sombra suave para el icono alternativo del vehículo
                                 blurRadius: 4,
                                 offset: const Offset(0, 2),
                               ),
@@ -383,7 +357,7 @@ class DriverMarker extends StatelessWidget {
   }
 }
 
-/// CustomClipper para el cono de luz estilo linterna
+/// Recortador del cono de orientación
 class _BeamClipper extends CustomClipper<ui.Path> {
   @override
   ui.Path getClip(Size size) {
@@ -399,7 +373,7 @@ class _BeamClipper extends CustomClipper<ui.Path> {
   bool shouldReclip(covariant CustomClipper<ui.Path> oldClipper) => false;
 }
 
-/// Painter para triángulo (flecha de tooltip)
+/// Pintor del triángulo de la etiqueta
 class TrianglePainter extends CustomPainter {
   final Color color;
 

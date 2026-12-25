@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../../theme/app_colors.dart';
+import 'user_trip_accepted_colors.dart';
 
 class UserTripAcceptedFocusButton extends StatelessWidget {
   final bool isDark;
@@ -16,26 +17,27 @@ class UserTripAcceptedFocusButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: isDark ? Colors.grey[900] : Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      elevation: 4,
-      shadowColor: Colors.black26,
-      child: InkWell(
-        onTap: onTap,
+      color: UserTripAcceptedColors.surface(isDark),
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        child: Container(
-          width: 48,
-          height: 48,
-          alignment: Alignment.center,
-          child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 300),
-            child: Icon(
-              isFocusedOnClient ? Icons.zoom_out_map : Icons.my_location,
-              key: ValueKey(isFocusedOnClient),
-              color: AppColors.primary,
-              size: 24,
-            ),
+        side: BorderSide(color: UserTripAcceptedColors.border(isDark)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IconButton(
+        tooltip: isFocusedOnClient
+            ? 'Ver toda la ruta'
+            : 'Centrar en mi ubicación',
+        onPressed: onTap,
+        style: ButtonStyle(
+          splashFactory: NoSplash.splashFactory,
+          overlayColor: WidgetStatePropertyAll(
+            UserTripAcceptedColors.secondarySurface(isDark),
           ),
+        ),
+        icon: Icon(
+          isFocusedOnClient ? Icons.zoom_out_map : Icons.my_location,
+          color: AppColors.primary,
+          size: 24,
         ),
       ),
     );

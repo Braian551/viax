@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../../../theme/app_colors.dart';
-import '../glass_widgets.dart';
+import 'user_trip_accepted_colors.dart';
 
 class UserTripAcceptedHeader extends StatelessWidget {
   final bool isDark;
@@ -24,126 +24,105 @@ class UserTripAcceptedHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final arrived = tripState == 'conductor_llego';
+    final statusColor = arrived || tripState == 'en_curso'
+        ? AppColors.primary
+        : UserTripAcceptedColors.successText(isDark);
+    final statusIcon = arrived
+        ? Icons.pin_drop_rounded
+        : tripState == 'en_curso'
+        ? Icons.navigation_rounded
+        : Icons.check_circle_rounded;
+
     return SafeArea(
       bottom: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
         child: Column(
           children: [
-            // Barra superior con glass effect
             Row(
               children: [
-                // Botón cerrar con glass
-                GlassPanel(
-                  borderRadius: 14,
-                  padding: EdgeInsets.zero,
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: onClose,
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        width: 46,
-                        height: 46,
-                        alignment: Alignment.center,
-                        child: Icon(
-                          Icons.close_rounded,
-                          color: isDark ? Colors.white : Colors.black87,
-                        ),
-                      ),
-                    ),
-                  ),
+                _HeaderButton(
+                  icon: Icons.close_rounded,
+                  tooltip: 'Cancelar viaje',
+                  isDark: isDark,
+                  onTap: onClose,
                 ),
-
-                const SizedBox(width: 12),
-
-                // Status badge con glass
+                const SizedBox(width: 8),
                 Expanded(
-                  child: GlassPanel(
-                    borderRadius: 25,
+                  child: Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
+                      horizontal: 10,
                       vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: UserTripAcceptedColors.surface(isDark),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: UserTripAcceptedColors.border(isDark),
+                      ),
                     ),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          tripState == 'conductor_llego'
-                              ? Icons.pin_drop_rounded
-                              : tripState == 'en_curso'
-                                  ? Icons.navigation_rounded
-                                  : Icons.check_circle,
-                          color: tripState == 'conductor_llego'
-                              ? AppColors.accent
-                              : AppColors.success,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          statusText,
-                          style: TextStyle(
-                            color: tripState == 'conductor_llego'
-                                ? AppColors.accent
-                                : AppColors.success,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
+                        Icon(statusIcon, color: statusColor, size: 18),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            statusText,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: arrived || tripState == 'en_curso'
+                                  ? UserTripAcceptedColors.text(isDark)
+                                  : statusColor,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ],
                     ),
                   ),
                 ),
-
-                const SizedBox(width: 12),
-
-                GlassPanel(
-                  borderRadius: 14,
-                  padding: EdgeInsets.zero,
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: onToggleSound,
-                      borderRadius: BorderRadius.circular(14),
-                      child: Container(
-                        width: 46,
-                        height: 46,
-                        alignment: Alignment.center,
-                        child: Icon(
-                          isSoundMuted
-                              ? Icons.volume_off_rounded
-                              : Icons.volume_up_rounded,
-                          color: isSoundMuted
-                              ? AppColors.warning
-                              : (isDark ? Colors.white : Colors.black87),
-                        ),
-                      ),
-                    ),
-                  ),
+                const SizedBox(width: 8),
+                _HeaderButton(
+                  icon: isSoundMuted
+                      ? Icons.volume_off_rounded
+                      : Icons.volume_up_rounded,
+                  tooltip: isSoundMuted ? 'Activar sonido' : 'Silenciar sonido',
+                  isDark: isDark,
+                  onTap: onToggleSound,
                 ),
               ],
             ),
-
             const SizedBox(height: 12),
-
-            // Card de instrucción con glass effect
-            GlassPanel(
-              borderRadius: 16,
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: UserTripAcceptedColors.surface(isDark),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: UserTripAcceptedColors.border(isDark),
+                ),
+              ),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(10),
+                    width: 42,
+                    height: 42,
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.2),
+                      color: UserTripAcceptedColors.secondarySurface(isDark),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(
-                      Icons.directions_walk,
+                      Icons.directions_walk_rounded,
                       color: AppColors.primary,
                       size: 24,
                     ),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -151,19 +130,20 @@ class UserTripAcceptedHeader extends StatelessWidget {
                         Text(
                           'Dirígete al punto de encuentro',
                           style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                            color: isDark ? Colors.white : Colors.black87,
+                            color: UserTripAcceptedColors.text(isDark),
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           direccionOrigen,
                           style: TextStyle(
-                            fontSize: 13,
-                            color: isDark ? Colors.white60 : Colors.black54,
+                            color: UserTripAcceptedColors.secondaryText(isDark),
+                            fontSize: 14,
+                            height: 1.3,
                           ),
-                          maxLines: 2,
+                          maxLines: 3,
                           overflow: TextOverflow.ellipsis,
                         ),
                       ],
@@ -174,6 +154,43 @@ class UserTripAcceptedHeader extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _HeaderButton extends StatelessWidget {
+  const _HeaderButton({
+    required this.icon,
+    required this.tooltip,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: UserTripAcceptedColors.surface(isDark),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: UserTripAcceptedColors.border(isDark)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onTap,
+        style: ButtonStyle(
+          splashFactory: NoSplash.splashFactory,
+          overlayColor: WidgetStatePropertyAll(
+            UserTripAcceptedColors.secondarySurface(isDark),
+          ),
+        ),
+        icon: Icon(icon, color: UserTripAcceptedColors.text(isDark)),
       ),
     );
   }

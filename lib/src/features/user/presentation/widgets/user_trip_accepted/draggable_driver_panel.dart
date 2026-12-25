@@ -1,15 +1,14 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../conductor/services/document_upload_service.dart';
 import '../../../../../core/utils/colombian_plate_utils.dart';
 import '../../../../../theme/app_colors.dart';
+import 'user_trip_accepted_colors.dart';
 
 /// Panel arrastrable con información del conductor.
 ///
 /// Diseño moderno consistente con el estilo de la app.
-/// Implementa un DraggableScrollableSheet con snap points.
+/// Usa un panel deslizante con tres posiciones de ajuste.
 class DraggableDriverPanel extends StatefulWidget {
   final Map<String, dynamic>? conductor;
   final double? conductorEtaMinutes;
@@ -20,7 +19,7 @@ class DraggableDriverPanel extends StatefulWidget {
   final bool isDark;
   final int unreadCount;
 
-  /// Callback que notifica cambios en el tamaño del panel.
+  /// Notifica cambios en el tamaño del panel.
   /// Recibe el tamaño actual (0.0 - 1.0) del panel.
   final ValueChanged<double>? onSizeChanged;
 
@@ -69,7 +68,7 @@ class _DraggableDriverPanelState extends State<DraggableDriverPanel> {
     }
   }
 
-  /// Maneja el tap en el handle para animar entre tamaños
+  /// Cambia el tamaño al tocar el tirador.
   void _handleTap() {
     if (!_dragController.isAttached) return;
 
@@ -123,182 +122,44 @@ class _DraggableDriverPanelState extends State<DraggableDriverPanel> {
     final calificacion = (conductor['calificacion'] as num?)?.toDouble() ?? 4.5;
     final vehiculo = conductor['vehiculo'] as Map<String, dynamic>?;
 
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-        child: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: widget.isDark
-                  ? [
-                      AppColors.darkSurface.withValues(alpha: 0.93),
-                      AppColors.darkBackground.withValues(alpha: 0.88),
-                    ]
-                  : [
-                      Colors.white.withValues(alpha: 0.9),
-                      AppColors.blue50.withValues(alpha: 0.78),
-                    ],
-            ),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-            border: Border.all(
-              color: widget.isDark
-                  ? Colors.white.withValues(alpha: 0.1)
-                  : Colors.white.withValues(alpha: 0.62),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.14),
-                blurRadius: 24,
-                offset: const Offset(0, -6),
-              ),
-            ],
-          ),
-          child: SingleChildScrollView(
-            controller: scrollController,
-            physics: const ClampingScrollPhysics(),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Handle de drag
-                _buildDragHandle(),
-
-                // Contenido del panel
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Fila principal: avatar, nombre, botones
-                      _buildDriverRow(
-                        nombre,
-                        foto,
-                        calificacion,
-                        onProfileTap: widget.onProfileTap,
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      // Divider con gradiente
-                      _buildGradientDivider(),
-
-                      const SizedBox(height: 16),
-
-                      // Info del vehículo
-                      if (vehiculo != null) _buildVehicleCard(vehiculo),
-
-                      // ETA y distancia
-                      if (widget.conductorEtaMinutes != null ||
-                          widget.conductorDistanceKm != null) ...[
-                        const SizedBox(height: 12),
-                        _buildEtaRow(),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+    return Material(
+      color: UserTripAcceptedColors.surface(widget.isDark),
+      shape: RoundedRectangleBorder(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: UserTripAcceptedColors.border(widget.isDark)),
       ),
-    );
-  }
-
-  Widget _buildDragHandle() {
-    return GestureDetector(
-      onTap: _handleTap,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        width: double.infinity,
-        child: Center(
-          child: Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: widget.isDark ? Colors.white24 : Colors.grey[400],
-              borderRadius: BorderRadius.circular(2),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDriverRow(
-    String nombre,
-    String? foto,
-    double calificacion, {
-    VoidCallback? onProfileTap,
-  }) {
-    return Row(
-      children: [
-        // Avatar y nombre (tappable para ver perfil)
-        _buildTappableProfile(foto, nombre, calificacion, onProfileTap),
-
-        // Botones de acción
-        _buildActionButtons(),
-      ],
-    );
-  }
-
-  Widget _buildTappableProfile(
-    String? foto,
-    String nombre,
-    double calificacion,
-    VoidCallback? onProfileTap,
-  ) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          if (onProfileTap != null) {
-            HapticFeedback.lightImpact();
-            onProfileTap();
-          }
-        },
-        behavior: HitTestBehavior.opaque,
-        child: Row(
+      clipBehavior: Clip.antiAlias,
+      child: SingleChildScrollView(
+        controller: scrollController,
+        physics: const ClampingScrollPhysics(),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Avatar con borde gradiente
-            _buildAvatar(foto),
-            const SizedBox(width: 14),
-
-            // Nombre y calificación
-            Expanded(
+            _buildDragHandle(),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                20,
+                0,
+                20,
+                20 + MediaQuery.paddingOf(context).bottom,
+              ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          nombre,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 18,
-                            color: widget.isDark
-                                ? Colors.white
-                                : Colors.black87,
-                            letterSpacing: -0.3,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (onProfileTap != null)
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          color: widget.isDark
-                              ? Colors.white38
-                              : Colors.grey[400],
-                          size: 20,
-                        ),
-                    ],
+                  _buildDriverRow(nombre, foto, calificacion),
+                  const SizedBox(height: 16),
+                  Divider(
+                    height: 1,
+                    color: UserTripAcceptedColors.border(widget.isDark),
                   ),
-                  const SizedBox(height: 6),
-                  _buildRatingBadge(calificacion),
+                  if (vehiculo != null) ...[
+                    const SizedBox(height: 16),
+                    _buildVehicleCard(vehiculo),
+                  ],
+                  if (widget.conductorEtaMinutes != null ||
+                      widget.conductorDistanceKm != null) ...[
+                    const SizedBox(height: 12),
+                    _buildEtaRow(),
+                  ],
                 ],
               ),
             ),
@@ -308,131 +169,206 @@ class _DraggableDriverPanelState extends State<DraggableDriverPanel> {
     );
   }
 
-  Widget _buildAvatar(String? foto) {
-    return Container(
-      width: 60,
-      height: 60,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppColors.primary.withValues(alpha: 0.7),
-            AppColors.primaryDark,
-          ],
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.2),
-            blurRadius: 16,
-            offset: const Offset(0, 4),
+  Widget _buildDragHandle() {
+    return GestureDetector(
+      onTap: _handleTap,
+      behavior: HitTestBehavior.opaque,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Center(
+          child: Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: widget.isDark
+                  ? AppColors.darkTextHint
+                  : const Color(0xFFBDBDBD),
+              borderRadius: BorderRadius.circular(2),
+            ),
           ),
-        ],
-      ),
-      padding: const EdgeInsets.all(2.5),
-      child: Container(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: widget.isDark ? const Color(0xFF1C1C1E) : Colors.white,
-        ),
-        child: ClipOval(
-          child: foto != null && foto.isNotEmpty
-              ? Image.network(
-                  DocumentUploadService.getDocumentUrl(foto),
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, err, stack) => Icon(
-                    Icons.person_rounded,
-                    color: AppColors.primary,
-                    size: 28,
-                  ),
-                )
-              : Icon(Icons.person_rounded, color: AppColors.primary, size: 28),
         ),
       ),
     );
   }
 
-  Widget _buildRatingBadge(double calificacion) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            AppColors.accent.withValues(alpha: 0.2),
-            AppColors.primary.withValues(alpha: 0.14),
+  Widget _buildDriverRow(String nombre, String? foto, double calificacion) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stacked =
+            constraints.maxWidth < 300 ||
+            MediaQuery.textScalerOf(context).scale(16) > 21;
+        final profile = _buildProfile(nombre, foto, calificacion);
+        final actions = _buildActionButtons();
+        if (stacked) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              profile,
+              const SizedBox(height: 10),
+              Align(alignment: Alignment.centerRight, child: actions),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            Expanded(child: profile),
+            const SizedBox(width: 10),
+            actions,
           ],
-        ),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.accent.withValues(alpha: 0.24)),
+        );
+      },
+    );
+  }
+
+  Widget _buildProfile(String nombre, String? foto, double calificacion) {
+    return InkWell(
+      onTap: widget.onProfileTap == null
+          ? null
+          : () {
+              HapticFeedback.lightImpact();
+              widget.onProfileTap!.call();
+            },
+      borderRadius: BorderRadius.circular(14),
+      splashFactory: NoSplash.splashFactory,
+      overlayColor: WidgetStatePropertyAll(
+        UserTripAcceptedColors.secondarySurface(widget.isDark),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.star_rounded, color: AppColors.accent, size: 16),
-          const SizedBox(width: 4),
-          Text(
-            calificacion.toStringAsFixed(1),
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppColors.accent,
+          _buildAvatar(foto),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        nombre,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: UserTripAcceptedColors.text(widget.isDark),
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    if (widget.onProfileTap != null)
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: UserTripAcceptedColors.secondaryText(
+                          widget.isDark,
+                        ),
+                        size: 18,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.star_rounded,
+                      color: Color(0xFFFFB300),
+                      size: 17,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      calificacion.toStringAsFixed(1),
+                      style: TextStyle(
+                        color: UserTripAcceptedColors.secondaryText(
+                          widget.isDark,
+                        ),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildAvatar(String? foto) {
+    Widget fallback() =>
+        const Icon(Icons.person_rounded, color: AppColors.primary, size: 26);
+
+    return Container(
+      width: 50,
+      height: 50,
+      padding: const EdgeInsets.all(2),
+      decoration: const BoxDecoration(
+        color: AppColors.primary,
+        shape: BoxShape.circle,
+      ),
+      child: ClipOval(
+        child: ColoredBox(
+          color: UserTripAcceptedColors.secondarySurface(widget.isDark),
+          child: foto != null && foto.isNotEmpty
+              ? Image.network(
+                  DocumentUploadService.getDocumentUrl(foto),
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stack) => fallback(),
+                )
+              : fallback(),
+        ),
       ),
     );
   }
 
   Widget _buildActionButtons() {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        // Botón llamar
         _buildActionButton(
           icon: Icons.call_rounded,
-          color: AppColors.success,
+          label: 'Llamar al conductor',
+          filled: true,
           onTap: widget.onCall,
         ),
-        const SizedBox(width: 10),
-        // Botón mensaje con badge
+        const SizedBox(width: 8),
         Stack(
           clipBehavior: Clip.none,
           children: [
             _buildActionButton(
               icon: Icons.chat_bubble_rounded,
-              color: AppColors.primary,
+              label: 'Abrir chat',
+              filled: false,
               onTap: widget.onMessage,
             ),
             if (widget.unreadCount > 0)
               Positioned(
-                top: -5,
-                right: -5,
+                top: -4,
+                right: -4,
                 child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: AppColors.error,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: widget.isDark
-                          ? const Color(0xFF1C1C1E)
-                          : Colors.white,
-                      width: 2,
-                    ),
-                  ),
                   constraints: const BoxConstraints(
                     minWidth: 18,
                     minHeight: 18,
                   ),
-                  child: Center(
-                    child: Text(
-                      widget.unreadCount > 9
-                          ? '9+'
-                          : widget.unreadCount.toString(),
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFC62828),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: UserTripAcceptedColors.surface(widget.isDark),
+                      width: 2,
+                    ),
+                  ),
+                  child: Text(
+                    widget.unreadCount > 9
+                        ? '9+'
+                        : widget.unreadCount.toString(),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
@@ -445,50 +381,39 @@ class _DraggableDriverPanelState extends State<DraggableDriverPanel> {
 
   Widget _buildActionButton({
     required IconData icon,
-    required Color color,
-    VoidCallback? onTap,
+    required String label,
+    required bool filled,
+    required VoidCallback onTap,
   }) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Material(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            onTap: () {
-              HapticFeedback.lightImpact();
-              onTap?.call();
-            },
-            borderRadius: BorderRadius.circular(14),
-            splashColor: color.withValues(alpha: 0.2),
-            highlightColor: color.withValues(alpha: 0.08),
-            child: Container(
-              width: 48,
-              height: 48,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: color.withValues(alpha: 0.25)),
-              ),
-              child: Icon(icon, color: color, size: 22),
-            ),
+    return Material(
+      color: filled
+          ? AppColors.primary
+          : UserTripAcceptedColors.secondarySurface(widget.isDark),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: filled
+            ? BorderSide.none
+            : BorderSide(color: UserTripAcceptedColors.border(widget.isDark)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IconButton(
+        tooltip: label,
+        onPressed: () {
+          HapticFeedback.lightImpact();
+          onTap();
+        },
+        style: ButtonStyle(
+          splashFactory: NoSplash.splashFactory,
+          overlayColor: WidgetStatePropertyAll(
+            filled
+                ? AppColors.primary
+                : UserTripAcceptedColors.border(widget.isDark),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildGradientDivider() {
-    return Container(
-      height: 1,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Colors.transparent,
-            widget.isDark ? Colors.white24 : Colors.grey[300]!,
-            Colors.transparent,
-          ],
+        icon: Icon(
+          icon,
+          color: filled ? Colors.white : AppColors.primary,
+          size: 22,
         ),
       ),
     );
@@ -501,209 +426,180 @@ class _DraggableDriverPanelState extends State<DraggableDriverPanel> {
     final placa = ColombianPlateUtils.formatForDisplay(
       vehiculo['placa'] as String?,
     );
-    final tipo = vehiculo['tipo'] as String? ?? 'auto';
-    final typeLower = tipo.toLowerCase().trim();
-
-    IconData iconData;
-    if (typeLower == 'mototaxi') {
-      iconData = Icons.electric_rickshaw_rounded;
-    } else if (typeLower.contains('moto')) {
-      iconData = Icons.two_wheeler_rounded;
-    } else {
-      iconData = Icons.directions_car_filled_rounded;
-    }
+    final tipo = (vehiculo['tipo'] as String? ?? 'auto').toLowerCase().trim();
+    final icon = tipo == 'mototaxi'
+        ? Icons.electric_rickshaw_rounded
+        : tipo.contains('moto')
+        ? Icons.two_wheeler_rounded
+        : Icons.directions_car_filled_rounded;
+    final nombre = ('$marca $modelo').trim();
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: widget.isDark
-              ? [
-                  Colors.white.withValues(alpha: 0.08),
-                  Colors.white.withValues(alpha: 0.04),
-                ]
-              : [
-                  Colors.white.withValues(alpha: 0.82),
-                  AppColors.blue50.withValues(alpha: 0.56),
-                ],
-        ),
+        color: UserTripAcceptedColors.secondarySurface(widget.isDark),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: widget.isDark
-              ? Colors.white.withValues(alpha: 0.12)
-              : Colors.white.withValues(alpha: 0.66),
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: widget.isDark ? 0.1 : 0.06),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        border: Border.all(color: UserTripAcceptedColors.border(widget.isDark)),
       ),
-      child: Row(
-        children: [
-          // Icono del vehículo
-          Container(
-            padding: const EdgeInsets.all(11),
-            decoration: BoxDecoration(
-              color: AppColors.accent.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(iconData, color: AppColors.accent, size: 20),
-          ),
-          const SizedBox(width: 14),
-
-          // Marca, modelo, color
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '$marca $modelo'.trim().isEmpty
-                      ? 'Vehículo'
-                      : '$marca $modelo',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                    color: widget.isDark ? Colors.white : Colors.black87,
-                  ),
-                ),
-                if (color.isNotEmpty)
-                  Text(
-                    color,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: widget.isDark ? Colors.white54 : Colors.grey[500],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final stacked =
+              constraints.maxWidth < 300 ||
+              MediaQuery.textScalerOf(context).scale(14) > 19;
+          final info = Row(
+            children: [
+              Icon(icon, color: AppColors.primary, size: 24),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      nombre.isEmpty ? 'Vehículo' : nombre,
+                      style: TextStyle(
+                        color: UserTripAcceptedColors.text(widget.isDark),
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-              ],
-            ),
-          ),
-
-          // Placa
-          _buildPlacaBadge(placa),
-        ],
+                    if (color.isNotEmpty)
+                      Text(
+                        color,
+                        style: TextStyle(
+                          color: UserTripAcceptedColors.secondaryText(
+                            widget.isDark,
+                          ),
+                          fontSize: 13,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          );
+          final plate = _buildPlate(placa);
+          return stacked
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [info, const SizedBox(height: 8), plate],
+                )
+              : Row(
+                  children: [
+                    Expanded(child: info),
+                    const SizedBox(width: 10),
+                    plate,
+                  ],
+                );
+        },
       ),
     );
   }
 
-  Widget _buildPlacaBadge(String placa) {
+  Widget _buildPlate(String placa) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: widget.isDark
-            ? Colors.white.withValues(alpha: 0.1)
-            : Colors.white.withValues(alpha: 0.74),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: widget.isDark
-              ? Colors.white.withValues(alpha: 0.12)
-              : Colors.white.withValues(alpha: 0.72),
-          width: 1.5,
-        ),
+        color: UserTripAcceptedColors.surface(widget.isDark),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: UserTripAcceptedColors.border(widget.isDark)),
       ),
       child: Text(
         placa,
         style: TextStyle(
-          fontWeight: FontWeight.bold,
+          color: UserTripAcceptedColors.text(widget.isDark),
           fontSize: 14,
-          color: widget.isDark ? Colors.white : Colors.black87,
-          letterSpacing: 1.2,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1,
         ),
       ),
     );
   }
 
   Widget _buildEtaRow() {
-    return Row(
-      children: [
-        if (widget.conductorEtaMinutes != null)
-          Expanded(
-            child: _buildEtaStatCard(
-              icon: Icons.access_time_rounded,
-              value: '${widget.conductorEtaMinutes!.round()}',
-              unit: 'min',
-              label: 'Llegada',
-              color: AppColors.primary,
-            ),
-          ),
-        if (widget.conductorEtaMinutes != null &&
-            widget.conductorDistanceKm != null)
-          const SizedBox(width: 12),
-        if (widget.conductorDistanceKm != null)
-          Expanded(
-            child: _buildEtaStatCard(
-              icon: Icons.route_rounded,
-              value: widget.conductorDistanceKm!.toStringAsFixed(1),
-              unit: 'km',
-              label: 'Distancia',
-              color: AppColors.blue600,
-            ),
-          ),
-      ],
+    final items = [
+      if (widget.conductorEtaMinutes != null)
+        _buildEtaStat(
+          Icons.access_time_rounded,
+          widget.conductorEtaMinutes!.round().toString(),
+          'min',
+          'Llegada',
+        ),
+      if (widget.conductorDistanceKm != null)
+        _buildEtaStat(
+          Icons.route_rounded,
+          widget.conductorDistanceKm!.toStringAsFixed(1),
+          'km',
+          'Distancia',
+        ),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: UserTripAcceptedColors.secondarySurface(widget.isDark),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: UserTripAcceptedColors.border(widget.isDark)),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final stacked =
+              constraints.maxWidth < 280 ||
+              MediaQuery.textScalerOf(context).scale(14) > 19;
+          return Flex(
+            direction: stacked ? Axis.vertical : Axis.horizontal,
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0)
+                  stacked
+                      ? Divider(
+                          height: 16,
+                          color: UserTripAcceptedColors.border(widget.isDark),
+                        )
+                      : SizedBox(
+                          height: 36,
+                          child: VerticalDivider(
+                            width: 16,
+                            color: UserTripAcceptedColors.border(widget.isDark),
+                          ),
+                        ),
+                if (stacked) items[i] else Expanded(child: items[i]),
+              ],
+            ],
+          );
+        },
+      ),
     );
   }
 
-  Widget _buildEtaStatCard({
-    required IconData icon,
-    required String value,
-    required String unit,
-    required String label,
-    required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.2)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: color, size: 22),
-          const SizedBox(width: 10),
-          Column(
+  Widget _buildEtaStat(IconData icon, String value, String unit, String label) {
+    return Row(
+      children: [
+        Icon(icon, color: AppColors.primary, size: 22),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    value,
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18,
-                      color: widget.isDark ? Colors.white : Colors.grey[800],
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Text(
-                      unit,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                        color: color,
-                      ),
-                    ),
-                  ),
-                ],
+              Text(
+                '$value $unit',
+                style: TextStyle(
+                  color: UserTripAcceptedColors.text(widget.isDark),
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 11,
-                  color: widget.isDark ? Colors.white54 : Colors.grey[500],
+                  color: UserTripAcceptedColors.secondaryText(widget.isDark),
+                  fontSize: 12,
                 ),
               ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

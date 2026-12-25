@@ -81,18 +81,6 @@ class UserTripAcceptedMap extends StatelessWidget {
                     onTileError(error, stackTrace),
               ),
 
-              // Sombra de la ruta (efecto de profundidad)
-              if (animatedRoute.length > 1)
-                PolylineLayer(
-                  polylines: [
-                    Polyline(
-                      points: animatedRoute,
-                      strokeWidth: 8.0,
-                      color: Colors.black.withValues(alpha: 0.15),
-                    ),
-                  ],
-                ),
-
               // Ruta del conductor al punto de encuentro (animada)
               if (animatedRoute.length > 1)
                 PolylineLayer(
@@ -115,7 +103,7 @@ class UserTripAcceptedMap extends StatelessWidget {
                   isDark: isDark,
                 ),
 
-              // Marcadores estáticos (pickup + cliente)
+              // Marcadores estáticos del punto de encuentro y del cliente
               MarkerLayer(
                 markers: [
                   Marker(
@@ -141,7 +129,7 @@ class UserTripAcceptedMap extends StatelessWidget {
                 ],
               ),
 
-              // Marcador del conductor desacoplado para updates realtime ligeros.
+              // Marcador del conductor independiente para actualizar su posición en tiempo real.
               if (conductorLocationListenable != null &&
                   conductorHeadingListenable != null)
                 ValueListenableBuilder<LatLng?>(
@@ -209,7 +197,7 @@ class _ClientMarker extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              // Cono de luz/linterna (hacia donde mira el usuario)
+              // La orientación se distingue con una superficie azul sólida.
               Positioned(
                 top: 0,
                 child: Transform.rotate(
@@ -217,38 +205,22 @@ class _ClientMarker extends StatelessWidget {
                   alignment: Alignment.bottomCenter,
                   child: ClipPath(
                     clipper: _BeamClipper(),
-                    child: Container(
-                      width: 50,
-                      height: 35,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.bottomCenter,
-                          end: Alignment.topCenter,
-                          colors: [
-                            AppColors.primary.withValues(alpha: 0.5),
-                            AppColors.primary.withValues(alpha: 0.15),
-                            AppColors.primary.withValues(alpha: 0.0),
-                          ],
-                        ),
-                      ),
+                    child: const SizedBox(
+                      width: 38,
+                      height: 26,
+                      child: ColoredBox(color: Color(0xFFBBDEFB)),
                     ),
                   ),
                 ),
               ),
-
-              // Círculo de precisión GPS (halo exterior)
               Container(
                 width: 28 + (pulseAnimation.value * 6),
                 height: 28 + (pulseAnimation.value * 6),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.primary.withValues(
-                    alpha: 0.15 * (1 - pulseAnimation.value),
-                  ),
+                  border: Border.all(color: const Color(0xFF90CAF9), width: 2),
                 ),
               ),
-
-              // Punto central azul
               Container(
                 width: 18,
                 height: 18,
@@ -256,13 +228,6 @@ class _ClientMarker extends StatelessWidget {
                   color: AppColors.primary,
                   shape: BoxShape.circle,
                   border: Border.all(color: Colors.white, width: 3),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.4),
-                      blurRadius: 6,
-                      spreadRadius: 1,
-                    ),
-                  ],
                 ),
               ),
             ],
