@@ -293,3 +293,10 @@ El medio de pago predeterminado es efectivo, de acuerdo con la creación actual 
 El botón para salir usa una superficie neutral con contraste sobre el mapa. El resumen de tarifa destaca el importe y agrupa servicio, pago y empresa con colores adaptados al tema. El encabezado compacto evita repetir el mismo mensaje de búsqueda.
 
 La etiqueta de tarifa y los iconos del resumen usan el azul de marca. Las etiquetas secundarias mantienen un tono más suave para distinguirlas de sus valores.
+
+### Espacio en la cabecera de búsqueda
+
+La flecha para salir y la insignia de duración y distancia mantienen una
+separación de 12 píxeles lógicos. En pantallas estrechas se libera espacio
+lateral y las métricas pueden ocupar dos líneas. En anchos muy pequeños,
+la insignia se coloca debajo de la flecha.

@@ -1109,35 +1109,67 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          Row(
-                            children: [
-                              Material(
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final backButton = Material(
                                 color: theme.colorScheme.surface,
                                 surfaceTintColor: Colors.transparent,
                                 elevation: 3,
-                                shadowColor: Colors.black.withValues(alpha: 0.18),
+                                shadowColor: Colors.black.withValues(
+                                  alpha: 0.18,
+                                ),
                                 shape: CircleBorder(
                                   side: BorderSide(
-                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.12),
+                                    color: theme.colorScheme.onSurface
+                                        .withValues(alpha: 0.12),
                                   ),
                                 ),
                                 child: IconButton(
                                   tooltip: 'Salir de la búsqueda',
+                                  constraints: const BoxConstraints(
+                                    minWidth: 48,
+                                    minHeight: 48,
+                                  ),
                                   onPressed: _showCancelDialog,
                                   color: theme.colorScheme.onSurface,
-                                  icon: const Icon(Icons.arrow_back_rounded, size: 22),
-                                ),
-                              ),
-                              Expanded(
-                                child: Center(
-                                  child: _RouteOverviewPill(
-                                    route: _plannedRoute,
-                                    isLoading: _isLoadingPlannedRoute,
+                                  icon: const Icon(
+                                    Icons.arrow_back_rounded,
+                                    size: 22,
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: 48),
-                            ],
+                              );
+                              final routePill = _RouteOverviewPill(
+                                route: _plannedRoute,
+                                isLoading: _isLoadingPlannedRoute,
+                              );
+
+                              // Reservar espacio a ambos lados centra la insignia
+                              // cuando cabe. En pantallas estrechas se libera el lado derecho.
+                              final centered =
+                                  constraints.maxWidth >= 340 &&
+                                  MediaQuery.textScalerOf(context).scale(14) <=
+                                      18;
+                              if (constraints.maxWidth < 260) {
+                                return Column(
+                                  children: [
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: backButton,
+                                    ),
+                                    const SizedBox(height: 12),
+                                    routePill,
+                                  ],
+                                );
+                              }
+                              return Row(
+                                children: [
+                                  backButton,
+                                  const SizedBox(width: 12),
+                                  Expanded(child: Center(child: routePill)),
+                                  if (centered) const SizedBox(width: 60),
+                                ],
+                              );
+                            },
                           ),
                           const SizedBox(height: 8),
                           Align(
@@ -1206,6 +1238,23 @@ class _RouteOverviewPill extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
 
+    final labelStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 14,
+      fontWeight: FontWeight.w700,
+      color: colorScheme.primary,
+    );
+
+    Widget metric(IconData icon, String label) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: colorScheme.primary),
+          const SizedBox(width: 6),
+          Flexible(child: Text(label, style: labelStyle)),
+        ],
+      );
+    }
+
     final child = route == null
         ? Row(
             mainAxisSize: MainAxisSize.min,
@@ -1221,47 +1270,22 @@ class _RouteOverviewPill extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              Text(
-                'Conectando ruta...',
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: colorScheme.primary,
-                ),
-              ),
+              Flexible(child: Text('Conectando ruta...', style: labelStyle)),
             ],
           )
-        : Row(
-            mainAxisSize: MainAxisSize.min,
+        : Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 14,
+            runSpacing: 6,
             children: [
-              Icon(
+              metric(
                 Icons.access_time_filled_rounded,
-                size: 16,
-                color: colorScheme.primary,
-              ),
-              const SizedBox(width: 6),
-              Text(
                 route!.formattedDuration,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: colorScheme.primary,
-                ),
               ),
-              const SizedBox(width: 14),
-              Icon(
+              metric(
                 Icons.directions_car_filled_rounded,
-                size: 16,
-                color: colorScheme.primary,
-              ),
-              const SizedBox(width: 6),
-              Text(
                 route!.formattedDistance,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: colorScheme.primary,
-                ),
               ),
             ],
           );
@@ -1271,10 +1295,7 @@ class _RouteOverviewPill extends StatelessWidget {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: Container(
-          constraints: BoxConstraints(
-            minHeight: 44,
-            maxWidth: MediaQuery.sizeOf(context).width - 40,
-          ),
+          constraints: const BoxConstraints(minHeight: 44),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           decoration: BoxDecoration(
             color: colorScheme.surface.withValues(alpha: isDark ? 0.90 : 0.92),
@@ -1290,7 +1311,7 @@ class _RouteOverviewPill extends StatelessWidget {
               ),
             ],
           ),
-          child: Center(child: child),
+          child: Center(widthFactor: 1, heightFactor: 1, child: child),
         ),
       ),
     );
