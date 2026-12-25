@@ -229,10 +229,9 @@ class ActiveTripController {
     final map = mapboxMap;
     if (map == null || isDisposed || !mapReady) return;
     try {
-      final showBuildings = navigationMode != DriverNavigationMode.twoD;
-      final showDetails = navigationMode == DriverNavigationMode.super3D;
-      await map.style.setStyleImportConfigProperty('basemap', 'show3dObjects', showBuildings);
-      // La vista de navegación conserva edificios elevados con menos detalle.
+      final showDetails = navigationMode.shows3dObjects;
+      await map.style.setStyleImportConfigProperty('basemap', 'show3dObjects', showDetails);
+      // Restablecer los detalles al cambiar de Super 3D a las otras vistas.
       await map.style.setStyleImportConfigProperty('basemap', 'show3dFacades', showDetails);
       await map.style.setStyleImportConfigProperty('basemap', 'show3dLandmarks', showDetails);
       await map.style.setStyleImportConfigProperty('basemap', 'show3dTrees', showDetails);
@@ -249,7 +248,7 @@ class ActiveTripController {
         error = 'Super 3D no está disponible. Se activó la vista 2.5D.';
         onStateChanged();
         try {
-          await map.style.setStyleImportConfigProperty('basemap', 'show3dObjects', true);
+          await map.style.setStyleImportConfigProperty('basemap', 'show3dObjects', false);
           await map.style.setStyleImportConfigProperty('basemap', 'show3dFacades', false);
           await map.style.setStyleImportConfigProperty('basemap', 'show3dLandmarks', false);
           await map.style.setStyleImportConfigProperty('basemap', 'show3dTrees', false);

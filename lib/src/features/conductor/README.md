@@ -169,7 +169,7 @@ final estadisticas = conductorProvider.estadisticas;
 ## Mapa del viaje activo
 
 El selector ofrece 2D, 2.5D y Super 3D. La vista 2.5D es la predeterminada
-y utiliza una inclinación de 55° con edificios elevados y menos detalles.
+y utiliza una inclinación de 55° sin edificios elevados.
 Super 3D activa fachadas, árboles y puntos destacados de Mapbox Standard y
 parte de 60°. La preferencia
 se guarda localmente mediante SharedPreferences y se conserva entre viajes.

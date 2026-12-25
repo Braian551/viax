@@ -14,6 +14,9 @@ enum DriverNavigationMode {
   static DriverNavigationMode fromKey(String? key) =>
       values.firstWhere((mode) => mode.key == key, orElse: () => navigation);
 
+  /// Solo Super 3D muestra edificios elevados.
+  bool get shows3dObjects => this == super3D;
+
   double get pitch => switch (this) {
     twoD => 0,
     navigation => 55,
