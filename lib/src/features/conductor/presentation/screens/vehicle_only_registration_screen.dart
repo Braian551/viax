@@ -1,4 +1,5 @@
-﻿import 'dart:io';
+﻿import 'dart:async';
+import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -11,12 +12,13 @@ import 'package:viax/src/global/services/sensitive_action_guard.dart';
 import 'package:viax/src/features/conductor/presentation/widgets/steps/vehicle_step_widget.dart';
 import 'package:viax/src/features/conductor/presentation/widgets/components/image_upload_card.dart';
 import 'package:viax/src/features/conductor/presentation/widgets/components/company_picker_sheet.dart';
-import 'package:viax/src/features/conductor/presentation/widgets/document_upload_widget.dart'; // Helper for picking documents
+import 'package:viax/src/features/conductor/presentation/widgets/document_upload_widget.dart'; // Ayuda para seleccionar documentos
 import 'package:viax/src/features/auth/presentation/widgets/register_step_indicator.dart';
 import 'package:viax/src/core/utils/colombian_plate_utils.dart';
 import '../../models/vehicle_model.dart';
 import '../../models/driver_license_model.dart';
 import '../../providers/conductor_profile_provider.dart';
+import '../../services/conductor_profile_service.dart';
 
 class VehicleOnlyRegistrationScreen extends StatefulWidget {
   final int conductorId;
@@ -41,30 +43,30 @@ class VehicleOnlyRegistrationScreen extends StatefulWidget {
 
 class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationScreen> {
   late int _currentStep;
-  final int _totalSteps = 3; // Vehicle, License, Documents
+  final int _totalSteps = 3; // Vehículo, licencia y documentos
   bool _isLoading = false;
 
-  // --- Step 1: Vehicle Data ---
+  // Paso 1: Datos del vehículo
   final _placaController = TextEditingController();
   final _marcaController = TextEditingController();
   final _modeloController = TextEditingController();
   final _anioController = TextEditingController();
   final _colorController = TextEditingController();
   String _selectedType = 'moto';
-  // Company
+  // Empresa
   final _companyController = TextEditingController();
   Map<String, dynamic>? _selectedCompany;
   // Foto
   File? _vehiclePhoto;
   String? _vehiclePhotoUrl;
 
-  // --- Step 2: License Data ---
+  // Paso 2: Datos de la licencia
   final _licenseNumberController = TextEditingController();
   String _selectedCategory = 'A2';
   File? _licensePhoto;
   String? _licensePhotoUrl;
   
-  // --- Step 3: Documents Data ---
+  // Paso 3: Datos de los documentos
   final _soatNumberController = TextEditingController();
   DateTime? _soatVencimiento;
   File? _soatPhoto;
@@ -84,10 +86,11 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
     super.initState();
     _currentStep = widget.initialStep;
     _loadExistingData();
+    unawaited(_loadSelectedCompanyDetails());
   }
 
   void _loadExistingData() {
-    // 1. Load Vehicle Data
+    // 1. Cargar datos del vehículo
     if (widget.existingVehicle != null) {
       final vehicle = widget.existingVehicle!;
       _placaController.text = ColombianPlateUtils.normalize(vehicle.placa);
@@ -117,7 +120,7 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
       }
     }
 
-    // 2. Load License Data
+    // 2. Cargar datos de la licencia
     if (widget.existingLicense != null) {
       final license = widget.existingLicense!;
       _licenseNumberController.text = license.numero;
@@ -125,7 +128,7 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
       _licensePhotoUrl = UserService.getR2ImageUrl(license.foto);
     }
 
-    // 3. Load Company Info
+    // 3. Cargar información de la empresa
     if (widget.conductorUser != null) {
       if (widget.conductorUser!['empresa_id'] != null) {
         _selectedCompany = {
@@ -135,6 +138,29 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
         _companyController.text = _selectedCompany!['nombre'];
       }
     }
+  }
+
+  Future<void> _loadSelectedCompanyDetails() async {
+    final selected = _selectedCompany;
+    final companyId = int.tryParse(selected?['id']?.toString() ?? '');
+    if (selected == null || companyId == null || companyId <= 0) return;
+
+    final details = await ConductorProfileService.getCompanyDetails(companyId);
+    // Una selección posterior del usuario conserva prioridad sobre la consulta.
+    if (!mounted || details == null || !identical(_selectedCompany, selected)) {
+      return;
+    }
+
+    final name = details['nombre']?.toString().trim();
+    final logo = (details['logo_url'] ?? details['logo'])?.toString().trim();
+    setState(() {
+      _selectedCompany = {
+        ...selected,
+        if (name != null && name.isNotEmpty) 'nombre': name,
+        if (logo != null && logo.isNotEmpty) 'logo_url': logo,
+      };
+      if (name != null && name.isNotEmpty) _companyController.text = name;
+    });
   }
 
   @override
@@ -165,7 +191,7 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
       backgroundColor: isDark ? AppColors.darkBackground : AppColors.lightBackground,
       appBar: AppBar(
         title: Text(
-          'Editar Mis Documentos', // Changed Title
+          'Editar Mis Documentos', // Título de edición
           style: TextStyle(
              color: isDark ? Colors.white : Colors.black87,
              fontWeight: FontWeight.bold,
@@ -237,7 +263,7 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
     }
   }
 
-  // --- Step 2: License UI ---
+  // Paso 2: Interfaz de licencia
   Widget _buildLicenseStep(bool isDark) {
     return Form(
       key: ValueKey('license_form'),
@@ -283,7 +309,7 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
           ),
           const SizedBox(height: 12),
           SizedBox(
-            height: 120, // Approximate height for grid
+            height: 120, // Altura aproximada de la cuadrícula
             child: GridView.count(
               crossAxisCount: 4,
               mainAxisSpacing: 10,
@@ -335,7 +361,7 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
     );
   }
 
-  // --- Step 3: Documents UI ---
+  // Paso 3: Interfaz de documentos
   Widget _buildDocumentsStep(bool isDark) {
     return Form(
       key: ValueKey('docs_form'),
@@ -537,10 +563,10 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
   }
 
   void _handleNextStep() async {
-    // 1. Validate Step
+    // 1. Validar el paso
     if (!_validateCurrentStep()) return;
 
-    // 2. Proceed or Save
+    // 2. Continuar o guardar
     if (_currentStep < _totalSteps - 1) {
       setState(() => _currentStep++);
     } else {
@@ -549,7 +575,7 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
   }
 
   bool _validateCurrentStep() {
-    if (_currentStep == 0) { // Vehicle
+    if (_currentStep == 0) { // Vehículo
       if (_marcaController.text.isEmpty || _modeloController.text.isEmpty || 
           _anioController.text.isEmpty || _colorController.text.isEmpty || 
           _placaController.text.isEmpty) {
@@ -564,12 +590,12 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
         CustomSnackbar.showError(context, message: 'Selecciona una empresa');
         return false;
       }
-    } else if (_currentStep == 1) { // License
+    } else if (_currentStep == 1) { // Licencia
       if (_licenseNumberController.text.isEmpty) {
         CustomSnackbar.showError(context, message: 'Ingresa tu número de licencia');
         return false;
       }
-    } else if (_currentStep == 2) { // Documents
+    } else if (_currentStep == 2) { // Documentos
       if (_soatNumberController.text.isEmpty || _soatVencimiento == null ||
           _tecnomecanicaNumberController.text.isEmpty || _tecnomecanicaVencimiento == null ||
           _tarjetaPropiedadController.text.isEmpty) {
@@ -588,7 +614,7 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
     final provider = Provider.of<ConductorProfileProvider>(context, listen: false);
 
     try {
-      // --- Save Vehicle Info ---
+      // Guardar información del vehículo
       final vehicle = VehicleModel(
         placa: ColombianPlateUtils.normalize(_placaController.text),
         tipo: VehicleType.fromString(_selectedType),
@@ -633,20 +659,20 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
         }
       }
 
-      // --- Upload Photos ---
-      // 1. Vehicle Photo
+      // Subir fotografías
+      // 1. Foto del vehículo
       if (_vehiclePhoto != null) {
          final result = await UserService.uploadVehiclePhoto(conductorId: widget.conductorId, filePath: _vehiclePhoto!.path);
          if (result['success'] != true) throw Exception('No pudimos subir la foto del vehículo.');
       }
       
-      // 2. License Photo
+      // 2. Foto de la licencia
       if (_licensePhoto != null) {
         final result = await UserService.uploadDriverDocument(userId: widget.conductorId, docType: 'licencia_conduccion', filePath: _licensePhoto!.path);
         if (result['success'] != true) throw Exception('No pudimos subir la foto de la licencia.');
       }
 
-      // 3. Vehicle Documents
+      // 3. Documentos del vehículo
       Map<String, String> docsToUpload = {};
       if (_soatPhoto != null) docsToUpload['soat'] = _soatPhoto!.path;
       if (_tecnomecanicaPhoto != null) docsToUpload['tecnomecanica'] = _tecnomecanicaPhoto!.path;
@@ -678,7 +704,7 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
     }
   }
   
-  // Helpers
+  // Funciones auxiliares
   Future<void> _pickDate(Function(DateTime) onPicked) async {
     final now = DateTime.now();
     final picked = await showDatePicker(
