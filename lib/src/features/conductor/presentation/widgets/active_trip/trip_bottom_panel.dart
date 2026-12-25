@@ -156,7 +156,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
           width: 36,
           height: 4,
           decoration: BoxDecoration(
-            color: widget.isDark ? Colors.white24 : Colors.grey[300],
+            color: widget.isDark ? const Color(0xFF5B5B60) : Colors.grey[300],
             borderRadius: BorderRadius.circular(2),
           ),
         ),
@@ -210,7 +210,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
       width: 48,
       height: 48,
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.1),
+        color: widget.isDark ? const Color(0xFF173A57) : AppColors.blue50,
         borderRadius: BorderRadius.circular(14),
       ),
       child: widget.passengerPhoto != null
@@ -219,14 +219,14 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
               child: Image.network(
                 DocumentUploadService.getDocumentUrl(widget.passengerPhoto!),
                 fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => Icon(
+                errorBuilder: (_, _, _) => Icon(
                   Icons.person_rounded,
-                  color: AppColors.primary,
+                  color: widget.isDark ? AppColors.blue200 : AppColors.blue800,
                   size: 26,
                 ),
               ),
             )
-          : Icon(Icons.person_rounded, color: AppColors.primary, size: 26),
+          : Icon(Icons.person_rounded, color: widget.isDark ? AppColors.blue200 : AppColors.blue800, size: 26),
     );
   }
 
@@ -277,7 +277,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
                     ? widget.pickupAddress
                     : widget.destinationAddress,
                 style: TextStyle(
-                  color: widget.isDark ? Colors.white60 : Colors.grey[600],
+                  color: widget.isDark ? const Color(0xFFB0B0B0) : Colors.grey[600],
                   fontSize: 12,
                 ),
                 maxLines: 1,
@@ -295,60 +295,19 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
       children: [
         _QuickActionButton(
           icon: Icons.phone_rounded,
-          color: AppColors.success,
+          color: const Color(0xFF2E7D32),
           isDark: widget.isDark,
           onTap: widget.onCall ?? () {},
         ),
         const SizedBox(width: 8),
         _QuickActionButton(
           icon: Icons.message_rounded,
-          color: AppColors.primary,
+          color: AppColors.blue800,
           isDark: widget.isDark,
           onTap: widget.onMessage ?? () {},
           badgeCount: widget.unreadCount,
         ),
       ],
-    );
-  }
-
-  Widget _buildNavigationButtons() {
-    // Determinar destino según fase del viaje
-    final targetLat = widget.toPickup
-        ? widget.pickupLat
-        : widget.destinationLat;
-    final targetLng = widget.toPickup
-        ? widget.pickupLng
-        : widget.destinationLng;
-
-    if (targetLat == null || targetLng == null) {
-      return const SizedBox.shrink();
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      child: Row(
-        children: [
-          Expanded(
-            child: _NavigationButton(
-              label: 'Google Maps',
-              app: NavigationApp.googleMaps,
-              color: const Color(0xFF4285F4),
-              isDark: widget.isDark,
-              onTap: () => _openGoogleMaps(targetLat, targetLng),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _NavigationButton(
-              label: 'Waze',
-              app: NavigationApp.waze,
-              color: const Color(0xFF33CCFF),
-              isDark: widget.isDark,
-              onTap: () => _openWaze(targetLat, targetLng),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -433,7 +392,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
             child: Text(
               'Navegar con',
               style: TextStyle(
-                color: widget.isDark ? Colors.white60 : Colors.grey[600],
+                color: widget.isDark ? const Color(0xFFB0B0B0) : Colors.grey[600],
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
               ),
@@ -445,8 +404,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
                 child: _NavigationButton(
                   label: 'Google Maps',
                   app: NavigationApp.googleMaps,
-                  color: const Color(0xFF4285F4),
-                  isDark: widget.isDark,
+                  color: AppColors.blue800,
                   onTap: () => _openGoogleMaps(targetLat, targetLng),
                 ),
               ),
@@ -456,7 +414,6 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
                   label: 'Waze',
                   app: NavigationApp.waze,
                   color: const Color(0xFF33CCFF),
-                  isDark: widget.isDark,
                   onTap: () => _openWaze(targetLat, targetLng),
                 ),
               ),
@@ -477,7 +434,6 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
             unit: 'min',
             label: 'Tiempo',
             isDark: widget.isDark,
-            color: AppColors.primary,
           ),
         ),
         const SizedBox(width: 12),
@@ -490,7 +446,6 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
             unit: widget.distanceKm < 1 ? 'm' : 'km',
             label: 'Distancia',
             isDark: widget.isDark,
-            color: AppColors.blue600,
           ),
         ),
       ],
@@ -501,14 +456,10 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: (widget.isDark ? Colors.white : Colors.grey).withValues(
-          alpha: 0.05,
-        ),
+        color: widget.isDark ? const Color(0xFF26282C) : const Color(0xFFF4F6F8),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-          color: (widget.isDark ? Colors.white : Colors.grey).withValues(
-            alpha: 0.1,
-          ),
+          color: widget.isDark ? const Color(0xFF40434A) : const Color(0xFFDDE2E7),
         ),
       ),
       child: Row(
@@ -516,12 +467,12 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: AppColors.success.withValues(alpha: 0.15),
+              color: widget.isDark ? const Color(0xFF173D29) : const Color(0xFFE6F4EA),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Icon(
               Icons.access_time_filled_rounded,
-              color: AppColors.success,
+              color: widget.isDark ? const Color(0xFFA5D6A7) : const Color(0xFF2E7D32),
               size: 18,
             ),
           ),
@@ -533,7 +484,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
                 Text(
                   'Hora estimada de llegada',
                   style: TextStyle(
-                    color: widget.isDark ? Colors.white54 : Colors.grey[500],
+                    color: widget.isDark ? const Color(0xFFB0B0B0) : Colors.grey[600],
                     fontSize: 12,
                   ),
                 ),
@@ -564,19 +515,19 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
       // Estado 1: En camino al punto de recogida
       buttonText = 'Llegué al punto';
       buttonAction = widget.onArrivedPickup;
-      buttonColor = AppColors.primary;
+      buttonColor = AppColors.blue800;
       buttonIcon = Icons.check_circle_rounded;
     } else if (widget.arrivedAtPickup) {
       // Estado 2: Llegó al punto, esperando al cliente
       buttonText = 'Comenzar viaje';
       buttonAction = widget.onStartTrip;
-      buttonColor = AppColors.accent;
+      buttonColor = const Color(0xFF007C91);
       buttonIcon = Icons.play_arrow_rounded;
     } else {
       // Estado 3: Viaje en curso, hacia el destino
       buttonText = 'Finalizar viaje';
       buttonAction = widget.onFinishTrip;
-      buttonColor = AppColors.success;
+      buttonColor = const Color(0xFF2E7D32);
       buttonIcon = Icons.flag_rounded;
     }
 
@@ -595,7 +546,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
           style: ElevatedButton.styleFrom(
             backgroundColor: buttonColor,
             foregroundColor: Colors.white,
-            disabledBackgroundColor: buttonColor.withValues(alpha: 0.5),
+            disabledBackgroundColor: const Color(0xFF56616F),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
             ),
@@ -647,21 +598,28 @@ class _StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isWaiting = color == AppColors.warning;
+    final background = isWaiting
+        ? (isDark ? const Color(0xFF503516) : const Color(0xFFFFF0D6))
+        : (isDark ? const Color(0xFF16422A) : const Color(0xFFE1F3E5));
+    final foreground = isWaiting
+        ? (isDark ? const Color(0xFFFFD180) : const Color(0xFF854A00))
+        : (isDark ? const Color(0xFFA5D6A7) : const Color(0xFF1B5E20));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
+        color: background,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          PulsingDot(color: color, size: 6),
+          PulsingDot(color: foreground, size: 6),
           const SizedBox(width: 4),
           Text(
             text,
             style: TextStyle(
-              color: color,
+              color: foreground,
               fontSize: 10,
               fontWeight: FontWeight.w600,
             ),
@@ -683,7 +641,7 @@ class _RatingBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFD54F).withValues(alpha: isDark ? 0.22 : 0.18),
+        color: isDark ? const Color(0xFF493B19) : const Color(0xFFFFF3CD),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -723,25 +681,22 @@ class _QuickActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.transparent,
+      color: color,
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: () {
           HapticFeedback.lightImpact();
           onTap();
         },
         borderRadius: BorderRadius.circular(12),
-        child: Container(
+        child: SizedBox(
           width: 44,
           height: 44,
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(12),
-          ),
           child: Stack(
             clipBehavior: Clip.none,
             alignment: Alignment.center,
             children: [
-              Icon(icon, color: color, size: 22),
+              Icon(icon, color: Colors.white, size: 22),
               if (badgeCount > 0)
                 Positioned(
                   top: -4,
@@ -776,7 +731,6 @@ class _StatCard extends StatelessWidget {
   final String unit;
   final String label;
   final bool isDark;
-  final Color color;
 
   const _StatCard({
     required this.icon,
@@ -784,7 +738,6 @@ class _StatCard extends StatelessWidget {
     required this.unit,
     required this.label,
     required this.isDark,
-    required this.color,
   });
 
   @override
@@ -792,12 +745,12 @@ class _StatCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
+        color: isDark ? const Color(0xFF17334D) : AppColors.blue50,
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
-          Icon(icon, color: color, size: 24),
+          Icon(icon, color: isDark ? AppColors.blue200 : AppColors.blue800, size: 24),
           const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -819,7 +772,7 @@ class _StatCard extends StatelessWidget {
                     child: Text(
                       unit,
                       style: TextStyle(
-                        color: color,
+                        color: isDark ? AppColors.blue200 : AppColors.blue800,
                         fontWeight: FontWeight.w600,
                         fontSize: 12,
                       ),
@@ -830,7 +783,7 @@ class _StatCard extends StatelessWidget {
               Text(
                 label,
                 style: TextStyle(
-                  color: isDark ? Colors.white54 : Colors.grey[500],
+                  color: isDark ? const Color(0xFFB0B0B0) : Colors.grey[600],
                   fontSize: 11,
                 ),
               ),
@@ -847,42 +800,41 @@ class _NavigationButton extends StatelessWidget {
   final String label;
   final NavigationApp app;
   final Color color;
-  final bool isDark;
   final VoidCallback onTap;
 
   const _NavigationButton({
     required this.label,
     required this.app,
     required this.color,
-    required this.isDark,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.transparent,
+      color: color,
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: color.withValues(alpha: 0.3), width: 1),
-          ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               NavigationAppIcon(app: app),
               const SizedBox(width: 8),
-              Text(
-                label,
-                style: TextStyle(
-                  color: isDark ? Colors.white : Colors.grey[800],
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+              Flexible(
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: app == NavigationApp.waze
+                        ? const Color(0xFF102A36)
+                        : Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],

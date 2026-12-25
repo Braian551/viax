@@ -7,3 +7,6 @@ navegación y la selección de coordenadas según la fase del viaje.
 Los iconos proceden de las fichas de [Google Maps](https://apps.apple.com/us/app/google-maps/id585027354)
 y [Waze](https://apps.apple.com/us/app/waze-navigation-live-traffic/id323229106)
 en App Store. Las marcas pertenecen a sus respectivos titulares.
+
+El panel usa fondos sólidos para navegación, llamadas, mensajes y estados.
+Los botones conservan el contraste de texto e iconos en modo claro y oscuro.
