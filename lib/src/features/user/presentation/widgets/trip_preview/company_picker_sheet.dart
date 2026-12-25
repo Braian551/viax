@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
-import 'dart:ui';
 import '../../../../../theme/app_colors.dart';
 import '../../../data/services/company_vehicle_service.dart';
 import '../../../domain/models/company_vehicle_models.dart';
 import 'company_details_sheet.dart';
 import 'trip_price_formatter.dart';
 import 'package:viax/src/features/company/presentation/widgets/company_logo.dart';
-
 
 class CompanyPickerSheet extends StatefulWidget {
   const CompanyPickerSheet({
@@ -49,7 +47,7 @@ class _CompanyPickerSheetState extends State<CompanyPickerSheet> {
   }
 
   void _onSearchChanged() {
-    final query = _searchController.text.toLowerCase();
+    final query = _searchController.text.trim().toLowerCase();
     setState(() {
       final filtered = widget.companies.where((company) {
         return company.nombre.toLowerCase().contains(query);
@@ -65,8 +63,9 @@ class _CompanyPickerSheetState extends State<CompanyPickerSheet> {
     sorted.sort((a, b) {
       final ratingCompare = b.calificacion.compareTo(a.calificacion);
       if (ratingCompare != 0) return ratingCompare;
-      final driversCompare =
-          _displayDriversFor(b).compareTo(_displayDriversFor(a));
+      final driversCompare = _displayDriversFor(
+        b,
+      ).compareTo(_displayDriversFor(a));
       if (driversCompare != 0) return driversCompare;
       return a.nombre.toLowerCase().compareTo(b.nombre.toLowerCase());
     });
@@ -79,7 +78,9 @@ class _CompanyPickerSheetState extends State<CompanyPickerSheet> {
     await Future.wait(
       uniqueCompanyIds.map((companyId) async {
         try {
-          final details = await CompanyVehicleService.getCompanyDetails(companyId);
+          final details = await CompanyVehicleService.getCompanyDetails(
+            companyId,
+          );
           if (!mounted || details == null) return;
 
           setState(() {
@@ -87,7 +88,7 @@ class _CompanyPickerSheetState extends State<CompanyPickerSheet> {
             _filteredCompanies = _sortCompaniesByRating(_filteredCompanies);
           });
         } catch (_) {
-          // Silencioso: fallback al valor ya entregado por get_companies_by_municipality
+          // Si falla la consulta, se conserva el número de conductores recibido inicialmente.
         }
       }),
     );
@@ -102,293 +103,341 @@ class _CompanyPickerSheetState extends State<CompanyPickerSheet> {
   }
 
   bool _hasDrivers(CompanyVehicleOption company) {
-    return _displayDriversFor(company) > 0 || company.distanciaConductorKm != null;
+    return _displayDriversFor(company) > 0 ||
+        company.distanciaConductorKm != null;
+  }
+
+  void _selectCompany(int? id) {
+    _searchFocusNode.unfocus();
+    widget.onCompanySelected(id);
+    Navigator.of(context).pop();
+  }
+
+  void _showCompanyDetails(CompanyVehicleOption company) {
+    _searchFocusNode.unfocus();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (_) =>
+          CompanyDetailsSheet(empresaId: company.id, isDark: widget.isDark),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    // Draggable Sheet for better "Drag" experience
-    return DraggableScrollableSheet(
-      initialChildSize: 0.75, // Altura inicial (75% de la pantalla)
-      minChildSize: 0.5,      // Altura mínima (50%)
-      maxChildSize: 0.95,     // Altura máxima (95%)
-      builder: (context, scrollController) {
-        return Container(
-          decoration: BoxDecoration(
-            color: widget.isDark 
-                ? const Color(0xFF1A1A1A).withValues(alpha: 0.85) 
-                : Colors.white.withValues(alpha: 0.85),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-            border: Border.all(
-              color: widget.isDark ? Colors.white.withValues(alpha: 0.1) : Colors.black.withValues(alpha: 0.05),
-              width: 0.5,
+    final isDark = widget.isDark;
+    final showRandom =
+        _filteredCompanies.isNotEmpty && _searchController.text.trim().isEmpty;
+    final prefixCount =
+        1 + (showRandom ? 1 : 0) + (_filteredCompanies.isNotEmpty ? 1 : 0);
+
+    // El tirador, la búsqueda y la lista comparten el desplazamiento del panel.
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: DraggableScrollableSheet(
+        initialChildSize: 0.75,
+        minChildSize: 0.5,
+        maxChildSize: 0.95,
+        builder: (context, scrollController) {
+          return Material(
+            color: _PickerColors.background(isDark),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+            clipBehavior: Clip.antiAlias,
+            child: ListView.separated(
+              controller: scrollController,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              physics: const AlwaysScrollableScrollPhysics(
+                parent: ClampingScrollPhysics(),
+              ),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                0,
+                20,
+                24 + MediaQuery.paddingOf(context).bottom,
+              ),
+              itemCount:
+                  prefixCount +
+                  (_filteredCompanies.isEmpty ? 1 : _filteredCompanies.length),
+              separatorBuilder: (context, index) => const SizedBox(height: 12),
+              itemBuilder: (context, index) {
+                if (index == 0) return _buildHeader(context);
+                if (showRandom && index == 1) {
+                  return _RandomCompanyItem(
+                    isSelected: widget.selectedCompanyId == null,
+                    isDark: isDark,
+                    onTap: () => _selectCompany(null),
+                    onInfoTap: _showRandomInfo,
+                  );
+                }
+                if (_filteredCompanies.isNotEmpty && index == prefixCount - 1) {
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      'Empresas',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: _PickerColors.text(isDark),
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  );
+                }
+                if (_filteredCompanies.isEmpty) return _buildEmptyState();
+                final company = _filteredCompanies[index - prefixCount];
+                return _CompanyItem(
+                  company: company,
+                  isSelected: company.id == widget.selectedCompanyId,
+                  isDark: isDark,
+                  displayedDrivers: _displayDriversFor(company),
+                  hasDrivers: _hasDrivers(company),
+                  onTap: () => _selectCompany(company.id),
+                  onDetailsTap: () => _showCompanyDetails(company),
+                );
+              },
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.2),
-                blurRadius: 30,
-                offset: const Offset(0, -5),
-              ),
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-              child: Column(
-                children: [
-                  // Handle
-                  Center(
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(vertical: 12),
-                      width: 40,
-                      height: 5,
-                      decoration: BoxDecoration(
-                        color: widget.isDark ? Colors.white24 : Colors.black12,
-                        borderRadius: BorderRadius.circular(2.5),
-                      ),
-                    ),
-                  ),
-                  
-                  // Header
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: AppColors.primary.withValues(alpha: 0.15),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.business_rounded, 
-                            color: AppColors.primary,
-                            size: 22,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Text(
-                            'Seleccionar Empresa',
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                              color: widget.isDark ? Colors.white : Colors.black87,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: widget.isDark 
-                            ? Colors.white.withValues(alpha: 0.08) 
-                            : Colors.grey.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: _searchFocusNode.hasFocus 
-                              ? AppColors.primary.withValues(alpha: 0.5) 
-                              : (widget.isDark ? Colors.white.withValues(alpha: 0.05) : Colors.transparent),
-                          width: 1.5,
-                        ),
-                      ),
-                      child: TextField(
-                        controller: _searchController,
-                        focusNode: _searchFocusNode,
-                        style: TextStyle(
-                          color: widget.isDark ? Colors.white : Colors.black87,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        onTap: () {
-                          // Ensure focus causes build to update border
-                          setState(() {});
-                        },
-                        decoration: InputDecoration(
-                          hintText: 'Buscar por nombre...',
-                          hintStyle: TextStyle(
-                            color: widget.isDark ? Colors.white38 : Colors.grey[500],
-                            fontSize: 16,
-                          ),
-                          prefixIcon: Icon(
-                            Icons.search_rounded,
-                            color: _searchFocusNode.hasFocus 
-                                ? AppColors.primary
-                                : (widget.isDark ? Colors.white54 : Colors.grey[500]),
-                            size: 22,
-                          ),
-                          suffixIcon: _searchController.text.isNotEmpty 
-                            ? GestureDetector(
-                                onTap: () {
-                                  _searchController.clear();
-                                  // remove focus
-                                  _searchFocusNode.unfocus();
-                                  setState(() {});
-                                },
-                                child: Icon(
-                                  Icons.close_rounded,
-                                  color: widget.isDark ? Colors.white54 : Colors.grey[500],
-                                  size: 20,
-                                ),
-                              )
-                            : null,
-                          border: InputBorder.none,
-                          contentPadding: const EdgeInsets.symmetric(vertical: 14),
-                        ),
-                      ),
-                    ),
-                  ),
+          );
+        },
+      ),
+    );
+  }
 
-                  // List
-                  Expanded(
-                    child: _filteredCompanies.isEmpty
-                        ? _buildEmptyState()
-                        : ListView.separated(
-                            controller: scrollController, // Vital for DraggableScrollableSheet
-                            physics: const BouncingScrollPhysics(),
-                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-                            itemCount: _filteredCompanies.length + 1,
-                            separatorBuilder: (_, __) => const SizedBox(height: 16),
-                            itemBuilder: (context, index) {
-                              if (index == 0) {
-                                final isRandomSelected = widget.selectedCompanyId == null;
-                                return _RandomCompanyItem(
-                                  isSelected: isRandomSelected,
-                                  isDark: widget.isDark,
-                                  onTap: () {
-                                    widget.onCompanySelected(null);
-                                    Navigator.pop(context);
-                                  },
-                                  onInfoTap: _showRandomInfo,
-                                );
-                              }
-
-                              final company = _filteredCompanies[index - 1];
-                              final isSelected = company.id == widget.selectedCompanyId;
-                              final displayedDrivers = _displayDriversFor(company);
-                              final hasDrivers = _hasDrivers(company);
-                              
-                              return _CompanyItem(
-                                company: company,
-                                isSelected: isSelected,
-                                isDark: widget.isDark,
-                                displayedDrivers: displayedDrivers,
-                                hasDrivers: hasDrivers,
-                                onTap: () {
-                                  widget.onCompanySelected(company.id);
-                                  Navigator.pop(context);
-                                },
-                                onLogoTap: () {
-                                  showModalBottomSheet(
-                                    context: context,
-                                    backgroundColor: Colors.transparent,
-                                    isScrollControlled: true,
-                                    builder: (_) => CompanyDetailsSheet(
-                                      empresaId: company.id,
-                                      isDark: widget.isDark,
-                                    ),
-                                  );
-                                },
-                              );
-                            },
-                          ),
-                  ),
-                ],
-              ),
+  Widget _buildHeader(BuildContext context) {
+    final isDark = widget.isDark;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Center(
+          child: Container(
+            margin: const EdgeInsets.only(top: 12, bottom: 20),
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.darkTextHint : const Color(0xFFBDBDBD),
+              borderRadius: BorderRadius.circular(2),
             ),
           ),
-        );
-      }
+        ),
+        Row(
+          children: [
+            const Icon(
+              Icons.business_rounded,
+              color: AppColors.primary,
+              size: 26,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Seleccionar empresa',
+                style:
+                    Theme.of(context).textTheme.titleLarge?.copyWith(
+                      color: _PickerColors.text(isDark),
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                    ) ??
+                    TextStyle(
+                      color: _PickerColors.text(isDark),
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          controller: _searchController,
+          focusNode: _searchFocusNode,
+          textInputAction: TextInputAction.search,
+          onSubmitted: (_) => _searchFocusNode.unfocus(),
+          style: TextStyle(color: _PickerColors.text(isDark), fontSize: 16),
+          decoration: InputDecoration(
+            hintText: 'Buscar empresa por nombre',
+            hintStyle: TextStyle(color: _PickerColors.secondary(isDark)),
+            prefixIcon: Icon(
+              Icons.search_rounded,
+              color: _PickerColors.secondary(isDark),
+            ),
+            suffixIcon: _searchController.text.isEmpty
+                ? null
+                : IconButton(
+                    tooltip: 'Limpiar búsqueda',
+                    onPressed: () => _searchController.clear(),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      color: _PickerColors.secondary(isDark),
+                    ),
+                  ),
+            filled: true,
+            fillColor: _PickerColors.field(isDark),
+            contentPadding: const EdgeInsets.symmetric(vertical: 14),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: _PickerColors.border(isDark)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: _PickerColors.border(isDark)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: const BorderSide(color: AppColors.primary, width: 2),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+      ],
     );
   }
 
   Widget _buildEmptyState() {
-    return Center(
+    final isDark = widget.isDark;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 32),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: widget.isDark ? Colors.white.withValues(alpha: 0.05) : Colors.grey.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.search_off_rounded,
-              size: 48,
-              color: widget.isDark ? Colors.white24 : Colors.grey[400],
-            ),
+          Icon(
+            Icons.search_off_rounded,
+            size: 36,
+            color: _PickerColors.secondary(isDark),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           Text(
-            'No encontramos esa empresa',
+            _searchController.text.trim().isEmpty
+                ? 'No hay empresas disponibles'
+                : 'No encontramos esa empresa',
+            textAlign: TextAlign.center,
             style: TextStyle(
-              color: widget.isDark ? Colors.white54 : Colors.black54,
+              color: _PickerColors.text(isDark),
               fontSize: 16,
               fontWeight: FontWeight.w600,
             ),
           ),
+          if (_searchController.text.isNotEmpty)
+            TextButton(
+              onPressed: _searchController.clear,
+              child: const Text(
+                'Limpiar búsqueda',
+                style: TextStyle(color: AppColors.primary),
+              ),
+            ),
         ],
       ),
     );
   }
 
   void _showRandomInfo() {
+    _searchFocusNode.unfocus();
+    final isDark = widget.isDark;
     showModalBottomSheet(
       context: context,
-      backgroundColor: Colors.transparent,
+      backgroundColor: _PickerColors.background(isDark),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      clipBehavior: Clip.antiAlias,
       builder: (context) {
-        return Container(
-          decoration: BoxDecoration(
-            color: widget.isDark ? const Color(0xFF1E1E1E) : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-          ),
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.shuffle_rounded, color: AppColors.primary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '¿Cómo funciona Al azar?',
+                        style: TextStyle(
+                          color: _PickerColors.text(isDark),
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
-                    child: const Icon(Icons.shuffle_rounded, color: AppColors.primary),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    '¿Cómo funciona Al azar?',
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: widget.isDark ? Colors.white : Colors.black87,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              Text(
-                'Empieza por la empresa con el conductor más cercano para tu vehículo. Si no acepta nadie tras un tiempo, la búsqueda rota automáticamente entre otras empresas cercanas. Así hay libre competencia y menor tiempo de espera.',
-                style: TextStyle(
-                  fontSize: 14,
-                  height: 1.45,
-                  color: widget.isDark ? Colors.white70 : Colors.black54,
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 12),
+                Text(
+                  'La búsqueda empieza por la empresa con el conductor más cercano. '
+                  'Si nadie acepta, continúa automáticamente entre otras empresas cercanas.',
+                  style: TextStyle(
+                    color: _PickerColors.secondary(isDark),
+                    fontSize: 14,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
+    );
+  }
+}
+
+class _PickerColors {
+  static Color background(bool dark) =>
+      dark ? AppColors.darkBackground : AppColors.lightBackground;
+  static Color card(bool dark) =>
+      dark ? AppColors.darkSurface : AppColors.lightCard;
+  static Color field(bool dark) =>
+      dark ? AppColors.darkSurface : AppColors.lightCard;
+  static Color tile(bool dark) =>
+      dark ? AppColors.darkCard : AppColors.lightBackground;
+  static Color border(bool dark) =>
+      dark ? AppColors.darkDivider : AppColors.lightDivider;
+  static Color text(bool dark) =>
+      dark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
+  static Color secondary(bool dark) =>
+      dark ? AppColors.darkTextSecondary : const Color(0xFF595959);
+  static Color pressed(bool dark) =>
+      dark ? AppColors.darkCard : AppColors.lightDivider;
+  static Color available(bool dark) =>
+      dark ? const Color(0xFF81C784) : const Color(0xFF2E7D32);
+}
+
+class _OptionCard extends StatelessWidget {
+  const _OptionCard({
+    required this.isDark,
+    required this.isSelected,
+    required this.onTap,
+    required this.child,
+  });
+
+  final bool isDark;
+  final bool isSelected;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      selected: isSelected,
+      child: Material(
+        color: _PickerColors.card(isDark),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(
+            color: isSelected
+                ? AppColors.primary
+                : _PickerColors.border(isDark),
+            width: isSelected ? 2 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          splashFactory: NoSplash.splashFactory,
+          overlayColor: WidgetStatePropertyAll(_PickerColors.pressed(isDark)),
+          child: Padding(padding: const EdgeInsets.all(14), child: child),
+        ),
+      ),
     );
   }
 }
@@ -408,73 +457,73 @@ class _RandomCompanyItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.fastOutSlowIn,
-      decoration: BoxDecoration(
-        color: isSelected
-            ? AppColors.primary.withValues(alpha: isDark ? 0.2 : 0.1)
-            : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: isSelected
-              ? AppColors.primary
-              : (isDark ? Colors.transparent : Colors.grey.withValues(alpha: 0.15)),
-          width: isSelected ? 2 : 1,
-        ),
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(24),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
+    return _OptionCard(
+      isDark: isDark,
+      isSelected: isSelected,
+      onTap: onTap,
+      child: Row(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: _PickerColors.tile(isDark),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.shuffle_rounded,
+              color: AppColors.primary,
+              size: 23,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    color: AppColors.primary.withValues(alpha: 0.12),
-                  ),
-                  child: const Icon(Icons.shuffle_rounded, color: AppColors.primary, size: 30),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Al azar',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w700,
-                          color: isDark ? Colors.white : Colors.black87,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Empieza por el más cercano y rota entre empresas',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: isDark ? Colors.white60 : Colors.black54,
-                        ),
-                      ),
-                    ],
+                Text(
+                  'Al azar',
+                  style: TextStyle(
+                    color: _PickerColors.text(isDark),
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                IconButton(
-                  onPressed: onInfoTap,
-                  icon: const Icon(Icons.info_outline_rounded, color: AppColors.primary),
+                const SizedBox(height: 3),
+                Text(
+                  'Busca entre las empresas cercanas',
+                  style: TextStyle(
+                    color: _PickerColors.secondary(isDark),
+                    fontSize: 13,
+                  ),
                 ),
               ],
             ),
           ),
-        ),
+          if (isSelected)
+            const Padding(
+              padding: EdgeInsets.only(left: 6),
+              child: Icon(
+                Icons.check_circle_rounded,
+                color: AppColors.primary,
+                size: 22,
+              ),
+            ),
+          IconButton(
+            tooltip: 'Información sobre Al azar',
+            onPressed: onInfoTap,
+            style: ButtonStyle(
+              splashFactory: NoSplash.splashFactory,
+              overlayColor: WidgetStatePropertyAll(
+                _PickerColors.pressed(isDark),
+              ),
+            ),
+            icon: const Icon(
+              Icons.info_outline_rounded,
+              color: AppColors.primary,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -488,7 +537,7 @@ class _CompanyItem extends StatelessWidget {
     required this.displayedDrivers,
     required this.hasDrivers,
     required this.onTap,
-    required this.onLogoTap,
+    required this.onDetailsTap,
   });
 
   final CompanyVehicleOption company;
@@ -497,220 +546,165 @@ class _CompanyItem extends StatelessWidget {
   final int displayedDrivers;
   final bool hasDrivers;
   final VoidCallback onTap;
-  final VoidCallback onLogoTap;
+  final VoidCallback onDetailsTap;
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.fastOutSlowIn,
-      decoration: BoxDecoration(
-        color: isSelected 
-            ? AppColors.primary.withValues(alpha: isDark ? 0.2 : 0.1)
-            : (isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: isSelected 
-              ? AppColors.primary
-              : (isDark ? Colors.transparent : Colors.grey.withValues(alpha: 0.15)),
-          width: isSelected ? 2 : 1,
-        ),
-        boxShadow: isSelected || !isDark
-            ? [
-                BoxShadow(
-                  color: isSelected 
-                      ? AppColors.primary.withValues(alpha: 0.15)
-                      : Colors.black.withValues(alpha: 0.05),
-                  blurRadius: 15,
-                  offset: const Offset(0, 8),
-                ),
-              ]
-            : null,
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(24),
-          highlightColor: AppColors.primary.withValues(alpha: 0.1),
-          splashColor: AppColors.primary.withValues(alpha: 0.1),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                // Logo (Tappable for details)
-                GestureDetector(
-                  onTap: onLogoTap,
-                  child: Hero(
-                    tag: 'company_logo_${company.id}',
-                    child: Container(
-                      width: 56,
-                      height: 56,
-                      decoration: BoxDecoration(
-                        // Background handled by CompanyLogo but we keep this for the shadow container
-                        color: Colors.transparent, 
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.08),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                        border: Border.all(
-                          color: isDark ? Colors.white12 : Colors.grey.withValues(alpha: 0.1),
-                        ),
-                      ),
-                      child: CompanyLogo(
-                        logoKey: company.logoUrl,
-                        nombreEmpresa: company.nombre,
-                        size: 56,
-                        fontSize: 24,
-                      ),
+    return _OptionCard(
+      isDark: isDark,
+      isSelected: isSelected,
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Tooltip(
+                message: 'Ver detalles de ${company.nombre}',
+                child: InkWell(
+                  onTap: onDetailsTap,
+                  borderRadius: BorderRadius.circular(12),
+                  splashFactory: NoSplash.splashFactory,
+                  overlayColor: WidgetStatePropertyAll(
+                    _PickerColors.pressed(isDark),
+                  ),
+                  child: Container(
+                    width: 48,
+                    height: 48,
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: _PickerColors.tile(isDark),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: CompanyLogo(
+                      logoKey: company.logoUrl,
+                      nombreEmpresa: company.nombre,
+                      size: 42,
+                      fontSize: 18,
+                      backgroundColor: _PickerColors.tile(isDark),
                     ),
                   ),
                 ),
-                const SizedBox(width: 16),
-                
-                // Info
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              company.nombre,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w700,
-                                color: isDark ? Colors.white : Colors.black87,
-                                letterSpacing: -0.3,
-                              ),
-                            ),
-                          ),
-                          if (company.calificacion > 0) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFFB300), // Amber 600
-                                borderRadius: BorderRadius.circular(8),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: const Color(0xFFFFB300).withValues(alpha: 0.3),
-                                    blurRadius: 6,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(
-                                    Icons.star_rounded,
-                                    size: 14,
-                                    color: Colors.white,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    company.calificacion.toStringAsFixed(1),
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: hasDrivers
-                              ? (isDark ? Colors.green.withValues(alpha: 0.15) : Colors.green.withValues(alpha: 0.1))
-                              : (isDark ? Colors.grey.withValues(alpha: 0.15) : Colors.grey.withValues(alpha: 0.1)),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.directions_car_filled_rounded, 
-                              size: 14, 
-                              color: hasDrivers ? AppColors.success : (isDark ? Colors.grey[400] : Colors.grey[600]),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              hasDrivers
-                                  ? '$displayedDrivers conductores'
-                                  : 'Sin conductores',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: hasDrivers
-                                    ? (isDark ? Colors.green.shade300 : Colors.green.shade700)
-                                    : (isDark ? Colors.grey[400] : Colors.grey[600]),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                
-                // Price & Selection
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      formatCurrency(company.tarifaTotal),
+                      company.nombre,
                       style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primary,
-                        letterSpacing: -0.5,
+                        color: _PickerColors.text(isDark),
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    if (isSelected)
-                      Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: const BoxDecoration(
-                          color: AppColors.primary,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.check, 
-                          color: Colors.white, 
-                          size: 16,
-                        ),
-                      )
-                    else
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        color: isDark ? Colors.white24 : Colors.black26,
-                        size: 24,
+                    if (company.calificacion > 0) ...[
+                      const SizedBox(height: 3),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.star_rounded,
+                            color: Color(0xFFFFB300),
+                            size: 17,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            company.calificacion.toStringAsFixed(1),
+                            style: TextStyle(
+                              color: _PickerColors.secondary(isDark),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ),
+                    ],
                   ],
                 ),
-              ],
-            ),
+              ),
+              IconButton(
+                tooltip: 'Ver detalles de la empresa',
+                onPressed: onDetailsTap,
+                style: ButtonStyle(
+                  splashFactory: NoSplash.splashFactory,
+                  overlayColor: WidgetStatePropertyAll(
+                    _PickerColors.pressed(isDark),
+                  ),
+                ),
+                icon: Icon(
+                  Icons.info_outline_rounded,
+                  color: _PickerColors.secondary(isDark),
+                ),
+              ),
+            ],
           ),
-        ),
+          const SizedBox(height: 12),
+          Divider(height: 1, color: _PickerColors.border(isDark)),
+          const SizedBox(height: 10),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.directions_car_rounded,
+                    size: 17,
+                    color: hasDrivers
+                        ? _PickerColors.available(isDark)
+                        : _PickerColors.secondary(isDark),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    hasDrivers
+                        ? (displayedDrivers == 0
+                              ? 'Conductor cercano'
+                              : displayedDrivers == 1
+                              ? '1 conductor'
+                              : '$displayedDrivers conductores')
+                        : 'Sin conductores',
+                    style: TextStyle(
+                      color: hasDrivers
+                          ? _PickerColors.available(isDark)
+                          : _PickerColors.secondary(isDark),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    formatCurrency(company.tarifaTotal),
+                    style: const TextStyle(
+                      color: AppColors.primary,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Icon(
+                    isSelected
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    color: isSelected
+                        ? AppColors.primary
+                        : _PickerColors.secondary(isDark),
+                    size: 20,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
-
 }
