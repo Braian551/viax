@@ -90,17 +90,17 @@ class TripSummaryCard extends StatelessWidget {
             children: [
               Icon(
                 Icons.receipt_long_rounded,
-                color: _textoSecundario,
+                color: AppColors.primary,
                 size: 22,
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'Resumen del viaje',
-                  style: TextStyle(
-                    color: _textoPrincipal,
+                  style: const TextStyle(
+                    color: AppColors.primary,
                     fontWeight: FontWeight.w700,
-                    fontSize: 18,
+                    fontSize: 20,
                   ),
                 ),
               ),
@@ -196,7 +196,11 @@ class TripSummaryCard extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.payments_outlined, color: _textoSecundario, size: 18),
+          const Icon(
+            Icons.payments_outlined,
+            color: AppColors.primary,
+            size: 18,
+          ),
           const SizedBox(width: 6),
           Flexible(
             child: Text(
@@ -278,10 +282,10 @@ class TripSummaryCard extends StatelessWidget {
       children: [
         Text(
           'Desglose del valor',
-          style: TextStyle(
-            fontSize: 15,
+          style: const TextStyle(
+            fontSize: 20,
             fontWeight: FontWeight.w700,
-            color: _textoPrincipal,
+            color: AppColors.primary,
           ),
         ),
         const SizedBox(height: 10),
@@ -326,6 +330,7 @@ class TripSummaryCard extends StatelessWidget {
           'Total final',
           totalFinalCop.toDouble(),
           isStrong: true,
+          isTotal: true,
         ),
       ],
     );
@@ -335,6 +340,7 @@ class TripSummaryCard extends StatelessWidget {
     String label,
     double value, {
     bool isStrong = false,
+    bool isTotal = false,
   }) {
     final amountText =
         (value < 0 ? '-\$' : '\$') + _formatCurrency(value.abs());
@@ -348,8 +354,10 @@ class TripSummaryCard extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                fontSize: 13,
-                color: isStrong ? _textoPrincipal : _textoSecundario,
+                fontSize: isTotal ? 20 : 13,
+                color: isTotal
+                    ? AppColors.primary
+                    : (isStrong ? _textoPrincipal : _textoSecundario),
                 fontWeight: isStrong ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
@@ -358,8 +366,8 @@ class TripSummaryCard extends StatelessWidget {
           Text(
             amountText,
             style: TextStyle(
-              fontSize: 13,
-              color: _textoPrincipal,
+              fontSize: isTotal ? 20 : 13,
+              color: isTotal ? AppColors.primary : _textoPrincipal,
               fontWeight: isStrong ? FontWeight.w700 : FontWeight.w600,
             ),
           ),
@@ -382,7 +390,7 @@ class TripSummaryCard extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: _textoSecundario, size: 20),
+        Icon(icon, color: AppColors.primary, size: 20),
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -413,7 +421,7 @@ class TripSummaryCard extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: _textoSecundario, size: 19),
+        Icon(icon, color: AppColors.primary, size: 19),
         const SizedBox(width: 6),
         Flexible(
           child: Column(

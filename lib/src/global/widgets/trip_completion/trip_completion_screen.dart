@@ -389,20 +389,16 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
             return Transform.scale(scale: value, child: child);
           },
           child: Container(
-            width: 56,
-            height: 56,
+            width: 80,
+            height: 80,
             decoration: BoxDecoration(
-              color: isDark
-                  ? const Color(0xFF24372A)
-                  : const Color(0xFFE8F5E9),
+              color: AppColors.success,
               shape: BoxShape.circle,
             ),
-            child: Icon(
+            child: const Icon(
               Icons.check_rounded,
-              color: isDark
-                  ? const Color(0xFF81C784)
-                  : const Color(0xFF2E7D32),
-              size: 32,
+              color: Colors.white,
+              size: 45,
             ),
           ),
         ),
@@ -412,7 +408,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
         Text(
           '¡Viaje completado!',
           style: TextStyle(
-            color: isDark ? Colors.white : Colors.grey[900],
+            color: isDark ? const Color(0xFF81C784) : const Color(0xFF2E7D32),
             fontSize: 24,
             fontWeight: FontWeight.bold,
           ),
