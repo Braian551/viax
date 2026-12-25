@@ -19,4 +19,4 @@ Distingue §sitioweb/§, que puede ser un repositorio independiente, de Flutter 
 
 ## Validación
 
-Revisa rutas, configuración, consumidores de API y diseño adaptable. El desarrollador ejecuta las compilaciones web. Para despliegue autorizado sigue el procedimiento vigente del componente.
+Revisa rutas, configuración, consumidores de API y diseño adaptable. La compilación del despliegue se ejecuta en GitHub Actions. Para cambios web solicitados, la regla de [AGENTS.md](../../../AGENTS.md) autoriza desplegar `sitioweb/` mediante Actions. Activa `deploy` manualmente o incluye `[deploy-web]` en el commit que deba desplegarse. Comprueba el resultado del flujo. No uses este procedimiento para backend ni móvil.

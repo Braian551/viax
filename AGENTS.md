@@ -7,6 +7,7 @@
 - Al terminar cada cambio solicitado, crea un commit con los archivos propios y súbelo a la rama correspondiente, salvo que el usuario indique lo contrario.
 - Revisa el estado y las referencias remotas antes de subir. Conserva los cambios ajenos y evita los pushes forzados.
 - Para `backend/`, usa la rama `mac` de su repositorio independiente.
+- Publica la web en `origin/main` del repositorio independiente `sitioweb/`.
 - Subir a `main` o `mac` no autoriza un despliegue a producción.
 - Al cerrar cada tarea, revisa las ramas locales y remotas y elimina las redundantes integradas en `main` o `mac`, según el repositorio. Esta limpieza queda autorizada para ramas sin trabajo activo. Conserva las ramas con commits únicos y las usadas por árboles de trabajo activos.
 - Al cerrar, avisa dónde se publicó cada commit e indica si corresponde a móvil, backend o web, junto con repositorio, remoto, rama y hash. Si no se publicó, informa el motivo.
@@ -17,6 +18,7 @@
 - Protege cambios existentes, incluidos archivos sin seguimiento. Modifica solo archivos relacionados con la tarea.
 - No expongas secretos, credenciales ni contenido de archivos de entorno reales.
 - No despliegues ni modifiques producción sin autorización explícita.
+- Para cambios web solicitados, puedes desplegar únicamente `sitioweb/` mediante GitHub Actions. Esta autorización no incluye el backend ni el móvil.
 - No se permiten degradados en las interfaces de la app. Usa colores sólidos del tema o de la marca para botones, fondos, iconos y demás componentes.
 - Documenta cambios con impacto observable en la documentación del módulo. Escribe comentarios y documentación en español. Al modificar código, traduce los comentarios en inglés del archivo afectado.
 - Usa comprobaciones ligeras y reporta únicamente acciones y resultados reales. Elimina solo los temporales creados por la tarea.
