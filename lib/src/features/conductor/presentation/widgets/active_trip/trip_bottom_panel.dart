@@ -550,7 +550,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
                 },
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.primary,
-            foregroundColor: AppColors.lightTextPrimary,
+            foregroundColor: Colors.white,
             disabledBackgroundColor: const Color(0xFF56616F),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
