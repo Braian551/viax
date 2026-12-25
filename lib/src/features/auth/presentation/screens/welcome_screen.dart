@@ -204,6 +204,14 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
             ? result['data'] as Map<String, dynamic>
             : null;
 
+        if (errorCode == 'LINK_REQUIRED') {
+          _showErrorSnackBar(
+            'Tu cuenta está vinculada con otro método de acceso. '
+            'Usa el método que ya tenías para continuar.',
+          );
+          return;
+        }
+
         if (errorCode == 'ACCOUNT_PENDING_DELETION' || data?['pending_deletion'] == true) {
           final pendingEmail = data?['email']?.toString() ?? result['email']?.toString() ?? '';
           if (!mounted) return;

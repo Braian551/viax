@@ -72,6 +72,10 @@ class _VerificationSheetState extends State<_VerificationSheet> {
   bool _busy = false;
   bool _visible = false;
 
+  // La vinculación de correo tiene un paso de creación de contraseña propio.
+  bool get _isLoginCollision =>
+      !widget.authenticated && widget.provider != null && widget.newPassword == null;
+
   List<String> get _available => ['email', 'google', 'apple']
       .where(
         (m) =>
@@ -169,14 +173,18 @@ class _VerificationSheetState extends State<_VerificationSheet> {
             ),
             const SizedBox(height: 20),
             Text(
-              widget.provider == null
+              _isLoginCollision
+                  ? 'Tu cuenta está vinculada con otro método de acceso'
+                  : widget.provider == null
                   ? 'Verifica tu identidad'
                   : 'Vincula tu cuenta',
               style: theme.textTheme.headlineSmall,
             ),
             const SizedBox(height: 8),
             Text(
-              widget.provider == null
+              _isLoginCollision
+                  ? 'Este correo ya está asociado a VIAX. Elige uno de tus métodos de acceso para continuar y vincular ${accessMethodName(widget.provider!)}.'
+                  : widget.provider == null
                   ? 'Confirma un método de acceso vinculado para realizar este cambio.'
                   : 'Ya tienes una cuenta en VIAX. Verifica tu identidad para vincular ${accessMethodName(widget.provider!)} y conservar tu información.',
               style: theme.textTheme.bodyMedium,
