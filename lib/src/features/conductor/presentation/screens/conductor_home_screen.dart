@@ -1,6 +1,7 @@
 import '../../services/trip_tracking_service.dart';
 import '../../../../global/widgets/active_trip_alert.dart';
 import 'dart:async';
+import 'package:viax/src/core/network/app_network_exception.dart';
 import '../../services/conductor_profile_service.dart';
 import '../../services/conductor_service.dart';
 
@@ -54,10 +55,10 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final MapController _mapController = MapController();
 
-  // Flag para prevenir setState después de dispose
+  // Indicador para evitar actualizar la pantalla después de liberarla.
   bool _isDisposed = false;
 
-  /// Safe setState that checks if widget is still mounted
+  /// Actualiza el estado solo mientras la pantalla siga activa.
   void _safeSetState(VoidCallback fn) {
     if (!_isDisposed && mounted) {
       setState(fn);
@@ -1175,7 +1176,12 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
         );
       } catch (e) {
         debugPrint('❌ Error al conectarse: $e');
-        _showStatusSnackbar('Error de conexión: $e', Colors.red);
+        _showStatusSnackbar(
+          e is AppNetworkException
+              ? e.userMessage
+              : 'No se pudo cambiar la disponibilidad. Intenta de nuevo.',
+          Colors.red,
+        );
       }
     } else {
       // Verificar si hay viaje activo antes de desconectar
@@ -1232,25 +1238,39 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
         _showStatusSnackbar('Estás fuera de línea', Colors.grey);
       } catch (e) {
         debugPrint('❌ Error al desconectarse: $e');
-        _showStatusSnackbar('Error de conexión: $e', Colors.red);
+        _showStatusSnackbar(
+          e is AppNetworkException
+              ? e.userMessage
+              : 'No se pudo cambiar la disponibilidad. Intenta de nuevo.',
+          Colors.red,
+        );
       }
     }
   }
 
   void _showStatusSnackbar(String message, Color color) {
+    if (!mounted || _isDisposed) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(
           children: [
             Icon(
-              _isOnline ? Icons.check_circle : Icons.cancel,
+              color == Colors.red ? Icons.cancel : Icons.check_circle,
               color: Colors.white,
               size: 20,
             ),
             const SizedBox(width: 12),
-            Text(
-              message,
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            Expanded(
+              child: Text(
+                message,
+                maxLines: 4,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
           ],
         ),
@@ -1258,7 +1278,7 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.all(16),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        duration: const Duration(seconds: 2),
+        duration: Duration(seconds: color == Colors.red ? 4 : 2),
       ),
     );
   }

@@ -150,15 +150,44 @@ class ConductorService {
       print('📥 Respuesta disponibilidad: ${result.statusCode}');
 
       if (!result.success || result.json == null) {
-        throw Exception(result.error?.userMessage ?? 'No se pudo actualizar la disponibilidad.');
+        // Un 403 puede indicar falta de aprobación o permisos, aunque la sesión sea válida.
+        if (result.statusCode == 403) {
+          final code = result.json?['error_code'];
+          final message = switch (code) {
+            'DRIVER_NOT_APPROVED' => 'Tu cuenta de conductor aún no está aprobada.',
+            'FORBIDDEN' => 'Tu cuenta no tiene permiso para cambiar la disponibilidad de este conductor.',
+            _ => 'No tienes permiso para cambiar la disponibilidad. Revisa el estado de tu cuenta.',
+          };
+          throw AppNetworkException(
+            type: AppNetworkErrorType.business,
+            technicalMessage: 'HTTP 403',
+            backendMessage: message,
+            statusCode: 403,
+          );
+        }
+        if (result.statusCode == 401) {
+          throw const AppNetworkException(
+            type: AppNetworkErrorType.business,
+            technicalMessage: 'HTTP 401',
+            backendMessage: 'Tu sesión venció. Inicia sesión nuevamente para continuar.',
+            statusCode: 401,
+          );
+        }
+        throw result.error ?? const AppNetworkException(
+          type: AppNetworkErrorType.unknown,
+          technicalMessage: 'Respuesta de disponibilidad vacía',
+        );
       }
 
       final data = result.json!;
       if (data['success'] == true) {
         return true;
-      } else {
-        throw Exception(data['message'] ?? 'Error desconocido del servidor');
       }
+      throw AppNetworkException(
+        type: AppNetworkErrorType.business,
+        technicalMessage: 'No se pudo cambiar la disponibilidad',
+        backendMessage: data['message']?.toString(),
+      );
     } catch (e) {
       print('❌ Error actualizando disponibilidad: $e');
       rethrow; // Re-lanzar la excepción para que el provider la maneje

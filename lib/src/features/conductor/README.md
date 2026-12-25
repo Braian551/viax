@@ -193,3 +193,9 @@ Si la renovación de sesión falla al guardar el vehículo o la licencia, la app
 ## Carga de archivos del conductor
 
 La app valida el contenido y el tamaño antes de subir licencias y documentos. Admite JPG, PNG y WEBP de hasta 5 MB y PDF de hasta 10 MB. Al guardar la licencia se muestran los errores de sesión, permisos, formato y almacenamiento.
+
+## Conexión del conductor
+
+Al cambiar la disponibilidad, la app distingue la sesión vencida, la falta de
+permisos y la aprobación pendiente según la respuesta del servidor. El aviso
+se ajusta al ancho de la pantalla y puede ocupar varias líneas.
