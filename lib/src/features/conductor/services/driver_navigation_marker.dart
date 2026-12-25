@@ -7,7 +7,7 @@ import 'package:viax/src/theme/app_colors.dart';
 class DriverNavigationMarker {
   DriverNavigationMarker._();
 
-  static const double arrowSize = 64;
+  static const double arrowSize = 48;
 
   static Future<({Uint8List arrow, Uint8List transparent})>? _images;
 
@@ -16,23 +16,52 @@ class DriverNavigationMarker {
 
   /// Dibuja la misma flecha en la vista de conducción y en el mapa libre.
   static void paintArrow(ui.Canvas canvas, {bool shadow = false}) {
+    // La cara inferior y las dos caras superiores dan volumen a la flecha.
     final path = ui.Path()
-      ..moveTo(30, 7)
-      ..quadraticBezierTo(32, 4, 34, 7)
-      ..lineTo(59, 50)
-      ..quadraticBezierTo(61, 55, 56, 54)
-      ..lineTo(32, 48)
-      ..lineTo(8, 54)
-      ..quadraticBezierTo(3, 55, 5, 50)
+      ..moveTo(28, 16)
+      ..quadraticBezierTo(32, 11, 36, 16)
+      ..lineTo(57, 40)
+      ..quadraticBezierTo(60, 44, 55, 44)
+      ..lineTo(35, 40)
+      ..quadraticBezierTo(32, 39, 29, 40)
+      ..lineTo(9, 44)
+      ..quadraticBezierTo(4, 44, 7, 40)
       ..close();
-    if (shadow) canvas.drawShadow(path, const ui.Color(0x66000000), 3, true);
+    if (shadow) {
+      canvas.save();
+      canvas.translate(0, 4);
+      canvas.drawShadow(path, const ui.Color(0x66000000), 3, true);
+      canvas.restore();
+    }
+    canvas.save();
+    canvas.translate(0, 4);
+    canvas.drawPath(path, ui.Paint()..color = const ui.Color(0xFFB0BEC5));
+    canvas.restore();
     canvas.drawPath(path, ui.Paint()..color = AppColors.primary);
+    canvas.save();
+    canvas.clipPath(path);
+    final leftFace = ui.Path()
+      ..moveTo(0, 0)
+      ..lineTo(32, 0)
+      ..lineTo(32, 39)
+      ..lineTo(0, 48)
+      ..close();
+    canvas.drawPath(
+      leftFace,
+      ui.Paint()
+        ..color = ui.Color.lerp(
+          AppColors.primary,
+          const ui.Color(0xFFFFFFFF),
+          0.25,
+        )!,
+    );
+    canvas.restore();
     canvas.drawPath(
       path,
       ui.Paint()
         ..color = const ui.Color(0xFFFFFFFF)
         ..style = ui.PaintingStyle.stroke
-        ..strokeWidth = 3.5
+        ..strokeWidth = 2.6
         ..strokeJoin = ui.StrokeJoin.round,
     );
   }

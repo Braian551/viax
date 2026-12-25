@@ -16,7 +16,7 @@ enum DriverNavigationMode {
 
   double get pitch => switch (this) {
     twoD => 0,
-    navigation => 50,
+    navigation => 55,
     super3D => 60,
   };
 
@@ -27,12 +27,17 @@ enum DriverNavigationMode {
       : pitch;
 
   double navigationZoom(double speedKmh, double? maneuverMeters) {
-    if (this == twoD) return 16.5;
+    if (this == twoD) return 17.5;
     final speed = speedKmh.isFinite ? speedKmh.clamp(0, 110) : 0;
-    final cruising = 18.0 - (speed / 110) * 1.8;
-    if (maneuverMeters == null || maneuverMeters >= 250) return cruising;
+    // Acercar la vía a baja velocidad y abrir la vista al circular más rápido.
+    final cruising = 19.2 - (speed / 110) * 1.2;
+    if (maneuverMeters == null ||
+        !maneuverMeters.isFinite ||
+        maneuverMeters >= 250) {
+      return cruising;
+    }
     final proximity = (1 - maneuverMeters.clamp(0, 250) / 250).toDouble();
-    return cruising + (18.2 - cruising) * proximity;
+    return cruising + (19.5 - cruising) * proximity;
   }
 }
 

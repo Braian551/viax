@@ -169,19 +169,21 @@ final estadisticas = conductorProvider.estadisticas;
 ## Mapa del viaje activo
 
 El selector ofrece 2D, 2.5D y Super 3D. La vista 2.5D es la predeterminada
-y utiliza una inclinación de 50° sin edificios elevados. Super 3D activa los
-objetos tridimensionales de Mapbox Standard y parte de 60°. La preferencia
+y utiliza una inclinación de 55° con edificios elevados y menos detalles.
+Super 3D activa fachadas, árboles y puntos destacados de Mapbox Standard y
+parte de 60°. La preferencia
 se guarda localmente mediante SharedPreferences y se conserva entre viajes.
 
-La cámara adapta el zoom a la velocidad y a la distancia de la siguiente
-maniobra de Directions. Al mover el mapa se suspende el seguimiento hasta
+La cámara acerca la vía a baja velocidad y al aproximarse una maniobra de
+Directions. A mayor velocidad amplía el campo visible. Al mover el mapa se suspende el seguimiento hasta
 que el conductor pulsa recentrar. Durante la espera la cámara permanece
 centrada en la recogida. El sistema respeta la preferencia de movimiento
 reducido del dispositivo.
 
 Durante el seguimiento, la flecha se dibuja en el centro proyectado de la
 cámara. En vista libre y durante la espera se utiliza el indicador nativo de
-Mapbox. El velocímetro y los controles quedan bajo la tarjeta de navegación,
+Mapbox. La flecha tiene bordes redondeados, dos caras superiores y un borde
+inferior para mostrar relieve con colores sólidos. El velocímetro y los controles quedan bajo la tarjeta de navegación,
 separados de las atribuciones del borde inferior del mapa visible. La flecha
 también conserva su tamaño en la vista libre según la densidad de pantalla.
 La cámara filtra saltos
