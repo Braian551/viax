@@ -272,6 +272,13 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       shouldCancel = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 24,
+          ),
+          constraints: const BoxConstraints(minWidth: 280, maxWidth: 400),
+          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          scrollable: true,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
@@ -286,20 +293,7 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                 ? 'No hay conductores disponibles en este momento. Puedes volver al inicio.'
                 : 'Si sales de esta pantalla, se cancelará la búsqueda de conductor.',
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Seguir buscando'),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(
-                closeOnly ? 'Volver al inicio' : 'Cancelar viaje',
-                style: const TextStyle(color: Colors.white),
-              ),
-            ),
-          ],
+          actions: [_buildCancelDialogActions(ctx, closeOnly)],
         ),
       );
     } finally {
@@ -317,6 +311,60 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       HapticFeedback.mediumImpact();
       await _controller.cancelSearch();
     }
+  }
+
+  Widget _buildCancelDialogActions(BuildContext context, bool closeOnly) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+    );
+    const padding = EdgeInsets.symmetric(horizontal: 8, vertical: 12);
+    final secondary = OutlinedButton(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(0, 48),
+        padding: padding,
+        shape: shape,
+      ),
+      onPressed: () => Navigator.pop(context, false),
+      child: const Text('Seguir buscando', textAlign: TextAlign.center),
+    );
+    final primary = FilledButton(
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.error,
+        foregroundColor: Colors.white,
+        minimumSize: const Size(0, 48),
+        padding: padding,
+        shape: shape,
+      ),
+      onPressed: () => Navigator.pop(context, true),
+      child: Text(
+        closeOnly ? 'Volver al inicio' : 'Cancelar viaje',
+        textAlign: TextAlign.center,
+      ),
+    );
+
+    // Con texto muy ampliado o poco ancho, cada acción ocupa una fila completa.
+    final narrow =
+        MediaQuery.sizeOf(context).width < 288 ||
+        MediaQuery.textScalerOf(context).scale(14) >= 20;
+    if (narrow) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [secondary, const SizedBox(height: 12), primary],
+      );
+    }
+
+    // Las dos acciones comparten ancho y altura aunque una etiqueta use dos líneas.
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: secondary),
+          const SizedBox(width: 12),
+          Expanded(child: primary),
+        ],
+      ),
+    );
   }
 
   void _handleFareSelected() {
