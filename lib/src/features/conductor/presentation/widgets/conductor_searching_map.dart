@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -6,7 +8,6 @@ import '../../../../global/services/mapbox_service.dart';
 import '../../../../global/widgets/map_retry_wrapper.dart';
 import '../../../../theme/app_colors.dart';
 import '../models/trip_request_view.dart';
-import 'route_3d_overlay.dart';
 
 class ConductorSearchingMap extends StatefulWidget {
   const ConductorSearchingMap({
@@ -16,6 +17,8 @@ class ConductorSearchingMap extends StatefulWidget {
     required this.request,
     required this.routeToClient,
     required this.isDark,
+    required this.bottomInset,
+    required this.topInset,
   });
 
   final MapController mapController;
@@ -24,289 +27,225 @@ class ConductorSearchingMap extends StatefulWidget {
   final MapboxRoute? routeToClient;
   final bool isDark;
 
+  /// Altura del panel que cubre la parte inferior del mapa.
+  final double Function() bottomInset;
+  final double topInset;
+
   @override
   State<ConductorSearchingMap> createState() => _ConductorSearchingMapState();
 }
 
-class _ConductorSearchingMapState extends State<ConductorSearchingMap>
-    with TickerProviderStateMixin {
-  late final AnimationController _pulseController;
-  late final Animation<double> _pulseAnimation;
-  late final AnimationController _routeController;
-  late final Animation<double> _routeAnimation;
-
-  List<LatLng> _animatedRoutePoints = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _setupAnimations();
-
-    if (widget.routeToClient != null && widget.routeToClient!.geometry.isNotEmpty) {
-      _fitMapToRoute();
-      _routeController.forward();
-    }
-  }
+class _ConductorSearchingMapState extends State<ConductorSearchingMap> {
+  bool _mapReady = false;
+  bool _fitScheduled = false;
 
   @override
   void didUpdateWidget(covariant ConductorSearchingMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final routeChanged = widget.routeToClient != oldWidget.routeToClient;
-
-    if (routeChanged) {
-      _animatedRoutePoints = [];
-      _routeController.reset();
-
-      if (widget.routeToClient != null && widget.routeToClient!.geometry.isNotEmpty) {
-        _fitMapToRoute();
-        _routeController.forward();
-      }
+    if (widget.routeToClient != oldWidget.routeToClient ||
+        widget.request?.id != oldWidget.request?.id ||
+        (oldWidget.currentLocation == null && widget.currentLocation != null)) {
+      _scheduleFit();
     }
   }
 
-  @override
-  void dispose() {
-    _pulseController.dispose();
-    _routeController.dispose();
-    super.dispose();
+  void _onMapReady(VoidCallback onMapReady) {
+    onMapReady();
+    _mapReady = true;
+    _scheduleFit();
   }
 
-  void _setupAnimations() {
-    _pulseController = AnimationController(
-      duration: const Duration(milliseconds: 2000),
-      vsync: this,
-    )..repeat(reverse: true);
+  void _scheduleFit() {
+    if (!_mapReady || _fitScheduled) return;
+    _fitScheduled = true;
+    // Espera a que el mapa y el panel tengan sus dimensiones reales.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _fitScheduled = false;
+      if (!mounted || !_mapReady) return;
+      final location = widget.currentLocation;
+      final request = widget.request;
+      if (location == null || request == null) return;
 
-    _pulseAnimation = Tween<double>(begin: 0.85, end: 1.15).animate(
-      CurvedAnimation(
-        parent: _pulseController,
-        curve: Curves.easeInOut,
-      ),
-    );
-
-    _routeController = AnimationController(
-      duration: const Duration(milliseconds: 2000),
-      vsync: this,
-    );
-
-    _routeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _routeController,
-        curve: Curves.easeInOutCubic,
-      ),
-    )..addListener(_onRouteTick);
-  }
-
-  void _onRouteTick() {
-    final route = widget.routeToClient;
-    if (route == null || route.geometry.isEmpty || !mounted) return;
-
-    final totalPoints = route.geometry.length;
-    final animatedCount =
-        (totalPoints * _routeAnimation.value).round().clamp(0, totalPoints);
-
-    if (animatedCount > 0) {
-      setState(() {
-        _animatedRoutePoints = route.geometry.sublist(0, animatedCount);
-      });
-    }
-  }
-
-  void _fitMapToRoute() {
-    final route = widget.routeToClient;
-    if (route == null || route.geometry.isEmpty) return;
-
-    try {
-      final bounds = LatLngBounds.fromPoints(route.geometry);
+      final points = [
+        location,
+        ...?widget.routeToClient?.geometry,
+        request.origen,
+      ];
+      final screenHeight = MediaQuery.sizeOf(context).height;
+      final top = widget.topInset;
+      final bottom = math.min(
+        widget.bottomInset() + 20,
+        math.max(0.0, screenHeight - top - 80),
+      );
       widget.mapController.fitCamera(
         CameraFit.bounds(
-          bounds: bounds,
-          padding: const EdgeInsets.fromLTRB(60, 120, 60, 350),
+          bounds: LatLngBounds.fromPoints(points),
+          padding: EdgeInsets.fromLTRB(36, top, 36, bottom),
+          maxZoom: 16,
         ),
       );
-    } catch (_) {}
+    });
+  }
+
+  double _driverRotation() {
+    final points = widget.routeToClient?.geometry;
+    final location = widget.currentLocation;
+    if (points == null || points.length < 2 || location == null) return 0;
+
+    const distance = Distance();
+    var nearest = 0;
+    var nearestDistance = double.infinity;
+    for (var i = 0; i < points.length; i++) {
+      final value = distance(location, points[i]);
+      if (value < nearestDistance) {
+        nearestDistance = value;
+        nearest = i;
+      }
+    }
+    // Usa el siguiente tramo disponible para orientar el marcador del conductor.
+    final start = nearest == points.length - 1 ? nearest - 1 : nearest;
+    var end = start + 1;
+    while (end < points.length && points[end] == points[start]) {
+      end++;
+    }
+    if (end == points.length) return 0;
+    final bearing = distance.bearing(points[start], points[end]);
+    // El icono de navegación de Material apunta inicialmente al noreste.
+    return (bearing - 45) * math.pi / 180;
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.currentLocation == null) {
+    final location = widget.currentLocation;
+    if (location == null) {
       return const Center(
-        child: CircularProgressIndicator(color: Color(0xFFFFFF00)),
+        child: CircularProgressIndicator(color: AppColors.primary),
       );
     }
 
+    final geometry = widget.routeToClient?.geometry ?? const <LatLng>[];
     return MapRetryWrapper(
       isDark: widget.isDark,
-      builder: ({required mapKey, required onMapReady, required onTileError}) => FlutterMap(
-        key: mapKey,
-        mapController: widget.mapController,
-        options: MapOptions(
-          initialCenter: widget.currentLocation!,
-          initialZoom: 15,
-          onMapReady: onMapReady,
-          interactionOptions: const InteractionOptions(
-            flags: InteractiveFlag.pinchZoom | InteractiveFlag.drag,
-          ),
-        ),
-        children: [
-          TileLayer(
-            urlTemplate: MapboxService.getTileUrl(isDarkMode: widget.isDark),
-            userAgentPackageName: 'com.example.ping_go',
-            errorTileCallback: (tile, error, stackTrace) => onTileError(error, stackTrace),
-          ),
-          if (_animatedRoutePoints.length > 1)
-            ...Route3DOverlay(
-              routePoints: _animatedRoutePoints,
-              isDark: widget.isDark,
-              strokeWidth: 6.0,
-            ).buildLayers(),
-          if (_animatedRoutePoints.length > 2)
-            Route3DOverlay(
-                  routePoints: _animatedRoutePoints,
-                  isDark: widget.isDark,
-                ).buildDirectionArrow() ??
-                const SizedBox.shrink(),
-          MarkerLayer(
-            markers: [
-              Marker(
-                point: widget.currentLocation!,
-                width: 100,
-                height: 100,
-                child: AnimatedBuilder(
-                  animation: _pulseAnimation,
-                  builder: (context, child) {
-                    return Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Container(
-                          width: 70 * _pulseAnimation.value,
-                          height: 70 * _pulseAnimation.value,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: AppColors.primary.withValues(
-                              alpha: 0.2 / _pulseAnimation.value,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          width: 50 * _pulseAnimation.value,
-                          height: 50 * _pulseAnimation.value,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: AppColors.primary.withValues(
-                              alpha: 0.3 / _pulseAnimation.value,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: widget.isDark ? AppColors.darkCard : Colors.white,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: AppColors.primary, width: 3.5),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.35),
-                                blurRadius: 12,
-                                spreadRadius: 2,
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.directions_car,
-                            color: AppColors.primary,
-                            size: 26,
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
+      builder: ({required mapKey, required onMapReady, required onTileError}) =>
+          FlutterMap(
+            key: mapKey,
+            mapController: widget.mapController,
+            options: MapOptions(
+              initialCenter: location,
+              initialZoom: 15,
+              onMapReady: () => _onMapReady(onMapReady),
+              interactionOptions: const InteractionOptions(
+                flags: InteractiveFlag.pinchZoom | InteractiveFlag.drag,
               ),
-              if (widget.request != null)
-                _buildPointMarker(
-                  point: widget.request!.origen,
-                  color: AppColors.warning,
-                  icon: Icons.location_on_rounded,
-                  label: 'Origen',
-                ),
-              if (widget.request != null)
-                _buildPointMarker(
-                  point: widget.request!.destino,
-                  color: AppColors.error,
-                  icon: Icons.flag_rounded,
-                  label: 'Destino',
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Marker _buildPointMarker({
-    required LatLng point,
-    required Color color,
-    required IconData icon,
-    required String label,
-  }) {
-    return Marker(
-      point: point,
-      width: 100,
-      height: 100,
-      child: AnimatedBuilder(
-        animation: _pulseAnimation,
-        builder: (context, child) {
-          return Stack(
-            alignment: Alignment.center,
+            ),
             children: [
-              Container(
-                width: 60 * _pulseAnimation.value,
-                height: 60 * _pulseAnimation.value,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: color.withValues(alpha: 0.18 / _pulseAnimation.value),
+              TileLayer(
+                urlTemplate: MapboxService.getTileUrl(
+                  isDarkMode: widget.isDark,
                 ),
+                userAgentPackageName: 'com.example.ping_go',
+                errorTileCallback: (tile, error, stackTrace) =>
+                    onTileError(error, stackTrace),
               ),
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2.5),
-                  boxShadow: [
-                    BoxShadow(
-                      color: color.withValues(alpha: 0.45),
-                      blurRadius: 10,
-                      spreadRadius: 1,
+              if (geometry.length > 1)
+                PolylineLayer(
+                  polylines: [
+                    Polyline(
+                      points: geometry,
+                      strokeWidth: 6,
+                      color: AppColors.primary,
+                      borderStrokeWidth: 2,
+                      borderColor: AppColors.blue300,
                     ),
                   ],
                 ),
-                child: Icon(icon, color: Colors.white, size: 22),
-              ),
-              Positioned(
-                top: 72,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    label,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
+              MarkerLayer(
+                markers: [
+                  if (widget.request != null)
+                    _buildPickupMarker(widget.request!.origen),
+                  // El marcador direccional representa al conductor en su posición GPS.
+                  Marker(
+                    point: location,
+                    width: 64,
+                    height: 64,
+                    child: Center(
+                      child: Container(
+                        width: 48,
+                        height: 48,
+                        decoration: const BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(color: Color(0x402196F3), blurRadius: 12),
+                          ],
+                        ),
+                        child: Transform.rotate(
+                          angle: _driverRotation(),
+                          child: const Icon(
+                            Icons.navigation_rounded,
+                            color: Colors.white,
+                            size: 25,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
-                ),
+                ],
               ),
             ],
-          );
-        },
+          ),
+    );
+  }
+
+  Marker _buildPickupMarker(LatLng point) {
+    return Marker(
+      point: point,
+      width: 76,
+      height: 84,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              color: AppColors.warning.withValues(alpha: 0.18),
+              shape: BoxShape.circle,
+            ),
+          ),
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: AppColors.warning,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 2.5),
+            ),
+            child: const Icon(
+              Icons.location_on_rounded,
+              color: Colors.white,
+              size: 22,
+            ),
+          ),
+          Positioned(
+            top: 65,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: Colors.black54,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Text(
+                'Origen',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

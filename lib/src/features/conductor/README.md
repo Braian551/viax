@@ -362,3 +362,11 @@ el detalle de ganancias y comisiones, pero no la deuda actual. Si hay deuda,
 la tarjeta ofrece «Pagar deuda». El conductor adjunta el comprobante y la empresa
 lo revisa y confirma. Si ya hay un comprobante en revisión se muestra su estado.
 La cuenta de transferencia debe estar configurada por la empresa.
+
+### Mapa de solicitudes del conductor
+
+Al recibir una solicitud, el mapa encuadra la ruta completa desde la ubicación
+del conductor hasta el punto de recogida. El encuadre reserva espacio para la
+barra superior y el panel de la solicitud. Las actualizaciones GPS mueven el
+marcador direccional sin volver a centrar la cámara. El marcador naranja señala
+el origen del pasajero. El destino del viaje se muestra al iniciar su recorrido.

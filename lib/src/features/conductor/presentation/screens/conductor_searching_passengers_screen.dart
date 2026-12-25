@@ -43,6 +43,7 @@ class ConductorSearchingPassengersScreen extends StatefulWidget {
 class _ConductorSearchingPassengersScreenState
     extends State<ConductorSearchingPassengersScreen> {
   final MapController _mapController = MapController();
+  final GlobalKey _requestPanelKey = GlobalKey();
 
   LatLng? _currentLocation;
   StreamSubscription<Position>? _positionStream;
@@ -50,16 +51,13 @@ class _ConductorSearchingPassengersScreenState
   MapboxRoute? _routeToClient;
   bool _requestProcessed = false;
   bool _isFetchingRoute = false;
+  bool _preloadAttempted = false;
 
   @override
   void initState() {
     super.initState();
     _selectedRequest = TripRequestView.fromMap(widget.solicitud);
     _currentLocation = widget.initialDriverLocation;
-
-    if (widget.preloadedRouteFuture != null) {
-      unawaited(_applyPreloadedRoute(widget.preloadedRouteFuture!));
-    }
 
     _startLocationTracking();
     _playNotificationSound();
@@ -71,17 +69,6 @@ class _ConductorSearchingPassengersScreenState
     _positionStream?.cancel();
     SoundService.stopSound();
     super.dispose();
-  }
-
-  Future<void> _applyPreloadedRoute(Future<MapboxRoute?> routeFuture) async {
-    try {
-      final route = await routeFuture;
-      if (!mounted || route == null) return;
-
-      setState(() => _routeToClient = route);
-    } catch (_) {
-      // El fetch normal se encarga del fallback.
-    }
   }
 
   Future<void> _playNotificationSound() async {
@@ -118,6 +105,7 @@ class _ConductorSearchingPassengersScreenState
         timeLimit: const Duration(seconds: 30),
       );
 
+      if (!mounted) return;
       _setCurrentLocation(position.latitude, position.longitude);
 
       _positionStream = Geolocator.getPositionStream(
@@ -147,11 +135,8 @@ class _ConductorSearchingPassengersScreenState
     setState(() {
       _currentLocation = LatLng(lat, lng);
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _currentLocation == null) return;
-      _mapController.move(_currentLocation!, 15);
-      _fetchRouteToClient();
-    });
+    // La cámara se ajusta al recorrido cuando la ruta está disponible.
+    _fetchRouteToClient();
   }
 
   void _fallbackLocation() {
@@ -159,33 +144,51 @@ class _ConductorSearchingPassengersScreenState
     setState(() {
       _currentLocation = const LatLng(4.6097, -74.0817);
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      if (_currentLocation != null) {
-        _mapController.move(_currentLocation!, 15);
-      }
-    });
   }
 
   Future<void> _fetchRouteToClient() async {
-    if (_isFetchingRoute || _routeToClient != null) return;
-    if (_currentLocation == null || _selectedRequest == null) return;
+    if (_isFetchingRoute || _routeToClient != null || _selectedRequest == null) return;
+    final preload = !_preloadAttempted ? widget.preloadedRouteFuture : null;
+    if (preload == null && _currentLocation == null) return;
 
     _isFetchingRoute = true;
     try {
+      // Espera la ruta precargada antes de solicitar otra al servicio.
+      if (preload != null) {
+        _preloadAttempted = true;
+        MapboxRoute? cachedRoute;
+        try {
+          cachedRoute = await preload;
+        } catch (_) {
+          // Si falla la precarga se solicita la ruta desde la ubicación actual.
+        }
+        if (!mounted || _selectedRequest == null) return;
+        if (cachedRoute != null && cachedRoute.geometry.length > 1) {
+          setState(() => _routeToClient = cachedRoute);
+          return;
+        }
+      }
+      if (_currentLocation == null || _selectedRequest == null) return;
       final route = await MapboxService.getRoute(
         waypoints: [
           _currentLocation!,
           _selectedRequest!.origen,
         ],
       );
-      if (!mounted) return;
+      if (!mounted || _selectedRequest == null) return;
       setState(() => _routeToClient = route);
     } catch (e) {
       debugPrint('Error obteniendo ruta al cliente: $e');
     } finally {
       _isFetchingRoute = false;
     }
+  }
+
+  double _mapPanelHeight() {
+    final renderObject = _requestPanelKey.currentContext?.findRenderObject();
+    return renderObject is RenderBox && renderObject.hasSize
+        ? renderObject.size.height
+        : 0;
   }
 
   void _showError(String message) {
@@ -368,9 +371,12 @@ class _ConductorSearchingPassengersScreenState
             request: _selectedRequest,
             routeToClient: _routeToClient,
             isDark: isDark,
+            bottomInset: _mapPanelHeight,
+            topInset: MediaQuery.paddingOf(context).top + kToolbarHeight + 16,
           ),
           if (_selectedRequest != null)
             RequestActionPanel(
+              key: _requestPanelKey,
               request: _selectedRequest!,
               routeToClient: _routeToClient,
               currentLocation: _currentLocation,
