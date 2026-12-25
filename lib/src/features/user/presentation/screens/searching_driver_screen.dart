@@ -318,8 +318,10 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       borderRadius: BorderRadius.circular(12),
     );
     const padding = EdgeInsets.symmetric(horizontal: 8, vertical: 12);
-    final secondary = OutlinedButton(
-      style: OutlinedButton.styleFrom(
+    final secondary = FilledButton(
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.primaryDark,
+        foregroundColor: Colors.white,
         minimumSize: const Size(0, 48),
         padding: padding,
         shape: shape,
