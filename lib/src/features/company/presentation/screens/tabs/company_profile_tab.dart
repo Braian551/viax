@@ -271,6 +271,8 @@ class _CompanyProfileTabState extends State<CompanyProfileTab> {
               children: [
                 Text(
                   name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,

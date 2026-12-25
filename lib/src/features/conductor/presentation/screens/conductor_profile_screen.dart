@@ -280,15 +280,18 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
                   ),
                   const SizedBox(height: 12),
                   // Nombre
-                  Text(
-                    fullName.isNotEmpty ? fullName : name,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Text(
+                      fullName.isNotEmpty ? fullName : name,
+                      textAlign: TextAlign.center,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -609,7 +612,9 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
                                 ),
                               ),
                               Text(
-                                empresaName, // Dynamic or default
+                                empresaName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: isDark ? Colors.white : Colors.black87,
                                   fontSize: 14,
