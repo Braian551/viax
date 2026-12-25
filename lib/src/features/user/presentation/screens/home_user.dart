@@ -1,5 +1,6 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart' as geo;
@@ -73,6 +74,10 @@ class _HomeUserScreenState extends State<HomeUserScreen>
   String? _detectedCountry;
   bool _startupActiveTripCheckScheduled = false;
   bool _showCenterLocationButton = false;
+
+  static const double _homeAppBarHeight = 94;
+  static const double _focusButtonSize = 48;
+  static const double _focusButtonGap = 12;
 
   @override
   void initState() {
@@ -240,9 +245,8 @@ class _HomeUserScreenState extends State<HomeUserScreen>
         // Verificar si el usuario necesita ingresar teléfono
         final requiresPhone = await GoogleAuthService.checkRequiresPhone();
         if (requiresPhone && mounted) {
-          Navigator.of(
-            context,
-          ).pushReplacementNamed(RouteNames.phoneRequired, arguments: sess);
+          Navigator.of(context)
+              .pushReplacementNamed(RouteNames.phoneRequired, arguments: sess);
           return;
         }
 
@@ -496,7 +500,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
 
     if (!mounted) return;
 
-    // Si el preview pide editar un punto, reabrimos el buscador en el campo exacto.
+    // Si la vista previa pide editar un punto, reabrimos el buscador en el campo exacto.
     if (editTarget != null &&
         (editTarget == TripPreviewEditTarget.origin ||
             editTarget == TripPreviewEditTarget.destination)) {
@@ -521,7 +525,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
     }
   }
 
-  /// Inicia el polling para actualizar notificaciones
+  /// Inicia las consultas periódicas para actualizar notificaciones
   void _startNotificationPolling() {
     _notificationTimer?.cancel();
     _notificationTimer = Timer.periodic(
@@ -563,15 +567,13 @@ class _HomeUserScreenState extends State<HomeUserScreen>
           ? AppColors.darkBackground
           : AppColors.lightBackground,
       extendBodyBehindAppBar: _selectedIndex == 0,
-      extendBody: true, // Para que el bottom nav flote sobre el mapa
+      extendBody: true, // Para que la barra inferior flote sobre el mapa
       appBar: _buildAppBar(isDark),
       body: _selectedIndex == 0
           ? Stack(
               children: [
                 _buildMap(isDark),
                 _buildHomeOverlay(isDark),
-                if (_currentPosition != null && !_isLoadingLocation)
-                  _buildCenterLocationButton(),
                 if (_countryRestricted) _buildCountryRestrictionOverlay(isDark),
               ],
             )
@@ -665,7 +667,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
 
   PreferredSizeWidget _buildAppBar(bool isDark) {
     return PreferredSize(
-      preferredSize: const Size.fromHeight(94),
+      preferredSize: const Size.fromHeight(_homeAppBarHeight),
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
@@ -702,7 +704,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
                         ),
                         child: Row(
                           children: [
-                            // Logo
+                            // Logotipo
                             Container(
                               padding: const EdgeInsets.all(8),
                               decoration: BoxDecoration(
@@ -851,8 +853,8 @@ class _HomeUserScreenState extends State<HomeUserScreen>
         },
       ),
       children: [
-        // Reutilizar el mismo proveedor compartido hace que los tiles que ya
-        // se vieron en el home se reaprovechen en previews posteriores.
+        // Reutilizar el proveedor compartido hace que las teselas que ya
+        // se vieron en el inicio se reaprovechen en vistas previas posteriores.
         TileLayer(
           urlTemplate: MapboxService.getTileUrl(isDarkMode: isDark),
           userAgentPackageName:
@@ -875,7 +877,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  // Halo animado (simulado como estático por ahora)
+                  // Halo del marcador (estático por ahora)
                   Container(
                     width: 60,
                     height: 60,
@@ -969,36 +971,25 @@ class _HomeUserScreenState extends State<HomeUserScreen>
   }
 
   Widget _buildCenterLocationButton() {
-    final hasRecents = _homeRecentDestinations.isNotEmpty;
-    final screenHeight = MediaQuery.sizeOf(context).height;
-    // Mantener este atajo más arriba evita que compita con el card inferior.
-    final bottomOffset =
-        (hasRecents ? screenHeight * 0.43 : screenHeight * 0.36)
-            .clamp(312.0, 430.0)
-            .toDouble();
-
-    return Positioned(
-      right: 20,
-      bottom: bottomOffset,
-      child: FadeTransition(
-        opacity: _fadeAnimation,
-        child: IgnorePointer(
-          ignoring: !_showCenterLocationButton,
-          child: AnimatedOpacity(
-            duration: const Duration(milliseconds: 180),
-            opacity: _showCenterLocationButton ? 1 : 0,
-            child: AnimatedScale(
-              duration: const Duration(milliseconds: 220),
-              scale: _showCenterLocationButton ? 1 : 0.88,
-              curve: Curves.easeOutCubic,
-              child: MapFocusButton(
-                tooltip: 'Volver al punto de origen',
-                onTap: () {
-                  final position = _currentPosition;
-                  if (position == null) return;
-                  _centerMapOnLocation(position);
-                },
-              ),
+    return FadeTransition(
+      opacity: _fadeAnimation,
+      child: IgnorePointer(
+        ignoring: !_showCenterLocationButton,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 180),
+          opacity: _showCenterLocationButton ? 1 : 0,
+          child: AnimatedScale(
+            duration: const Duration(milliseconds: 220),
+            scale: _showCenterLocationButton ? 1 : 0.88,
+            curve: Curves.easeOutCubic,
+            child: MapFocusButton(
+              size: _focusButtonSize,
+              tooltip: 'Volver al punto de origen',
+              onTap: () {
+                final position = _currentPosition;
+                if (position == null) return;
+                _centerMapOnLocation(position);
+              },
             ),
           ),
         ),
@@ -1006,40 +997,82 @@ class _HomeUserScreenState extends State<HomeUserScreen>
     );
   }
 
-  Widget _buildHomeOverlay(bool isDark, {bool temporaryBoatMode = false}) {
-    return Positioned(
-      left: 20,
-      right: 20,
-      bottom: 110, // Posición fija para asegurar que esté abajo
-      child: FadeTransition(
-        opacity: _fadeAnimation,
-        child: SlideTransition(
-          position: _slideAnimation,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(24),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: (isDark
-                      ? Colors.black.withValues(alpha: 0.4)
-                      : Colors.white.withValues(alpha: 0.7)),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: (isDark
-                        ? Colors.white.withValues(alpha: 0.1)
-                        : Colors.white.withValues(alpha: 0.4)),
-                    width: 1,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.1),
-                      blurRadius: 20,
-                      offset: const Offset(0, 10),
-                    ),
+  Widget _buildHomeOverlay(bool isDark) {
+    return Positioned.fill(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // La tarjeta y el botón comparten columna para conservar su separación
+          // aunque cambien los recientes, el tamaño de pantalla o el texto.
+          final bottomInset = (MediaQuery.paddingOf(context).bottom + 8)
+              .clamp(0.0, constraints.maxHeight)
+              .toDouble();
+          // En pantallas bajas se reduce el margen superior para dejar espacio
+          // al botón y permitir que el contenido de la tarjeta se desplace.
+          final maxTopInset =
+              (constraints.maxHeight -
+                      bottomInset -
+                      _focusButtonSize -
+                      _focusButtonGap -
+                      80)
+                  .clamp(0.0, constraints.maxHeight)
+                  .toDouble();
+          final topInset =
+              (MediaQuery.viewPaddingOf(context).top + _homeAppBarHeight + 8)
+                  .clamp(0.0, maxTopInset)
+                  .toDouble();
+          return Padding(
+            padding: EdgeInsets.fromLTRB(20, topInset, 20, bottomInset),
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (_currentPosition != null && !_isLoadingLocation) ...[
+                    _buildCenterLocationButton(),
+                    const SizedBox(height: _focusButtonGap),
                   ],
+                  Flexible(child: _buildHomeCard(isDark)),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildHomeCard(bool isDark, {bool temporaryBoatMode = false}) {
+    return FadeTransition(
+      opacity: _fadeAnimation,
+      child: SlideTransition(
+        position: _slideAnimation,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: (isDark
+                    ? Colors.black.withValues(alpha: 0.4)
+                    : Colors.white.withValues(alpha: 0.7)),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: (isDark
+                      ? Colors.white.withValues(alpha: 0.1)
+                      : Colors.white.withValues(alpha: 0.4)),
+                  width: 1,
                 ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.1),
+                    blurRadius: 20,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: SingleChildScrollView(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -1053,7 +1086,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
                       ),
                     ),
                     const SizedBox(height: 16),
-                    // Input simulado
+                    // Campo de búsqueda simulado
                     Material(
                       color: Colors.transparent,
                       child: LocationInput(
@@ -1165,7 +1198,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
     );
   }
 
-  // Acciones rápidas reemplazadas por QuickAction widget (widgets/quick_action.dart)
+  // Acciones rápidas reemplazadas por el widget QuickAction (widgets/quick_action.dart)
 
   Widget _buildTripHistoryTab(bool isDark) {
     if (_userId == null) {
