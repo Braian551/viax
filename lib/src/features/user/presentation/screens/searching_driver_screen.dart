@@ -712,10 +712,10 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
     final sheetSize = _sheetController.isAttached
         ? _sheetController.size
         : SearchSheetExtent.compactFor(context);
-    final normalizedSheet = ((sheetSize - 0.12) / (0.85 - 0.12)).clamp(
-      0.0,
-      1.0,
-    );
+    final compactSize = SearchSheetExtent.compactFor(context);
+    final normalizedSheet =
+        ((sheetSize - compactSize) / (SearchSheetExtent.expanded - compactSize))
+            .clamp(0.0, 1.0);
     final bottom = lerpDouble(165, 430, normalizedSheet)!;
     final top = state.flowState == SearchFlowState.driverFound ? 128.0 : 144.0;
     return EdgeInsets.fromLTRB(56, top, 56, bottom);

@@ -308,3 +308,10 @@ El panel admite el arrastre desde toda su superficie, incluso cuando el
 contenido cabe en la vista compacta. El asa dispone de una zona de 36 píxeles
 lógicos de alto. El tamaño se actualiza localmente para mantener fluido el mapa
 y la altura del contenido no se anima durante el gesto.
+
+### Arrastre del panel de búsqueda
+
+El panel tiene dos posiciones, compacta y ampliada. La posición mínima
+conserva el encabezado y evita que el panel quede vacío. Se puede deslizar
+desde cualquier parte de la superficie, incluidos los márgenes interiores.
+En la vista ampliada, el contenido se desplaza cuando supera el espacio disponible.

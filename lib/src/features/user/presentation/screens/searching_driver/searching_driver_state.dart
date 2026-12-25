@@ -10,6 +10,7 @@ enum SearchFlowState {
 
 abstract final class SearchSheetExtent {
   static const double compact = 0.18;
+  static const double expanded = 0.85;
 
   static double compactFor(BuildContext context) {
     final media = MediaQuery.of(context);

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../searching_driver_state.dart';
@@ -40,14 +41,11 @@ class SearchFlowSheet extends StatefulWidget {
 }
 
 class _SearchFlowSheetState extends State<SearchFlowSheet> {
-  static const double _collapsedSize = 0.12;
-  static const double _expandedSize = 0.85;
-
   void _expandSheet() {
     final controller = widget.sheetController;
     if (!controller.isAttached) return;
     controller.animateTo(
-      _expandedSize,
+      SearchSheetExtent.expanded,
       duration: const Duration(milliseconds: 320),
       curve: Curves.easeInOut,
     );
@@ -64,10 +62,11 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
     return DraggableScrollableSheet(
       controller: widget.sheetController,
       initialChildSize: compactSize,
-      minChildSize: _collapsedSize,
-      maxChildSize: _expandedSize,
+      // El mínimo conserva el encabezado y permite recuperar el panel.
+      minChildSize: compactSize,
+      maxChildSize: SearchSheetExtent.expanded,
       snap: true,
-      snapSizes: [_collapsedSize, compactSize, _expandedSize],
+      shouldCloseOnMinExtent: false,
       builder: (context, scrollController) {
         // Solo el panel escucha el tamaño para evitar reconstruir el mapa al arrastrar.
         return ListenableBuilder(
@@ -76,7 +75,6 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
             final size = widget.sheetController.isAttached
                 ? widget.sheetController.size
                 : compactSize;
-            final isHandleOnly = size <= 0.16;
             final isExpanded = size >= 0.72;
             final showDetails = size > compactSize + 0.01;
             return Container(
@@ -95,6 +93,8 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
               ),
               child: SingleChildScrollView(
                 controller: scrollController,
+                // Toda la superficie responde al deslizamiento, incluido el relleno.
+                dragStartBehavior: DragStartBehavior.down,
                 // El gesto sigue activo aunque el contenido compacto quepa completo.
                 physics: const AlwaysScrollableScrollPhysics(
                   parent: ClampingScrollPhysics(),
@@ -124,41 +124,39 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                         ),
                       ),
                     ),
-                    if (!isHandleOnly) ...[
-                      if (isExpanded)
-                        _ExpandedSheetHeader(
+                    if (isExpanded)
+                      _ExpandedSheetHeader(
+                        state: widget.state,
+                        messages: widget.headerMessages,
+                        trailing: widget.trailing,
+                      )
+                    else
+                      CompactSheetRow(
+                        leading:
+                            widget.state.flowState ==
+                                SearchFlowState.searchingDriver
+                            ? null
+                            : widget.leading,
+                        trailing: widget.trailing,
+                        messages: widget.headerMessages,
+                        currentMessageIndex: widget.state.dynamicMessageIndex,
+                        onExpand: showDetails ? null : _expandSheet,
+                      ),
+                    // Evitar animar la altura mientras el dedo controla el panel.
+                    if (showDetails)
+                      Padding(
+                        padding: EdgeInsets.only(top: isExpanded ? 18 : 12),
+                        child: ExpandedSheetContent(
                           state: widget.state,
-                          messages: widget.headerMessages,
-                          trailing: widget.trailing,
-                        )
-                      else
-                        CompactSheetRow(
-                          leading:
-                              widget.state.flowState ==
-                                  SearchFlowState.searchingDriver
-                              ? null
-                              : widget.leading,
-                          trailing: widget.trailing,
-                          messages: widget.headerMessages,
-                          currentMessageIndex: widget.state.dynamicMessageIndex,
-                          onExpand: showDetails ? null : _expandSheet,
+                          originLabel: widget.originLabel,
+                          destinationLabel: widget.destinationLabel,
+                          vehicleLabel: widget.vehicleLabel,
+                          priceLabel: widget.priceLabel,
+                          paymentLabel: widget.paymentLabel,
+                          onCancel: widget.onCancel,
+                          onFareSelected: widget.onFareSelected,
                         ),
-                      // Evitar animar la altura mientras el dedo controla el panel.
-                      if (showDetails)
-                        Padding(
-                          padding: EdgeInsets.only(top: isExpanded ? 18 : 12),
-                          child: ExpandedSheetContent(
-                            state: widget.state,
-                            originLabel: widget.originLabel,
-                            destinationLabel: widget.destinationLabel,
-                            vehicleLabel: widget.vehicleLabel,
-                            priceLabel: widget.priceLabel,
-                            paymentLabel: widget.paymentLabel,
-                            onCancel: widget.onCancel,
-                            onFareSelected: widget.onFareSelected,
-                          ),
-                        ),
-                    ],
+                      ),
                   ],
                 ),
               ),
