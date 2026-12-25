@@ -1,10 +1,24 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 enum SearchFlowState {
   confirmingDestination,
   selectingFare,
   searchingDriver,
   driverFound,
+}
+
+abstract final class SearchSheetExtent {
+  static const double compact = 0.18;
+
+  static double compactFor(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final textScale = (media.textScaler.scale(18) / 18).clamp(1.0, 2.5);
+    final headerHeight = media.size.width < 390 ? 64.0 : 52.0;
+    // Reservar espacio para el texto, el botón y el área segura al ampliar la letra.
+    final height = 20 + headerHeight * textScale + 48 + 8 + media.padding.bottom;
+    return (height / media.size.height).clamp(compact, 0.55).toDouble();
+  }
 }
 
 @immutable
@@ -160,7 +174,7 @@ class SearchingDriverState {
       isCancelling: false,
       noDriverTerminal: false,
       dynamicMessageIndex: 0,
-      sheetSize: 0.28,
+      sheetSize: SearchSheetExtent.compact,
     );
   }
 

@@ -692,7 +692,7 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
     try {
       if (!_sheetController.isAttached) return;
       await _sheetController.animateTo(
-        0.28,
+        SearchSheetExtent.compactFor(context),
         duration: const Duration(milliseconds: 320),
         curve: Curves.easeOutCubic,
       );

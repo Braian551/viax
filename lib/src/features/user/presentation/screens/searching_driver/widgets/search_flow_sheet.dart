@@ -43,8 +43,17 @@ class SearchFlowSheet extends StatefulWidget {
 
 class _SearchFlowSheetState extends State<SearchFlowSheet> {
   static const double _collapsedSize = 0.12;
-  static const double _compactSize = 0.28;
   static const double _expandedSize = 0.85;
+
+  void _expandSheet() {
+    final controller = widget.sheetController;
+    if (controller == null || !controller.isAttached) return;
+    controller.animateTo(
+      _expandedSize,
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeInOut,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +63,8 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
     final isNarrow = MediaQuery.sizeOf(context).width < 360;
     final isHandleOnly = widget.state.sheetSize <= 0.16;
     final isExpanded = widget.state.sheetSize >= 0.72;
+    final compactSize = SearchSheetExtent.compactFor(context);
+    final showDetails = widget.state.sheetSize > compactSize + 0.025;
 
     return NotificationListener<DraggableScrollableNotification>(
       onNotification: (notification) {
@@ -62,11 +73,11 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
       },
       child: DraggableScrollableSheet(
         controller: widget.sheetController,
-        initialChildSize: _compactSize,
+        initialChildSize: compactSize,
         minChildSize: _collapsedSize,
         maxChildSize: _expandedSize,
         snap: true,
-        snapSizes: const [_collapsedSize, _compactSize, _expandedSize],
+        snapSizes: [_collapsedSize, compactSize, _expandedSize],
         builder: (context, scrollController) {
           return Container(
             decoration: BoxDecoration(
@@ -89,7 +100,7 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                 isNarrow ? 14 : 18,
                 0,
                 isNarrow ? 14 : 18,
-                18 + MediaQuery.of(context).padding.bottom,
+                (isExpanded ? 18 : 8) + MediaQuery.of(context).padding.bottom,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -98,7 +109,10 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                     child: Container(
                       width: 40,
                       height: 4,
-                      margin: const EdgeInsets.only(top: 12, bottom: 14),
+                      margin: EdgeInsets.only(
+                        top: isExpanded ? 12 : 8,
+                        bottom: isExpanded ? 14 : 8,
+                      ),
                       decoration: BoxDecoration(
                         color: theme.dividerColor.withValues(
                           alpha: isDark ? 0.9 : 0.72,
@@ -124,13 +138,18 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                         trailing: widget.trailing,
                         messages: widget.headerMessages,
                         currentMessageIndex: widget.state.dynamicMessageIndex,
+                        onExpand: widget.sheetController == null || showDetails
+                            ? null
+                            : _expandSheet,
                       ),
                     AnimatedSize(
                       duration: const Duration(milliseconds: 280),
                       curve: Curves.easeInOut,
-                      child: isExpanded
+                      child: showDetails
                           ? Padding(
-                              padding: const EdgeInsets.only(top: 18),
+                              padding: EdgeInsets.only(
+                                top: isExpanded ? 18 : 12,
+                              ),
                               child: ExpandedSheetContent(
                                 state: widget.state,
                                 originLabel: widget.originLabel,
@@ -144,29 +163,6 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                             )
                           : const SizedBox.shrink(),
                     ),
-                    if (!isExpanded) ...[
-                      const SizedBox(height: 14),
-                      Center(
-                        child: TextButton.icon(
-                          onPressed: widget.sheetController == null
-                              ? null
-                              : () {
-                                  final controller = widget.sheetController!;
-                                  if (controller.isAttached) {
-                                    controller.animateTo(
-                                      _expandedSize,
-                                      duration: const Duration(
-                                        milliseconds: 320,
-                                      ),
-                                      curve: Curves.easeInOut,
-                                    );
-                                  }
-                                },
-                          icon: const Icon(Icons.keyboard_arrow_up_rounded),
-                          label: const Text('Ver detalles'),
-                        ),
-                      ),
-                    ],
                   ],
                 ],
               ),

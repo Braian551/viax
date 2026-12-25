@@ -7,6 +7,7 @@ class CompactSheetRow extends StatelessWidget {
   final Widget trailing;
   final List<FlowHeaderMessage> messages;
   final int currentMessageIndex;
+  final VoidCallback? onExpand;
 
   const CompactSheetRow({
     super.key,
@@ -14,6 +15,7 @@ class CompactSheetRow extends StatelessWidget {
     required this.trailing,
     required this.messages,
     required this.currentMessageIndex,
+    this.onExpand,
   });
 
   @override
@@ -34,20 +36,38 @@ class CompactSheetRow extends StatelessWidget {
             SizedBox(width: isNarrow ? 10 : 12),
           ],
           Expanded(
-            child: DynamicStatusHeader(
-              messages: messages,
-              currentIndex: currentMessageIndex,
-              titleStyle: theme.textTheme.titleLarge?.copyWith(
-                fontSize: isNarrow ? 17 : 18,
-                fontWeight: FontWeight.w700,
-                color: colorScheme.onSurface,
-                height: 1.15,
-              ),
-              subtitleStyle: theme.textTheme.bodyMedium?.copyWith(
-                fontSize: isNarrow ? 12 : 13,
-                color: colorScheme.onSurface.withValues(alpha: 0.68),
-                height: 1.25,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DynamicStatusHeader(
+                  messages: messages,
+                  currentIndex: currentMessageIndex,
+                  titleStyle: theme.textTheme.titleLarge?.copyWith(
+                    fontSize: isNarrow ? 17 : 18,
+                    fontWeight: FontWeight.w700,
+                    color: colorScheme.onSurface,
+                    height: 1.15,
+                  ),
+                  subtitleStyle: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: isNarrow ? 12 : 13,
+                    color: colorScheme.onSurface.withValues(alpha: 0.68),
+                    height: 1.25,
+                  ),
+                ),
+                if (onExpand != null)
+                  TextButton.icon(
+                    onPressed: onExpand,
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, 48),
+                      alignment: Alignment.centerLeft,
+                      foregroundColor: colorScheme.primary,
+                    ),
+                    icon: const Icon(Icons.keyboard_arrow_up_rounded, size: 20),
+                    label: const Text('Ver detalles'),
+                  ),
+              ],
             ),
           ),
           SizedBox(width: isNarrow ? 10 : 12),

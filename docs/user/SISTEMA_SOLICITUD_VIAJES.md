@@ -300,3 +300,6 @@ La flecha para salir y la insignia de duración y distancia mantienen una
 separación mínima de 32 píxeles lógicos. En pantallas estrechas se libera espacio
 lateral y las métricas pueden ocupar dos líneas. En anchos muy pequeños,
 la insignia se coloca debajo de la flecha.
+
+El panel compacto coloca «Ver detalles» junto al encabezado y calcula su altura
+según la pantalla, el tamaño del texto y el área segura inferior.
