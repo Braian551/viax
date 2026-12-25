@@ -182,6 +182,7 @@ class TripRequestSearchService {
           final message = diagnostic is Map
               ? 'presencia vigente=${diagnostic['presence_live']}, '
                   'solicitud cercana sin oferta=${diagnostic['managed_waiting']}, '
+              'reintento del despacho=${diagnostic['dispatch_retrying']}, '
                   'señal reciente del despachador=${diagnostic['worker_signal_recent']}'
               : 'servidor sin diagnóstico de búsqueda';
           if (message != _lastSearchDiagnostic) {
