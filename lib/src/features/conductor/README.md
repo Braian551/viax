@@ -181,3 +181,5 @@ usan una superficie Material para sus controles de lista. Las zonas de demanda
 requieren la sesión del conductor.
 
 Cuando la consulta de zonas falla, la aplicación aumenta progresivamente el tiempo entre reintentos hasta cinco minutos. Al recuperarse el servicio, vuelve al intervalo habitual.
+
+Si la renovación de sesión falla al guardar el vehículo o la licencia, la app solicita iniciar sesión de nuevo. Los errores de permisos se muestran por separado.

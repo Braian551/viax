@@ -1367,14 +1367,21 @@ class UserService {
         ).timeout(AppConfig.connectionTimeout),
       );
       
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
       if (response.statusCode != 200) {
-        return {'success': false, 'message': 'No pudimos guardar la licencia.'};
+        final message = switch (response.statusCode) {
+          401 => 'Tu sesión venció. Inicia sesión de nuevo para guardar la licencia.',
+          403 => 'No tienes permiso para guardar la licencia.',
+          _ => 'No pudimos guardar la licencia.',
+        };
+        return {'success': false, 'message': message};
       }
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
       return data;
-    } catch (e) {
-      print('Error registering license: $e');
-      return {'success': false, 'message': 'Error de conexión: $e'};
+    } catch (_) {
+      return {
+        'success': false,
+        'message': 'No pudimos guardar la licencia. Revisa tu conexión e inténtalo de nuevo.',
+      };
     }
   }
 

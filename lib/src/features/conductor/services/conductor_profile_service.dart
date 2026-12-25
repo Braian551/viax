@@ -97,14 +97,16 @@ class ConductorProfileService {
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
-      return {'success': false, 'message': 'No pudimos guardar los cambios. Inténtalo de nuevo.'};
-    } catch (e) {
-      print('Error actualizando licencia: $e');
-      return {'success': false, 'message': e.toString()};
+      return _writeFailure(response.statusCode);
+    } catch (_) {
+      return {
+        'success': false,
+        'message': 'No pudimos guardar los cambios. Revisa tu conexión e inténtalo de nuevo.',
+      };
     }
   }
 
-  /// Registrar o actualizar vehÃ­culo
+  /// Registrar o actualizar vehículo
   static Future<Map<String, dynamic>> updateVehicle({
     required int conductorId,
     required VehicleModel vehicle,
@@ -140,11 +142,22 @@ class ConductorProfileService {
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
-      return {'success': false, 'message': 'No pudimos guardar los cambios. Inténtalo de nuevo.'};
-    } catch (e) {
-      print('Error actualizando vehÃ­culo: $e');
-      return {'success': false, 'message': e.toString()};
+      return _writeFailure(response.statusCode);
+    } catch (_) {
+      return {
+        'success': false,
+        'message': 'No pudimos guardar los cambios. Revisa tu conexión e inténtalo de nuevo.',
+      };
     }
+  }
+
+  static Map<String, dynamic> _writeFailure(int statusCode) {
+    final message = switch (statusCode) {
+      401 => 'Tu sesión venció. Inicia sesión de nuevo para guardar los cambios.',
+      403 => 'No tienes permiso para guardar estos cambios.',
+      _ => 'No pudimos guardar los cambios. Inténtalo de nuevo.',
+    };
+    return {'success': false, 'message': message};
   }
 
   /// Subir foto de documento
