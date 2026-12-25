@@ -27,7 +27,7 @@ class PickupMap extends StatefulWidget {
     required this.mapController,
     required this.initialCenter,
     required this.clientLocation,
-    required this.pickupLocation,
+    this.pickupLocation,
     this.clientAccuracy,
     this.isMoving = false,
     required this.clientHeading,
