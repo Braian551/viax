@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -25,7 +27,6 @@ class ExpandedSheetContent extends StatelessWidget {
   final String vehicleLabel;
   final String? priceLabel;
   final String paymentLabel;
-  final List<String> serviceFeatures;
   final VoidCallback onCancel;
   final VoidCallback? onFareSelected;
 
@@ -36,7 +37,6 @@ class ExpandedSheetContent extends StatelessWidget {
     required this.destinationLabel,
     required this.vehicleLabel,
     required this.paymentLabel,
-    required this.serviceFeatures,
     required this.onCancel,
     this.priceLabel,
     this.onFareSelected,
@@ -44,13 +44,6 @@ class ExpandedSheetContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final features = serviceFeatures
-        .map(
-          (feature) => feature.trim().replaceFirst('Asignacion', 'Asignación'),
-        )
-        .where((feature) => feature.isNotEmpty)
-        .toSet()
-        .toList(growable: false);
     final message = state.uiMessage.trim();
 
     return Column(
@@ -85,18 +78,6 @@ class ExpandedSheetContent extends StatelessWidget {
         ),
         const SizedBox(height: 24),
         _RouteDetail(origin: originLabel, destination: destinationLabel),
-        if (features.isNotEmpty) ...[
-          const SizedBox(height: 24),
-          _SectionTitle(title: 'Incluye'),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: features
-                .map((feature) => _FeaturePill(label: feature))
-                .toList(),
-          ),
-        ],
         const SizedBox(height: 24),
         if (state.flowState == SearchFlowState.selectingFare &&
             onFareSelected != null) ...[
@@ -244,6 +225,19 @@ class _TripSummary extends StatelessWidget {
     }
   }
 
+  String get _paymentLabel {
+    final value = payment.trim();
+    switch (value.toLowerCase()) {
+      case 'efectivo':
+      case 'efectivo o tarjeta':
+        return 'Efectivo';
+      case 'tarjeta':
+        return 'Tarjeta';
+      default:
+        return value;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -288,7 +282,7 @@ class _TripSummary extends StatelessWidget {
               final method = _SummaryField(
                 icon: Icons.account_balance_wallet_outlined,
                 label: 'Pago',
-                value: payment,
+                value: _paymentLabel,
               );
               if (constraints.maxWidth < 300 || largeText) {
                 return Column(
@@ -404,27 +398,13 @@ class _RouteDetail extends StatelessWidget {
           decoration: BoxDecoration(
             color: colors.surfaceContainerLow,
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: colors.outlineVariant.withValues(alpha: 0.65),
-            ),
+            border: Border.all(color: colors.primary.withValues(alpha: 0.18)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _RouteStop(label: 'Origen', address: origin, destination: false),
-              Padding(
-                padding: const EdgeInsets.only(left: 9, top: 4, bottom: 4),
-                child: SizedBox(
-                  width: 2,
-                  height: 16,
-                  child: ColoredBox(color: colors.outlineVariant),
-                ),
-              ),
-              _RouteStop(
-                label: 'Destino',
-                address: destination,
-                destination: true,
-              ),
+              _RouteStop(label: 'Origen', address: origin, connectToNext: true),
+              _RouteStop(label: 'Destino', address: destination),
             ],
           ),
         ),
@@ -436,33 +416,22 @@ class _RouteDetail extends StatelessWidget {
 class _RouteStop extends StatelessWidget {
   final String label;
   final String address;
-  final bool destination;
+  final bool connectToNext;
 
   const _RouteStop({
     required this.label,
     required this.address,
-    required this.destination,
+    this.connectToNext = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Stack(
       children: [
         Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Icon(
-            destination
-                ? Icons.location_on_rounded
-                : Icons.radio_button_checked_rounded,
-            size: 20,
-            color: colors.primary,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
+          padding: EdgeInsets.only(left: 32, bottom: connectToNext ? 16 : 0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -483,41 +452,108 @@ class _RouteStop extends StatelessWidget {
             ],
           ),
         ),
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: 20,
+          child: ExcludeSemantics(
+            child: Column(
+              children: [
+                Icon(
+                  connectToNext
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.location_on_rounded,
+                  size: 20,
+                  color: colors.primary,
+                ),
+                if (connectToNext) const Expanded(child: _RouteConnector()),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
 }
 
-class _FeaturePill extends StatelessWidget {
-  final String label;
+class _RouteConnector extends StatefulWidget {
+  const _RouteConnector();
 
-  const _FeaturePill({required this.label});
+  @override
+  State<_RouteConnector> createState() => _RouteConnectorState();
+}
+
+class _RouteConnectorState extends State<_RouteConnector>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 2200),
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // La línea mantiene su forma cuando el sistema solicita reducir el movimiento.
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+      _controller.value = 0;
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.check_rounded, size: 16, color: colors.primary),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              label,
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: colors.onSurface,
+    final color = Theme.of(context).colorScheme.primary;
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) {
+        final progress = _controller.value;
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: Center(
+                child: SizedBox(
+                  width: 2,
+                  height: double.infinity,
+                  child: ColoredBox(color: color.withValues(alpha: 0.32)),
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+            Align(
+              alignment: Alignment(0, 2 * progress - 1),
+              child: Opacity(
+                opacity: math
+                    .sin(math.pi * progress)
+                    .clamp(0.0, 1.0)
+                    .toDouble(),
+                child: Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

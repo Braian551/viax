@@ -417,16 +417,7 @@ class AppRouter {
               paymentLabel:
                   args?['paymentLabel'] ??
                   args?['metodo_pago'] ??
-                  'Efectivo o tarjeta',
-              serviceFeatures:
-                  (args?['serviceFeatures'] as List?)
-                      ?.map((item) => item.toString())
-                      .toList() ??
-                  const [
-                    'Seguimiento en tiempo real',
-                    'Asignacion continua',
-                    'Cobertura ampliada',
-                  ],
+                  'Efectivo',
               companyCandidates:
                   (args?['companyCandidates'] as List?)
                       ?.whereType<Map>()

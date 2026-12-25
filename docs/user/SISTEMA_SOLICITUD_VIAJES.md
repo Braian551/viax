@@ -286,4 +286,6 @@ El indicador de búsqueda muestra el icono correspondiente al tipo de vehículo 
 
 ## Panel de búsqueda
 
-Al ampliar el panel se muestran el estado y el radio de búsqueda, el tiempo transcurrido, la tarifa, el vehículo, el pago y la empresa seleccionada. La ruta distingue origen y destino. Las características disponibles se agrupan en etiquetas y las acciones de confirmar o cancelar permanecen accesibles. El botón «Ver detalles» también permite ampliar el panel.
+Al ampliar el panel se muestran el estado y el radio de búsqueda, el tiempo transcurrido, la tarifa, el vehículo, el pago y la empresa seleccionada. Una línea animada conecta el origen y el destino. La animación se detiene si el sistema solicita reducir el movimiento. Las acciones de confirmar o cancelar permanecen accesibles. El botón «Ver detalles» también permite ampliar el panel.
+
+El medio de pago predeterminado es efectivo, de acuerdo con la creación actual de solicitudes. Si se proporciona un medio específico, el panel muestra su nombre.

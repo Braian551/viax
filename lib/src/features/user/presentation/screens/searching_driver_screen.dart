@@ -34,7 +34,6 @@ class SearchingDriverScreen extends StatefulWidget {
   final SearchFlowState initialFlowState;
   final String? estimatedPriceLabel;
   final String paymentLabel;
-  final List<String> serviceFeatures;
 
   const SearchingDriverScreen({
     super.key,
@@ -53,12 +52,7 @@ class SearchingDriverScreen extends StatefulWidget {
     this.companyCandidates = const [],
     this.initialFlowState = SearchFlowState.searchingDriver,
     this.estimatedPriceLabel,
-    this.paymentLabel = 'Efectivo o tarjeta',
-    this.serviceFeatures = const [
-      'Seguimiento en tiempo real',
-      'Asignacion continua',
-      'Cobertura ampliada',
-    ],
+    this.paymentLabel = 'Efectivo',
   });
 
   int get solicitudIdAsInt {
@@ -1123,7 +1117,6 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                   vehicleLabel: _vehicleLabel(),
                   priceLabel: widget.estimatedPriceLabel,
                   paymentLabel: widget.paymentLabel,
-                  serviceFeatures: widget.serviceFeatures,
                   onCancel: _showCancelDialog,
                   onFareSelected: _handleFareSelected,
                   onSheetSizeChanged: _controller.updateSheetSize,

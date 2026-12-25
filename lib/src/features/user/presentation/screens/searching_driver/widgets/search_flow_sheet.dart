@@ -16,7 +16,6 @@ class SearchFlowSheet extends StatefulWidget {
   final String vehicleLabel;
   final String? priceLabel;
   final String paymentLabel;
-  final List<String> serviceFeatures;
   final VoidCallback onCancel;
   final VoidCallback? onFareSelected;
   final ValueChanged<double>? onSheetSizeChanged;
@@ -31,7 +30,6 @@ class SearchFlowSheet extends StatefulWidget {
     required this.destinationLabel,
     required this.vehicleLabel,
     required this.paymentLabel,
-    required this.serviceFeatures,
     required this.onCancel,
     this.sheetController,
     this.priceLabel,
@@ -136,7 +134,6 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                                 vehicleLabel: widget.vehicleLabel,
                                 priceLabel: widget.priceLabel,
                                 paymentLabel: widget.paymentLabel,
-                                serviceFeatures: widget.serviceFeatures,
                                 onCancel: widget.onCancel,
                                 onFareSelected: widget.onFareSelected,
                               ),
