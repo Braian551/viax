@@ -2,7 +2,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../searching_driver_state.dart';
-import '../matching_status.dart';
 import 'compact_sheet_row.dart';
 import 'dynamic_status_header.dart';
 import 'expanded_sheet_content.dart';
@@ -69,12 +68,7 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
     final isDark = theme.brightness == Brightness.dark;
     final isNarrow = MediaQuery.sizeOf(context).width < 360;
     final searching = widget.state.flowState == SearchFlowState.searchingDriver;
-    final hasBanner =
-        searching && MatchingStatus.fromState(widget.state).banner != null;
-    final compactSize = SearchSheetExtent.compactFor(
-      context,
-      hasBanner: hasBanner,
-    );
+    final compactSize = SearchSheetExtent.compactFor(context);
     final previous = _lastCompactSize;
     _lastCompactSize = compactSize;
     final controller = widget.sheetController;

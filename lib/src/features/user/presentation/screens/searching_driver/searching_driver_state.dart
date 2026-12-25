@@ -14,7 +14,7 @@ abstract final class SearchSheetExtent {
   static const double compact = 0.18;
   static const double expanded = 0.85;
 
-  static double compactFor(BuildContext context, {bool hasBanner = false}) {
+  static double compactFor(BuildContext context) {
     final media = MediaQuery.of(context);
     final textScale = (media.textScaler.scale(18) / 18).clamp(1.0, 2.5);
     final headerHeight = media.size.width < 390 ? 76.0 : 64.0;
@@ -22,7 +22,7 @@ abstract final class SearchSheetExtent {
     // Reservar espacio para el texto, el botón y el área segura al ampliar la letra.
     final height =
         24 + 4 + 12 + headerHeight * textScale + 48 + 8 +
-        (stacked ? 48 : 0) + (hasBanner ? 60 : 0) + media.padding.bottom;
+        (stacked ? 48 : 0) + media.padding.bottom;
     return (height / media.size.height).clamp(compact, 0.55).toDouble();
   }
 }

@@ -31,7 +31,7 @@ class _MatchingSheetHeaderState extends State<MatchingSheetHeader> {
   Timer? _pending;
 
   String _identity(MatchingStatus status) =>
-      '${status.message.title}|${status.message.subtitle}|${status.estimateAt}';
+      '${status.message.title}|${status.message.subtitle}';
 
   @override
   void didUpdateWidget(covariant MatchingSheetHeader oldWidget) {
@@ -76,13 +76,8 @@ class _MatchingSheetHeaderState extends State<MatchingSheetHeader> {
     final duration = matchingReduceMotion(context)
         ? Duration.zero
         : const Duration(milliseconds: 280);
-    final estimate = _shown.estimateAt;
-    final title = estimate == null
-        ? _shown.message.title
-        : 'Asignación estimada: ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(estimate * 1000)))}';
-    final subtitle = estimate == null
-        ? _shown.message.subtitle
-        : _shown.message.title;
+    final title = _shown.message.title;
+    final subtitle = _shown.message.subtitle;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -175,44 +170,6 @@ class _MatchingSheetHeaderState extends State<MatchingSheetHeader> {
             icon: const Icon(Icons.keyboard_arrow_up_rounded, size: 20),
             label: const Text('Ver detalles'),
           ),
-        AnimatedSize(
-          duration: duration,
-          alignment: Alignment.topCenter,
-          child: status.banner == null
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: const EdgeInsets.only(top: 4, bottom: 4),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: colors.primaryContainer,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.info_outline_rounded,
-                          size: 18,
-                          color: colors.onPrimaryContainer,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            status.banner!,
-                            style: text.bodySmall?.copyWith(
-                              color: colors.onPrimaryContainer,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-        ),
       ],
     );
   }

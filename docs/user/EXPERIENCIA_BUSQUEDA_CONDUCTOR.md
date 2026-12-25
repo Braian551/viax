@@ -29,8 +29,8 @@ Verificar el flujo con un pasajero y varios conductores, incluidas aperturas, re
 
 ## Estimación y prioridad
 
-La hora de asignación es independiente de la llegada del conductor y de la duración del viaje. Solo aparece cuando el servidor dispone de historial comparable suficiente y disponibilidad actual. Si no existe una estimación fiable, se mantiene el mensaje de búsqueda.
+La hora de asignación es independiente de la llegada del conductor y de la duración del viaje. En los detalles aparece cuando el servidor dispone de historial comparable suficiente y disponibilidad actual. El encabezado conserva el título y subtítulo del estado de búsqueda.
 
-El servidor prioriza las solicitudes que llevan al menos 30 segundos en la cola. Si hay solicitudes normales esperando, se atiende una después de dos extracciones prioritarias. El contador usa la hora del servidor y solo se muestra mientras la solicitud está en cola. La prioridad no garantiza asignación ni cambia el precio.
+El servidor prioriza las solicitudes que llevan al menos 30 segundos en la cola. Si hay solicitudes normales esperando, se atiende una después de dos extracciones prioritarias. La prioridad no garantiza asignación ni cambia el precio. El panel compacto no muestra avisos ni cuentas regresivas de la cola.
 
 Los avatares son anónimos y representan conductores únicos que abrieron la tarjeta. El panel muestra la autorización para continuar cuando el servidor la solicita. Los rechazos y vencimientos devuelven la búsqueda a un estado neutral.

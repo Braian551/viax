@@ -4,7 +4,6 @@ import 'widgets/dynamic_status_header.dart';
 /// Traduce señales del servidor a mensajes. Cada mensaje corresponde a un hecho.
 class MatchingStatus {
   final FlowHeaderMessage message;
-  final String? banner;
   final int? estimateAt;
   final int stage;
   final int viewers;
@@ -12,7 +11,6 @@ class MatchingStatus {
 
   const MatchingStatus({
     required this.message,
-    this.banner,
     this.estimateAt,
     this.stage = 0,
     this.viewers = 0,
@@ -31,7 +29,6 @@ class MatchingStatus {
         ? 1
         : 0;
     FlowHeaderMessage message;
-    String? banner;
     bool critical = false;
 
     if (state.noDriverTerminal) {
@@ -105,24 +102,9 @@ class MatchingStatus {
       );
     }
 
-    if (!critical && e != null) {
-      final escalation = e.nextEscalationAt;
-      if (escalation != null && escalation > now) {
-        banner =
-            'Si sigues en la cola, tu solicitud tendrá prioridad en ${escalation - now} s.';
-      } else if (e.priorityLevel > 0) {
-        banner = 'Tu solicitud recibió prioridad en la cola.';
-      } else if (e.phase == 'expanding_search') {
-        banner = 'Estamos ampliando las opciones de asignación.';
-      } else if (now - e.startedAt >= 60 && stage == 0) {
-        banner = 'Está tomando un poco más de tiempo. Seguimos buscando.';
-      }
-    }
-
     final estimate = e?.estimatedAssignmentAt;
     return MatchingStatus(
       message: message,
-      banner: banner,
       estimateAt:
           !critical &&
               stage == 0 &&

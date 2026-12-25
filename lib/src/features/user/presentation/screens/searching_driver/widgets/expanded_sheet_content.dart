@@ -145,25 +145,38 @@ class _SearchMetrics extends StatelessWidget {
     final seconds = state.totalSecondsElapsed;
     final minutes = (seconds ~/ 60).toString().padLeft(2, '0');
     final remainder = (seconds % 60).toString().padLeft(2, '0');
+    final experience = state.experience;
+    final estimate = experience?.estimatedAssignmentAt;
+    final showEstimate = estimate != null &&
+        estimate > (experience?.serverNow ?? 0) &&
+        (experience?.estimationConfidence == 'medium' ||
+            experience?.estimationConfidence == 'high') &&
+        (experience?.activeOffers ?? 0) == 0 &&
+        (experience?.activeViewers ?? 0) == 0 &&
+        experience?.phase != 'confirming_assignment' &&
+        experience?.authorizationRequired != true;
     return Wrap(
       spacing: 8,
       runSpacing: 8,
       children: [
+        if (showEstimate)
+          _MetricPill(
+            icon: Icons.schedule_rounded,
+            label: 'Asignación estimada · ${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(DateTime.fromMillisecondsSinceEpoch(estimate * 1000)))}',
+          ),
         if (state.experience?.radiusKm != null)
           _MetricPill(
             icon: Icons.radar_rounded,
             label: 'Radio · ${state.experience!.radiusKm!.toStringAsFixed(state.experience!.radiusKm! % 1 == 0 ? 0 : 1)} km',
           ),
         _MetricPill(icon: Icons.schedule_rounded, label: 'Tiempo · $minutes:$remainder'),
-        if ((state.experience?.round ?? 0) > 0)
-          _MetricPill(icon: Icons.refresh_rounded, label: 'Ronda · ${state.experience!.round}'),
         if ((state.experience?.candidateCount ?? 0) > 0)
           _MetricPill(icon: Icons.people_outline_rounded,
-            label: '${state.experience!.candidateCount} candidatos elegibles'),
+            label: '${state.experience!.candidateCount} conductores disponibles'),
         if ((state.experience?.offersSent ?? 0) > 0)
-          _MetricPill(icon: Icons.send_outlined, label: '${state.experience!.offersSent} ofertas enviadas'),
+          _MetricPill(icon: Icons.send_outlined, label: 'Solicitudes compartidas · ${state.experience!.offersSent}'),
         if ((state.experience?.offersViewed ?? 0) > 0)
-          _MetricPill(icon: Icons.visibility_outlined, label: '${state.experience!.offersViewed} aperturas'),
+          _MetricPill(icon: Icons.visibility_outlined, label: 'Solicitudes vistas · ${state.experience!.offersViewed}'),
       ],
     );
   }
