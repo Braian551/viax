@@ -20,7 +20,7 @@ class TripCompletionData {
   /// Duración en segundos (preferido para formato flexible)
   final int duracionSegundos;
 
-  /// Duración en minutos (legacy, se usa si duracionSegundos = 0)
+  /// Duración en minutos, usada si duracionSegundos es cero
   final int duracionMinutos;
   final double precio;
   final String metodoPago;
@@ -131,7 +131,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
           _hasDispute = true;
         });
 
-        // Mostrar overlay de disputa después de que el widget esté construido
+        // Mostrar la capa de disputa después de que el widget esté construido
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
             _showDisputeOverlay(result.disputa!.id);
@@ -245,86 +245,10 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
                 ),
                 child: Column(
                   children: [
-                    // Header con éxito
+                    // Encabezado de confirmación
                     _buildSuccessHeader(isDark),
 
                     const SizedBox(height: 24),
-
-                    // SIMPLIFICACIÓN: Valor grande para Conductor (Efectivo)
-                    if (_isConductor && _isEfectivo)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 24),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            vertical: 24,
-                            horizontal: 20,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? const Color(0xFF1E1E1E)
-                                : Colors.white,
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.primary.withValues(
-                                  alpha: 0.15,
-                                ),
-                                blurRadius: 20,
-                                offset: const Offset(0, 8),
-                              ),
-                            ],
-                            border: Border.all(
-                              color: AppColors.primary.withValues(alpha: 0.3),
-                              width: 1.5,
-                            ),
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                'TOTAL A COBRAR',
-                                style: TextStyle(
-                                  color: isDark
-                                      ? Colors.white54
-                                      : Colors.grey[600],
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  letterSpacing: 1.2,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                '\$${_formatCurrency(_getFinalPrice())}',
-                                style: TextStyle(
-                                  color: AppColors.primary,
-                                  fontSize: 42,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary.withValues(
-                                    alpha: 0.1,
-                                  ),
-                                  borderRadius: BorderRadius.circular(20),
-                                ),
-                                child: const Text(
-                                  'Efectivo',
-                                  style: TextStyle(
-                                    color: AppColors.primary,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
 
                     // Resumen del viaje
                     TripSummaryCard(
@@ -336,14 +260,16 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
                       precio:
                           _getFinalPrice(), // Usar precio redondeado si aplica
                       metodoPago: widget.tripData.metodoPago,
-                      resumenCalculo: widget.tripData.resumenCalculo,
+                      etiquetaTotal: _isConductor && _isEfectivo
+                          ? 'Total a cobrar'
+                          : 'Total del viaje',
                       desglosePrecio: widget.tripData.desglosePrecio,
                       isDark: isDark,
                     ),
 
                     const SizedBox(height: 20),
 
-                    // SIMPLIFICACIÓN: Mensaje informativo para Cliente
+                    // Información del pago en efectivo para el cliente
                     if (_isCliente && _isEfectivo)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 24),
@@ -355,20 +281,20 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
                           ),
                           decoration: BoxDecoration(
                             color: isDark
-                                ? Colors.white.withValues(alpha: 0.05)
-                                : Colors.blue.withValues(alpha: 0.05),
+                                ? AppColors.darkSurface
+                                : AppColors.lightCard,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
                               color: isDark
-                                  ? Colors.white12
-                                  : Colors.blue.withValues(alpha: 0.2),
+                                  ? AppColors.darkDivider
+                                  : AppColors.lightDivider,
                             ),
                           ),
                           child: Column(
                             children: [
                               Icon(
                                 Icons.info_outline_rounded,
-                                color: isDark ? Colors.white70 : Colors.blue,
+                                color: AppColors.primary,
                                 size: 28,
                               ),
                               const SizedBox(height: 12),
@@ -380,7 +306,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
                                   fontWeight: FontWeight.w600,
                                   color: isDark
                                       ? Colors.white
-                                      : Colors.blue.shade800,
+                                      : AppColors.lightTextPrimary,
                                 ),
                               ),
                               const SizedBox(height: 4),
@@ -390,7 +316,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: isDark
-                                      ? Colors.white54
+                                      ? AppColors.darkTextSecondary
                                       : Colors.grey[600],
                                 ),
                               ),
@@ -428,10 +354,10 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
                         ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: isDark
-                              ? Colors.white70
+                              ? AppColors.darkTextSecondary
                               : Colors.grey[700],
                           side: BorderSide(
-                            color: isDark ? Colors.white24 : Colors.grey[300]!,
+                            color: isDark ? AppColors.darkDivider : Colors.grey[300]!,
                           ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -464,22 +390,8 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
             width: 80,
             height: 80,
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  AppColors.success,
-                  AppColors.success.withValues(alpha: 0.7),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
+              color: AppColors.success,
               shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.success.withValues(alpha: 0.4),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
-                ),
-              ],
             ),
             child: const Icon(
               Icons.check_rounded,
@@ -507,7 +419,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
               ? 'Has llegado al destino con tu pasajero'
               : 'Has llegado a tu destino',
           style: TextStyle(
-            color: isDark ? Colors.white54 : Colors.grey[600],
+            color: isDark ? AppColors.darkTextSecondary : Colors.grey[600],
             fontSize: 14,
           ),
           textAlign: TextAlign.center,
@@ -523,16 +435,18 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.white,
+        color: isDark ? AppColors.darkSurface : AppColors.lightCard,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: isDark ? Colors.white12 : Colors.grey[200]!),
+        border: Border.all(
+          color: isDark ? AppColors.darkDivider : AppColors.lightDivider,
+        ),
       ),
       child: Column(
         children: [
-          // Avatar y nombre
+          // Foto y nombre
           Row(
             children: [
-              // Avatar
+              // Foto de perfil
               // Usar TripConductorAvatar si es el cliente viendo al conductor,
               // o si queremos soportar imágenes de R2 para ambos.
               // Dado que el componente se llama TripConductorAvatar, lo usaremos principalmente
@@ -543,7 +457,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
                 radius: 25,
               ),
               const SizedBox(width: 12),
-              // Info
+              // Información
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -569,7 +483,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
                             widget.tripData.otroUsuarioCalificacion!
                                 .toStringAsFixed(1),
                             style: TextStyle(
-                              color: isDark ? Colors.white54 : Colors.grey[600],
+                              color: isDark ? AppColors.darkTextSecondary : Colors.grey[600],
                               fontSize: 13,
                             ),
                           ),
@@ -587,7 +501,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
           Text(
             '¿Cómo fue tu experiencia con $targetLabel?',
             style: TextStyle(
-              color: isDark ? Colors.white70 : Colors.grey[700],
+              color: isDark ? AppColors.darkTextSecondary : Colors.grey[700],
               fontSize: 15,
             ),
             textAlign: TextAlign.center,
@@ -619,19 +533,19 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
               decoration: InputDecoration(
                 hintText: 'Comentario opcional...',
                 hintStyle: TextStyle(
-                  color: isDark ? Colors.white38 : Colors.grey[400],
+                  color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
                 ),
                 filled: true,
                 fillColor: isDark
-                    ? Colors.white.withValues(alpha: 0.05)
-                    : Colors.grey[100],
+                    ? AppColors.darkCard
+                    : AppColors.lightBackground,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,
                 ),
                 contentPadding: const EdgeInsets.all(14),
                 counterStyle: TextStyle(
-                  color: isDark ? Colors.white38 : Colors.grey[400],
+                  color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
                 ),
               ),
             ),
@@ -645,7 +559,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.success.withValues(alpha: 0.1),
+        color: isDark ? const Color(0xFF24372A) : const Color(0xFFE8F5E9),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -685,19 +599,18 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
                   ? (_selectedRating > 0 ? _submitRating : _skipRating)
                   : null,
               style: ElevatedButton.styleFrom(
-                backgroundColor: _selectedRating > 0
-                    ? AppColors.primary
-                    : (isDark ? Colors.white12 : Colors.grey[300]),
-                foregroundColor: _selectedRating > 0
-                    ? Colors.black
-                    : (isDark ? Colors.white54 : Colors.grey[600]),
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.black,
                 disabledBackgroundColor: isDark
-                    ? Colors.white12
-                    : Colors.grey[200],
+                    ? AppColors.darkCard
+                    : AppColors.lightDivider,
+                disabledForegroundColor: isDark
+                    ? AppColors.darkTextSecondary
+                    : AppColors.lightTextSecondary,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                 ),
-                elevation: _selectedRating > 0 ? 4 : 0,
+                elevation: 0,
               ),
               child: _isSubmitting
                   ? const SizedBox(
@@ -755,7 +668,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
       if (result.success) {
         setState(() {
           _paymentReported = true; // Ya se reportó el estado
-          _paymentConfirmed = confirmed; // True si dijo que sí recibió
+          _paymentConfirmed = confirmed; // Indica si confirmó la recepción
           _hasDispute = result.hayDisputa;
         });
 
@@ -1073,7 +986,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
     );
   }
 
-  /// Muestra overlay de disputa con opción para que conductor resuelva
+  /// Muestra la capa de disputa con opción para que conductor resuelva
   void _showDisputeOverlay(int? disputaId) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
@@ -1139,7 +1052,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
 
                     const SizedBox(height: 32),
 
-                    // Card con estados
+                    // Tarjeta con estados
                     Container(
                       padding: const EdgeInsets.all(20),
                       decoration: BoxDecoration(
@@ -1363,13 +1276,4 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
     return widget.tripData.precio;
   }
 
-  /// Formatea la moneda con separadores de miles
-  String _formatCurrency(double amount) {
-    return amount
-        .toStringAsFixed(0)
-        .replaceAllMapped(
-          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-          (Match m) => '${m[1]}.',
-        );
-  }
 }
