@@ -65,7 +65,7 @@ class ActiveTripController {
   bool _followingDriver = true;
   bool _darkMap = false;
   double _viewportHeight = 0;
-  double _panelExtent = 0.32;
+  double _panelExtent = 0.38;
   double _safeBottom = 0;
   Timer? _ornamentTimer;
   Timer? _gpsRetryTimer;

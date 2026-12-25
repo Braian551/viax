@@ -166,6 +166,15 @@ final disponible = conductorProvider.disponible;
 final estadisticas = conductorProvider.estadisticas;
 ```
 
+## Panel del viaje activo
+
+Al deslizar el panel se muestran las direcciones completas de recogida y
+destino, la distancia y el tiempo estimados hasta el punto actual y la hora
+estimada de llegada cuando está disponible. La tarifa estimada aparece si
+el viaje incluye un valor válido. Durante la espera se indica que el conductor
+está en la recogida. La acción principal permanece accesible al consultar el
+resumen y el tirador también permite ampliarlo o contraerlo.
+
 ## Mapa del viaje activo
 
 Los controles para seguir al conductor y cambiar la vista del mapa tienen

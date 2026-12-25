@@ -526,6 +526,7 @@ class AppRouter {
               clienteFoto: args?['clienteFoto'],
               clienteCalificacion: (args?['clienteCalificacion'] as num?)
                   ?.toDouble(),
+              estimatedFare: double.tryParse(args?['estimatedFare']?.toString() ?? ''),
               initialTripStatus: args?['initialTripStatus'],
             ),
             settings: settings,

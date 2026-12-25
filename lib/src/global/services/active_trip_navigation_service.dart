@@ -20,6 +20,7 @@ class ActiveTripData {
   final String? clienteNombre;
   final String? clienteFoto;
   final String? initialTripStatus;
+  final double? estimatedFare;
 
   const ActiveTripData({
     required this.solicitudId,
@@ -36,6 +37,7 @@ class ActiveTripData {
     this.clienteNombre,
     this.clienteFoto,
     this.initialTripStatus,
+    this.estimatedFare,
   });
 
   bool get isClient => userRole == 'cliente';
@@ -56,6 +58,7 @@ class ActiveTripData {
     String? clienteNombre,
     String? clienteFoto,
     String? initialTripStatus,
+    double? estimatedFare,
   }) {
     return ActiveTripData(
       solicitudId: solicitudId ?? this.solicitudId,
@@ -72,6 +75,7 @@ class ActiveTripData {
       clienteNombre: clienteNombre ?? this.clienteNombre,
       clienteFoto: clienteFoto ?? this.clienteFoto,
       initialTripStatus: initialTripStatus ?? this.initialTripStatus,
+      estimatedFare: estimatedFare ?? this.estimatedFare,
     );
   }
 }
@@ -308,6 +312,7 @@ class ActiveTripNavigationService extends ChangeNotifier {
         'clienteCalificacion': (data.clienteInfo?['calificacion'] as num?)?.toDouble(),
         'clienteId': data.clienteInfo?['id'],
         'initialTripStatus': data.initialTripStatus,
+        'estimatedFare': data.estimatedFare,
       },
     );
   }

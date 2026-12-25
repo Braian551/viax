@@ -247,6 +247,7 @@ class _ConductorSearchingPassengersScreenState
             clienteNombre: solicitudData.clienteNombre,
             clienteFoto: solicitudData.clienteFoto,
             clienteCalificacion: solicitudData.clienteCalificacion,
+            estimatedFare: solicitudData.precioEstimado,
           ),
         ),
         (route) => false,

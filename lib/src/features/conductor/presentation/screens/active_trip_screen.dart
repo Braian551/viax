@@ -47,6 +47,7 @@ class ConductorActiveTripScreen extends StatefulWidget {
   final String? clienteNombre;
   final String? clienteFoto;
   final double? clienteCalificacion;
+  final double? estimatedFare;
   final String? initialTripStatus; // NUEVO: Estado inicial del viaje
 
   const ConductorActiveTripScreen({
@@ -64,6 +65,7 @@ class ConductorActiveTripScreen extends StatefulWidget {
     this.clienteNombre,
     this.clienteFoto,
     this.clienteCalificacion,
+    this.estimatedFare,
     this.initialTripStatus,
   });
 
@@ -292,6 +294,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
               }
             : null,
         initialTripStatus: widget.initialTripStatus,
+        estimatedFare: widget.estimatedFare,
       ),
     );
 
@@ -1867,6 +1870,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       passengerName: widget.clienteNombre ?? '',
       passengerPhoto: widget.clienteFoto,
       passengerRating: widget.clienteCalificacion,
+      estimatedFare: widget.estimatedFare,
       pickupAddress: widget.direccionOrigen,
       destinationAddress: widget.direccionDestino,
       etaMinutes: _controller.etaMinutes,

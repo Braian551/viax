@@ -272,6 +272,9 @@ class TripStatusNavigationService {
               trip['rating_cliente'] ??
               trip['cliente_rating'],
         ),
+        'estimatedFare': _asNullableDouble(
+          trip['precio_fijo'] ?? trip['precio_estimado'],
+        ),
         'initialTripStatus': trip['estado'],
       },
     );

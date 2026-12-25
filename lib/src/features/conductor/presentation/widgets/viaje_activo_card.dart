@@ -223,6 +223,9 @@ class ViajeActivoCard extends StatelessWidget {
                                 // Procesar foto R2 correctamente
                                 clienteFoto: _processPhotoUrl(viaje['cliente_foto']?.toString()),
                                 clienteCalificacion: clienteCalificacion,
+                                estimatedFare: double.tryParse(
+                                  (viaje['precio_fijo'] ?? viaje['precio_estimado'])?.toString() ?? '',
+                                ),
                               ),
                             ),
                           );

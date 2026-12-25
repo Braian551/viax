@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:viax/src/theme/app_colors.dart';
 import 'package:viax/src/features/conductor/services/navigation_launcher_service.dart';
 import 'package:viax/src/features/conductor/services/document_upload_service.dart';
 import 'package:viax/src/widgets/navigation_app_icon.dart';
+
 import '../common/pulsing_dot.dart';
 
 /// Panel inferior deslizable para viaje activo.
@@ -13,10 +15,11 @@ import '../common/pulsing_dot.dart';
 class TripBottomPanel extends StatefulWidget {
   final bool isDark;
   final bool toPickup;
-  final bool arrivedAtPickup;  // NUEVO: esperando iniciar viaje
+  final bool arrivedAtPickup; // NUEVO: esperando iniciar viaje
   final String passengerName;
   final String? passengerPhoto;
   final double? passengerRating;
+  final double? estimatedFare;
   final String pickupAddress;
   final String destinationAddress;
   final int etaMinutes;
@@ -24,7 +27,7 @@ class TripBottomPanel extends StatefulWidget {
   final String arrivalTime;
   final bool isLoading;
   final VoidCallback onArrivedPickup;
-  final VoidCallback onStartTrip;   // NUEVO: iniciar viaje
+  final VoidCallback onStartTrip; // NUEVO: iniciar viaje
   final VoidCallback onFinishTrip;
   final VoidCallback? onCall;
   final VoidCallback? onMessage;
@@ -47,6 +50,7 @@ class TripBottomPanel extends StatefulWidget {
     required this.passengerName,
     this.passengerPhoto,
     this.passengerRating,
+    this.estimatedFare,
     required this.pickupAddress,
     required this.destinationAddress,
     required this.etaMinutes,
@@ -77,8 +81,9 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
       DraggableScrollableController();
 
   static const double _minSize = 0.20;
-  static const double _midSize = 0.32;
-  static const double _maxSize = 0.55;
+  static const double _midSize = 0.38;
+  static const double _maxSize = 0.78;
+  static const double _detailsThreshold = 0.48;
 
   bool _isExpanded = false;
 
@@ -89,7 +94,14 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
   }
 
   void _reportExtent() {
-    if (_dragController.isAttached) widget.onExtentChanged?.call(_dragController.size);
+    if (!_dragController.isAttached) return;
+    final extent = _dragController.size;
+    // Los detalles siguen el tamaño real al deslizar o pulsar el panel.
+    final expanded = extent >= _detailsThreshold;
+    if (expanded != _isExpanded) {
+      setState(() => _isExpanded = expanded);
+    }
+    widget.onExtentChanged?.call(extent);
   }
 
   @override
@@ -98,6 +110,8 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
     _dragController.dispose();
     super.dispose();
   }
+
+  bool get _atPickupStage => widget.toPickup || widget.arrivedAtPickup;
 
   String get _displayName => widget.passengerName.trim().isNotEmpty
       ? widget.passengerName.trim()
@@ -132,28 +146,32 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
               ),
             ],
           ),
-          child: SingleChildScrollView(
-            controller: scrollController,
-            physics: const ClampingScrollPhysics(),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildDragHandle(),
-                _buildPassengerInfo(),
-                // Botones de navegación siempre visibles
-                _buildNavigationSection(),
-                AnimatedCrossFade(
-                  firstChild: const SizedBox.shrink(),
-                  secondChild: _buildExpandedContent(),
-                  crossFadeState: _isExpanded
-                      ? CrossFadeState.showSecond
-                      : CrossFadeState.showFirst,
-                  duration: const Duration(milliseconds: 200),
+          child: Column(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: scrollController,
+                  physics: const ClampingScrollPhysics(),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildDragHandle(),
+                      _buildPassengerInfo(),
+                      if (_isExpanded) _buildExpandedContent(),
+                      _buildNavigationSection(),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
                 ),
-                _buildActionButton(),
-                const SizedBox(height: 8),
-              ],
-            ),
+              ),
+              // La acción del estado permanece disponible mientras se consulta la ruta.
+              SafeArea(
+                top: false,
+                left: false,
+                right: false,
+                child: _buildActionButton(),
+              ),
+            ],
           ),
         );
       },
@@ -161,16 +179,25 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
   }
 
   Widget _buildDragHandle() {
-    return GestureDetector(
-      onTap: _handleTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
+    return Semantics(
+      button: true,
+      label: _isExpanded
+          ? 'Contraer detalles del viaje'
+          : 'Ampliar detalles del viaje',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _handleTap,
         child: Container(
-          width: 36,
-          height: 4,
-          decoration: BoxDecoration(
-            color: widget.isDark ? const Color(0xFF5B5B60) : Colors.grey[300],
-            borderRadius: BorderRadius.circular(2),
+          width: double.infinity,
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(vertical: 18),
+          child: Container(
+            width: 36,
+            height: 4,
+            decoration: BoxDecoration(
+              color: widget.isDark ? const Color(0xFF5B5B60) : Colors.grey[300],
+              borderRadius: BorderRadius.circular(2),
+            ),
           ),
         ),
       ),
@@ -179,29 +206,15 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
 
   void _handleTap() {
     HapticFeedback.lightImpact();
-    final current = _dragController.size;
-
-    if (current < _midSize) {
-      _dragController.animateTo(
-        _midSize,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-      );
-    } else if (current < _maxSize - 0.05) {
-      _dragController.animateTo(
-        _maxSize,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-      );
-      setState(() => _isExpanded = true);
-    } else {
-      _dragController.animateTo(
-        _midSize,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-      );
-      setState(() => _isExpanded = false);
-    }
+    if (!_dragController.isAttached) return;
+    final target = _dragController.size >= _detailsThreshold
+        ? _midSize
+        : _maxSize;
+    _dragController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 240),
+      curve: Curves.easeOut,
+    );
   }
 
   Widget _buildPassengerInfo() {
@@ -235,8 +248,12 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
       runSpacing: 6,
       children: [
         _StatusBadge(
-          text: widget.toPickup ? 'Esperando' : 'En viaje',
-          color: widget.toPickup ? AppColors.warning : AppColors.success,
+          text: widget.arrivedAtPickup
+              ? 'Esperando'
+              : (widget.toPickup ? 'Hacia recogida' : 'En viaje'),
+          color: widget.toPickup || widget.arrivedAtPickup
+              ? AppColors.warning
+              : AppColors.success,
           isDark: widget.isDark,
         ),
         if (rating != null) _RatingBadge(rating: rating, isDark: widget.isDark),
@@ -258,11 +275,8 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
               child: Image.network(
                 DocumentUploadService.getDocumentUrl(widget.passengerPhoto!),
                 fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => Icon(
-                  Icons.person_rounded,
-                  color: Colors.white,
-                  size: 26,
-                ),
+                errorBuilder: (_, _, _) =>
+                    Icon(Icons.person_rounded, color: Colors.white, size: 26),
               ),
             )
           : Icon(Icons.person_rounded, color: Colors.white, size: 26),
@@ -290,11 +304,13 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
             const SizedBox(width: 4),
             Expanded(
               child: Text(
-                widget.toPickup
+                _atPickupStage
                     ? widget.pickupAddress
                     : widget.destinationAddress,
                 style: TextStyle(
-                  color: widget.isDark ? const Color(0xFFB0B0B0) : Colors.grey[600],
+                  color: widget.isDark
+                      ? const Color(0xFFB0B0B0)
+                      : Colors.grey[600],
                   fontSize: 12,
                 ),
                 maxLines: 1,
@@ -372,12 +388,143 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
 
   Widget _buildExpandedContent() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Resumen del viaje',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: widget.isDark ? Colors.white : AppColors.lightTextPrimary,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildRouteDetails(),
+          const SizedBox(height: 12),
+          if (widget.arrivedAtPickup)
+            Text(
+              'Esperando al pasajero',
+              style: TextStyle(
+                color: widget.isDark
+                    ? AppColors.darkTextSecondary
+                    : AppColors.lightTextSecondary,
+                fontSize: 13,
+              ),
+            )
+          else ...[
+            Text(
+              _atPickupStage ? 'Hasta la recogida' : 'Hasta el destino',
+              style: TextStyle(
+                color: widget.isDark
+                    ? AppColors.darkTextSecondary
+                    : AppColors.lightTextSecondary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _buildStatsRow(),
+            if (widget.arrivalTime != '--:--' &&
+                widget.arrivalTime.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _buildArrivalInfo(),
+            ],
+          ],
+          if (widget.estimatedFare != null &&
+              widget.estimatedFare!.isFinite &&
+              widget.estimatedFare! > 0) ...[
+            const SizedBox(height: 8),
+            _buildFareInfo(widget.estimatedFare!),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFareInfo(double fare) {
+    final amount = NumberFormat.decimalPattern('es_CO').format(fare.round());
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: widget.isDark ? AppColors.darkCard : AppColors.lightBackground,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: widget.isDark ? AppColors.darkDivider : AppColors.lightDivider,
+        ),
+      ),
+      child: Row(
+        children: [
+          const Icon(
+            Icons.payments_outlined,
+            color: AppColors.primary,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Tarifa estimada',
+              style: TextStyle(
+                color: widget.isDark
+                    ? Colors.white
+                    : AppColors.lightTextPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          Flexible(
+            child: Text(
+              '\$$amount',
+              textAlign: TextAlign.end,
+              style: TextStyle(
+                color: widget.isDark
+                    ? Colors.white
+                    : AppColors.lightTextPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRouteDetails() {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: widget.isDark ? AppColors.darkCard : AppColors.lightBackground,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: widget.isDark ? AppColors.darkDivider : AppColors.lightDivider,
+        ),
+      ),
       child: Column(
         children: [
-          _buildStatsRow(),
-          const SizedBox(height: 12),
-          _buildArrivalInfo(),
+          _RouteDetail(
+            label: 'Recogida',
+            address: widget.pickupAddress,
+            icon: Icons.radio_button_checked_rounded,
+            isCurrent: widget.toPickup || widget.arrivedAtPickup,
+            isDark: widget.isDark,
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Divider(
+              height: 1,
+              color: widget.isDark
+                  ? AppColors.darkDivider
+                  : AppColors.lightDivider,
+            ),
+          ),
+          _RouteDetail(
+            label: 'Destino',
+            address: widget.destinationAddress,
+            icon: Icons.location_on_rounded,
+            isCurrent: !widget.toPickup && !widget.arrivedAtPickup,
+            isDark: widget.isDark,
+          ),
         ],
       ),
     );
@@ -386,12 +533,8 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
   /// Construye la sección de botones de navegación externa.
   /// Se muestra siempre visible para fácil acceso.
   Widget _buildNavigationSection() {
-    final targetLat = widget.toPickup
-        ? widget.pickupLat
-        : widget.destinationLat;
-    final targetLng = widget.toPickup
-        ? widget.pickupLng
-        : widget.destinationLng;
+    final targetLat = _atPickupStage ? widget.pickupLat : widget.destinationLat;
+    final targetLng = _atPickupStage ? widget.pickupLng : widget.destinationLng;
 
     if (targetLat == null || targetLng == null) {
       return const SizedBox.shrink();
@@ -407,7 +550,9 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
             child: Text(
               'Navegar con',
               style: TextStyle(
-                color: widget.isDark ? const Color(0xFFB0B0B0) : Colors.grey[600],
+                color: widget.isDark
+                    ? const Color(0xFFB0B0B0)
+                    : Colors.grey[600],
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
               ),
@@ -438,82 +583,81 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
   }
 
   Widget _buildStatsRow() {
-    return Row(
-      children: [
-        Expanded(
-          child: _StatCard(
-            icon: Icons.schedule_rounded,
-            value: '${widget.etaMinutes}',
-            unit: 'min',
-            label: 'Tiempo',
-            isDark: widget.isDark,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _StatCard(
-            icon: Icons.route_rounded,
-            value: widget.distanceKm < 1
-                ? '${(widget.distanceKm * 1000).toInt()}'
-                : widget.distanceKm.toStringAsFixed(1),
-            unit: widget.distanceKm < 1 ? 'm' : 'km',
-            label: 'Distancia',
-            isDark: widget.isDark,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildArrivalInfo() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: widget.isDark ? const Color(0xFF26282C) : const Color(0xFFF4F6F8),
+        color: widget.isDark ? AppColors.darkCard : AppColors.lightBackground,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: widget.isDark ? const Color(0xFF40434A) : const Color(0xFFDDE2E7),
-        ),
       ),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: widget.isDark ? const Color(0xFF173D29) : const Color(0xFFE6F4EA),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              Icons.access_time_filled_rounded,
-              color: widget.isDark ? const Color(0xFFA5D6A7) : const Color(0xFF2E7D32),
-              size: 18,
+          Expanded(
+            child: _StatCard(
+              icon: Icons.schedule_rounded,
+              value: widget.etaMinutes > 0 ? '${widget.etaMinutes}' : '—',
+              unit: widget.etaMinutes > 0 ? 'min' : '',
+              label: 'Tiempo',
+              isDark: widget.isDark,
             ),
           ),
-          const SizedBox(width: 12),
+          Container(
+            width: 1,
+            height: 44,
+            margin: const EdgeInsets.symmetric(horizontal: 12),
+            color: widget.isDark
+                ? AppColors.darkDivider
+                : AppColors.lightDivider,
+          ),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Hora estimada de llegada',
-                  style: TextStyle(
-                    color: widget.isDark ? const Color(0xFFB0B0B0) : Colors.grey[600],
-                    fontSize: 12,
-                  ),
-                ),
-                Text(
-                  widget.arrivalTime,
-                  style: TextStyle(
-                    color: widget.isDark ? Colors.white : Colors.grey[800],
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                  ),
-                ),
-              ],
+            child: _StatCard(
+              icon: Icons.route_rounded,
+              value: widget.distanceKm <= 0
+                  ? '—'
+                  : widget.distanceKm < 1
+                  ? '${(widget.distanceKm * 1000).round()}'
+                  : widget.distanceKm.toStringAsFixed(1),
+              unit: widget.distanceKm <= 0
+                  ? ''
+                  : (widget.distanceKm < 1 ? 'm' : 'km'),
+              label: 'Distancia',
+              isDark: widget.isDark,
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildArrivalInfo() {
+    return Row(
+      children: [
+        const Icon(
+          Icons.access_time_rounded,
+          color: AppColors.primary,
+          size: 19,
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            'Hora estimada de llegada',
+            style: TextStyle(
+              color: widget.isDark
+                  ? AppColors.darkTextSecondary
+                  : AppColors.lightTextSecondary,
+              fontSize: 13,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          widget.arrivalTime,
+          style: TextStyle(
+            color: widget.isDark ? Colors.white : AppColors.lightTextPrimary,
+            fontWeight: FontWeight.w700,
+            fontSize: 15,
+          ),
+        ),
+      ],
     );
   }
 
@@ -732,6 +876,62 @@ class _QuickActionButton extends StatelessWidget {
   }
 }
 
+class _RouteDetail extends StatelessWidget {
+  final String label;
+  final String address;
+  final IconData icon;
+  final bool isCurrent;
+  final bool isDark;
+
+  const _RouteDetail({
+    required this.label,
+    required this.address,
+    required this.icon,
+    required this.isCurrent,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final secondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.lightTextSecondary;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 20, color: isCurrent ? AppColors.primary : secondary),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  color: isCurrent ? AppColors.primary : secondary,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                address.trim().isEmpty
+                    ? 'Dirección no disponible'
+                    : address.trim(),
+                style: TextStyle(
+                  color: isDark ? Colors.white : AppColors.lightTextPrimary,
+                  fontSize: 14,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _StatCard extends StatelessWidget {
   final IconData icon;
   final String value;
@@ -749,58 +949,36 @@ class _StatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkCard : Colors.white,
-        border: Border.all(
-          color: isDark ? AppColors.darkDivider : AppColors.lightDivider,
-        ),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, color: AppColors.primary, size: 24),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    value,
-                    style: TextStyle(
-                      color: isDark ? Colors.white : Colors.grey[800],
-                      fontWeight: FontWeight.bold,
-                      fontSize: 20,
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 2),
-                    child: Text(
-                      unit,
-                      style: TextStyle(
-                        color: isDark ? Colors.white : AppColors.lightTextPrimary,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              Text(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(icon, color: AppColors.primary, size: 18),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
                 label,
                 style: TextStyle(
-                  color: isDark ? const Color(0xFFB0B0B0) : Colors.grey[600],
-                  fontSize: 11,
+                  color: isDark
+                      ? AppColors.darkTextSecondary
+                      : AppColors.lightTextSecondary,
+                  fontSize: 12,
                 ),
               ),
-            ],
+            ),
+          ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          unit.isEmpty ? value : '$value $unit',
+          style: TextStyle(
+            color: isDark ? Colors.white : AppColors.lightTextPrimary,
+            fontWeight: FontWeight.w700,
+            fontSize: 18,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
