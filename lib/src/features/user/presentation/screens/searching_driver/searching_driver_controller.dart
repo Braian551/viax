@@ -112,7 +112,7 @@ class SearchingDriverController extends ChangeNotifier {
       final start = _state.experience?.startedAt;
       final elapsed = start == null
           ? DateTime.now().difference(_openedAt).inSeconds
-          : DateTime.now().millisecondsSinceEpoch ~/ 1000 - start;
+          : _state.experience!.serverNow - start;
       final seconds = elapsed < 0 ? 0 : elapsed;
       if (seconds != _state.totalSecondsElapsed) {
         _setState(_state.copyWith(totalSecondsElapsed: seconds, elapsedSeconds: seconds));

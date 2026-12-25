@@ -134,6 +134,12 @@ async function handleTripRequested(rawMessage) {
     return;
   }
 
+  // Las solicitudes gestionadas por PHP respetan su cola y sus ofertas vigentes.
+  if (event.matching_owner === 'php') {
+    await incrementMetric('managed_by_php');
+    return;
+  }
+
   const tripId = Number.parseInt(String(event.trip_id || 0), 10);
   if (!Number.isInteger(tripId) || tripId <= 0) {
     console.log('[dispatch-service] Evento ignorado: trip_id invalido');

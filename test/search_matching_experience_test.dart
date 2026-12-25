@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:viax/src/features/user/presentation/screens/searching_driver/search_experience.dart';
+import 'package:viax/src/features/user/presentation/screens/searching_driver/matching_status.dart';
+import 'package:viax/src/features/user/presentation/screens/searching_driver/searching_driver_state.dart';
 import 'package:viax/src/features/user/presentation/screens/searching_driver/widgets/matching_activity_indicator.dart';
 
 void main() {
@@ -48,5 +50,40 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byIcon(Icons.person_rounded), findsNWidgets(3));
     expect(find.text('+1'), findsOneWidget);
+  });
+
+  test('El estado distingue estimación, revisión y autorización', () {
+    final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    Map<String, dynamic> data = {
+      'version': 1,
+      'started_at': now - 10,
+      'expires_at': now + 180,
+      'server_time': now,
+      'estimated_assignment_at': now + 35,
+      'estimation_confidence': 'medium',
+    };
+    MatchingStatus status(Map<String, dynamic> values) =>
+        MatchingStatus.fromState(
+          SearchingDriverState.initial().copyWith(
+            experience: SearchExperience.fromJson(values),
+          ),
+        );
+    expect(status(data).estimateAt, now + 35);
+    expect(status({...data, 'estimation_confidence': null}).estimateAt, isNull);
+    final reviewing = status({
+      ...data,
+      'active_viewers': 1,
+      'viewers_count': 2,
+    });
+    expect(reviewing.stage, 2);
+    expect(reviewing.viewers, 2);
+    expect(reviewing.estimateAt, isNull);
+    final authorization = status({...data, 'authorization_required': true});
+    expect(authorization.critical, isTrue);
+    expect(authorization.estimateAt, isNull);
+    expect(
+      status({...data, 'next_escalation_at': now + 5}).banner,
+      contains('prioridad'),
+    );
   });
 }

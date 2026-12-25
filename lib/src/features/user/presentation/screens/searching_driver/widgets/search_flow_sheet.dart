@@ -2,9 +2,11 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../searching_driver_state.dart';
+import '../matching_status.dart';
 import 'compact_sheet_row.dart';
 import 'dynamic_status_header.dart';
 import 'expanded_sheet_content.dart';
+import 'matching_sheet_header.dart';
 
 class SearchFlowSheet extends StatefulWidget {
   final SearchingDriverState state;
@@ -45,6 +47,9 @@ class SearchFlowSheet extends StatefulWidget {
 }
 
 class _SearchFlowSheetState extends State<SearchFlowSheet> {
+  double? _lastCompactSize;
+  bool _adjustingCompact = false;
+
   void _expandSheet() {
     final controller = widget.sheetController;
     if (!controller.isAttached) return;
@@ -63,7 +68,36 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final isNarrow = MediaQuery.sizeOf(context).width < 360;
-    final compactSize = SearchSheetExtent.compactFor(context);
+    final searching = widget.state.flowState == SearchFlowState.searchingDriver;
+    final hasBanner =
+        searching && MatchingStatus.fromState(widget.state).banner != null;
+    final compactSize = SearchSheetExtent.compactFor(
+      context,
+      hasBanner: hasBanner,
+    );
+    final previous = _lastCompactSize;
+    _lastCompactSize = compactSize;
+    final controller = widget.sheetController;
+    if (previous != null &&
+        (previous - compactSize).abs() > 0.001 &&
+        controller.isAttached &&
+        controller.size <= previous + 0.015) {
+      _adjustingCompact = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted || !controller.isAttached) return;
+        try {
+          await controller.animateTo(
+            compactSize,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? const Duration(milliseconds: 1)
+                : const Duration(milliseconds: 250),
+            curve: Curves.easeOutCubic,
+          );
+        } finally {
+          if (mounted) setState(() => _adjustingCompact = false);
+        }
+      });
+    }
 
     return DraggableScrollableSheet(
       controller: widget.sheetController,
@@ -82,7 +116,7 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                 ? widget.sheetController.size
                 : compactSize;
             final isExpanded = size >= 0.72;
-            final showDetails = size > compactSize + 0.01;
+            final showDetails = !_adjustingCompact && size > compactSize + 0.01;
             return Container(
               decoration: BoxDecoration(
                 color: colorScheme.surface,
@@ -115,7 +149,7 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SizedBox(
-                      height: 36,
+                      height: searching ? 24 : 36,
                       width: double.infinity,
                       child: Center(
                         child: Container(
@@ -136,6 +170,12 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                         messages: widget.headerMessages,
                         trailing: widget.trailing,
                       )
+                    else if (searching)
+                      MatchingSheetHeader(
+                        state: widget.state,
+                        trailing: widget.trailing,
+                        onExpand: showDetails ? null : _expandSheet,
+                      )
                     else
                       CompactSheetRow(
                         leading:
@@ -147,26 +187,6 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                         messages: widget.headerMessages,
                         currentMessageIndex: widget.state.dynamicMessageIndex,
                         onExpand: showDetails ? null : _expandSheet,
-                      ),
-                    if (!isExpanded && widget.state.flowState == SearchFlowState.searchingDriver &&
-                        !widget.state.noDriverTerminal)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4, bottom: 4),
-                        child: Semantics(
-                          label: 'Búsqueda en curso',
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(3),
-                            child: MediaQuery.disableAnimationsOf(context)
-                                ? ColoredBox(
-                                    color: colorScheme.primary.withValues(alpha: 0.12),
-                                    child: const SizedBox(height: 3, width: double.infinity),
-                                  )
-                                : LinearProgressIndicator(
-                                    minHeight: 3,
-                                    backgroundColor: colorScheme.primary.withValues(alpha: 0.12),
-                                  ),
-                          ),
-                        ),
                       ),
                     // Evitar animar la altura mientras el dedo controla el panel.
                     if (showDetails)

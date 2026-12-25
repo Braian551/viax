@@ -16,6 +16,7 @@ import '../../../../routes/route_names.dart';
 import '../../../../theme/app_colors.dart';
 import '../widgets/pickup/pickup_walking_guide.dart';
 import 'searching_driver/searching_driver_controller.dart';
+import 'searching_driver/matching_status.dart';
 import 'searching_driver/searching_driver_state.dart';
 import 'searching_driver/widgets/dynamic_status_header.dart';
 import 'searching_driver/widgets/search_flow_sheet.dart';
@@ -487,61 +488,7 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       case SearchFlowState.driverFound:
         return const [FlowHeaderMessage(title: '¡Encontramos tu conductor!', subtitle: 'Tu viaje ha sido asignado')];
       case SearchFlowState.searchingDriver:
-        final experience = state.experience;
-        if (state.noDriverTerminal) {
-          return const [FlowHeaderMessage(title: 'No encontramos conductores por ahora', subtitle: 'La búsqueda ha finalizado')];
-        }
-        if (state.isReconnecting) {
-          return const [FlowHeaderMessage(title: 'Reconectando', subtitle: 'Consultando el estado de tu solicitud')];
-        }
-        final activeViewers = experience?.activeViewers ?? 0;
-        final viewers = experience?.viewersCount ?? 0;
-        if (activeViewers > 0) {
-          return [FlowHeaderMessage(
-            title: activeViewers == 1
-                ? 'Un conductor está viendo tu solicitud'
-                : '$activeViewers conductores están viendo tu solicitud',
-            subtitle: 'Esperando respuesta',
-          )];
-        }
-        if (experience?.phase == 'expanding_search' && viewers > 0) {
-          return [FlowHeaderMessage(
-            title: 'Buscando en una zona más amplia',
-            subtitle: viewers == 1
-                ? 'Un conductor ha visto tu solicitud'
-                : '$viewers conductores han visto tu solicitud',
-          )];
-        }
-        if (viewers > 0) {
-          return [FlowHeaderMessage(
-            title: viewers == 1
-                ? 'Un conductor ha visto tu solicitud'
-                : '$viewers conductores han visto tu solicitud',
-            subtitle: experience?.phase == 'offers_dispatched'
-                ? 'Esperando una respuesta'
-                : 'Seguimos buscando para ti',
-          )];
-        }
-        if ((experience?.offersViewed ?? 0) > 0) {
-          return const [FlowHeaderMessage(
-            title: 'Tu solicitud ya fue vista',
-            subtitle: 'Seguimos buscando para ti',
-          )];
-        }
-        switch (experience?.phase) {
-          case 'offers_viewed':
-            return const [FlowHeaderMessage(title: 'Tu solicitud ya fue vista', subtitle: 'Esperando una respuesta')];
-          case 'offers_dispatched':
-            return const [FlowHeaderMessage(title: 'Solicitud enviada', subtitle: 'Esperando respuesta de un conductor')];
-          case 'candidates_found':
-            return const [FlowHeaderMessage(title: 'Encontramos conductores cerca', subtitle: 'Preparando tu solicitud')];
-          case 'expanding_search':
-            return const [FlowHeaderMessage(title: 'Buscando en una zona más amplia', subtitle: 'Consultando disponibilidad')];
-          case 'limited_availability':
-            return const [FlowHeaderMessage(title: 'Disponibilidad limitada', subtitle: 'Seguimos buscando para ti')];
-          default:
-            return const [FlowHeaderMessage(title: 'Buscando tu conductor', subtitle: 'Consultando disponibilidad cerca de ti')];
-        }
+        return [MatchingStatus.fromState(state).message];
     }
   }
 
