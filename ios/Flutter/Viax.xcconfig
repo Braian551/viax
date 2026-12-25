@@ -1,0 +1,5 @@
+// Configuración pública de Google Sign-In para iOS.
+GOOGLE_IOS_CLIENT_ID = 879318355876-ksi1l24blhgrv3ibnuj83m4cq50dj86j.apps.googleusercontent.com
+GOOGLE_IOS_REVERSED_CLIENT_ID = com.googleusercontent.apps.879318355876-ksi1l24blhgrv3ibnuj83m4cq50dj86j
+MAPBOX_ACCESS_TOKEN =
+#include? "Viax.local.xcconfig"

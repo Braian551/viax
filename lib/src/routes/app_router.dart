@@ -177,6 +177,7 @@ class AppRouter {
             page: ResetPasswordScreen(
               email: args?['email'] ?? '',
               userName: args?['userName'] ?? '',
+              grant: args?['grant']?.toString(),
             ),
             settings: settings,
           );

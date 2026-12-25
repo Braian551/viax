@@ -150,7 +150,7 @@ final url = await provider.uploadLicensePhoto(
 
 #### Flujo de usuario:
 1. Usuario toca el botón "Foto del SOAT"
-2. Aparece bottom sheet con opciones: Cámara | Galería
+2. En «Editar Mis Documentos» aparecen las opciones Tomar foto, Galería de fotos y Archivo PDF. La foto de seguridad del vehículo sigue usando solo la cámara.
 3. Usuario selecciona/toma la foto
 4. Preview se muestra en el widget
 5. Al guardar, la foto se sube automáticamente al servidor

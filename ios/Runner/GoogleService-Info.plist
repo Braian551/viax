@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>879318355876-ksi1l24blhgrv3ibnuj83m4cq50dj86j.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.879318355876-ksi1l24blhgrv3ibnuj83m4cq50dj86j</string>
+	<key>ANDROID_CLIENT_ID</key>
+	<string>879318355876-09fh7dq4nqu2m9g5s5vjkm1q763gckci.apps.googleusercontent.com</string>
+	<key>API_KEY</key>
+	<string>AIzaSyD5VuUR1fNtcuWzp3bS0MA89H7tVkDXbi4</string>
+	<key>GCM_SENDER_ID</key>
+	<string>879318355876</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.viaxtechnology.viax</string>
+	<key>PROJECT_ID</key>
+	<string>viax-81a5e</string>
+	<key>STORAGE_BUCKET</key>
+	<string>viax-81a5e.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:879318355876:ios:2258a2ba606d88fbe6bb31</string>
+</dict>
+</plist>

@@ -1,18 +1,17 @@
-﻿// lib/src/features/auth/presentation/screens/welcome_screen.dart
-import 'dart:convert';
+import 'package:viax/src/features/auth/presentation/widgets/account_link_sheet.dart';
+// lib/src/features/auth/presentation/screens/welcome_screen.dart
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 import 'package:viax/src/features/legal/providers/legal_provider.dart';
-import 'package:viax/src/core/config/app_config.dart';
 import 'package:viax/src/global/services/device_id_service.dart';
 import 'package:viax/src/global/services/legal/legal_links_service.dart';
 import 'package:viax/src/routes/route_names.dart';
 import 'package:viax/src/widgets/entrance_fader.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/global/services/auth/google_auth_service.dart';
+import 'package:viax/src/global/services/auth/apple_auth_service.dart';
 import 'package:viax/src/theme/app_colors.dart';
 import 'package:viax/src/widgets/snackbars/custom_snackbar.dart';
 
@@ -25,6 +24,7 @@ class WelcomeScreen extends StatefulWidget {
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
   bool _isGoogleLoading = false;
+  bool _isAppleLoading = false;
 
   @override
   void initState() {
@@ -71,23 +71,54 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     }
   }
 
-  /// Inicia sesión con Google usando el SDK nativo
-  Future<void> _signInWithGoogle() async {
-    if (_isGoogleLoading) return;
+  Future<void> _signInWithGoogle() => _signInWithProvider(apple: false);
+
+  Future<void> _signInWithApple() => _signInWithProvider(apple: true);
+
+  Future<void> _signInWithProvider({required bool apple}) async {
+    if (_isGoogleLoading || _isAppleLoading) return;
 
     setState(() {
-      _isGoogleLoading = true;
+      _isGoogleLoading = !apple;
+      _isAppleLoading = apple;
     });
 
     try {
       final deviceUuid = await DeviceIdService.getOrCreateDeviceUuid();
 
-      // Usar el SDK de Google Sign-In directamente
-      final result = await GoogleAuthService.signInWithGoogle(
-        deviceUuid: deviceUuid,
-      );
+      var result = apple
+          ? await AppleAuthService.signIn(deviceUuid: deviceUuid)
+          : await GoogleAuthService.signInWithGoogle(deviceUuid: deviceUuid);
 
       if (!mounted) return;
+
+      if (result['error_code'] == 'LINK_REQUIRED') {
+        final data = result['data'];
+        if (data is Map && data['challenge'] is String && data['methods'] is Map) {
+          final linked = await showAccountVerification(context,
+            challenge: data['challenge'] as String,
+            methods: Map<String, dynamic>.from(data['methods'] as Map),
+            authenticated: false,
+            provider: apple ? 'apple' : 'google',
+            deviceUuid: deviceUuid,
+          );
+          if (!mounted || linked == null) return;
+          final payload = linked['data'];
+          if (payload is! Map || payload['user'] is! Map) return;
+          final user = Map<String, dynamic>.from(payload['user'] as Map);
+          result = {
+            'success': true,
+            'user': user,
+            'session_data': {
+              ...user,
+              for (final key in ['access_token', 'refresh_token', 'expires_in'])
+                if (payload[key] != null) key: payload[key],
+            },
+            'requires_phone': payload['requires_phone'] == true,
+            'is_new_user': false,
+          };
+        }
+      }
 
       if (result['cancelled'] == true) {
         // Usuario canceló, no mostrar error
@@ -98,25 +129,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         final user = (result['user'] as Map?)?.cast<String, dynamic>();
         final sessionData =
             (result['session_data'] as Map?)?.cast<String, dynamic>();
-        final isNewUser = result['is_new_user'] == true;
-
-        if (isNewUser && user != null) {
+        if (user != null) {
+          // La comprobación legal utiliza la sesión recién emitida.
+          if (sessionData != null) await UserService.saveActiveSession(sessionData);
           final allowed = await _ensureLegalAcceptedForUser(user);
           if (!mounted) return;
           if (!allowed) {
-            // Si el alta por Google era nueva y el usuario rechaza el flujo legal, revertimos ese registro efímero.
-            await _rollbackRejectedGoogleUser(
-              user: user,
-              deviceUuid: deviceUuid,
-            );
-            await GoogleAuthService.signOut();
+            if (!apple) await GoogleAuthService.signOut();
             await UserService.clearSession();
-            if (!mounted) return;
             return;
           }
         }
 
-        // Persistir la sesión solo después de aceptar evita saltos prematuros a teléfono o home.
         if (sessionData != null) {
           await UserService.saveActiveSession(sessionData);
         }
@@ -199,20 +223,21 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
         _showErrorSnackBar(
           (result['message'] ??
-                  'No pudimos completar el inicio de sesión con Google')
+                  'No pudimos completar el inicio de sesión')
               .toString(),
         );
       }
     } catch (e) {
       if (mounted) {
         _showErrorSnackBar(
-          'No pudimos iniciar sesión con Google. Verifica tu conexión e inténtalo nuevamente.',
+          'No pudimos iniciar sesión. Verifica tu conexión e inténtalo nuevamente.',
         );
       }
     } finally {
       if (mounted) {
         setState(() {
           _isGoogleLoading = false;
+          _isAppleLoading = false;
         });
       }
     }
@@ -275,29 +300,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       message: message,
       duration: const Duration(seconds: 4),
     );
-  }
-
-  Future<void> _rollbackRejectedGoogleUser({
-    required Map<String, dynamic> user,
-    required String deviceUuid,
-  }) async {
-    final userId = int.tryParse(user['id']?.toString() ?? '') ?? 0;
-    if (userId <= 0 || deviceUuid.trim().isEmpty) {
-      return;
-    }
-
-    try {
-      await http.post(
-        Uri.parse('${AppConfig.authServiceUrl}/google/cancel_new_user.php'),
-        headers: const {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'user_id': userId,
-          'device_uuid': deviceUuid,
-        }),
-      );
-    } catch (error) {
-      debugPrint('No se pudo revertir el alta nueva de Google: $error');
-    }
   }
 
   @override
@@ -415,30 +417,33 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       borderColor: isDark
                           ? Colors.white.withValues(alpha: 0.3)
                           : Colors.black.withValues(alpha: 0.2),
-                      onPressed: _isGoogleLoading ? () {} : _signInWithGoogle,
+                      onPressed: _isGoogleLoading || _isAppleLoading ? () {} : _signInWithGoogle,
                     ),
 
                     const SizedBox(height: 14),
 
-                    /*
-                    // Iniciar con Apple
-                    _buildSocialButton(
-                      icon: Icon(
-                        Icons.apple,
-                        color: Colors.white,
-                        size: 24,
+                    if (AppleAuthService.isAvailable) ...[
+                      _buildSocialButton(
+                        icon: _isAppleLoading
+                            ? const SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.apple, color: Colors.white, size: 24),
+                        text: _isAppleLoading ? 'Conectando...' : 'Continuar con Apple',
+                        backgroundColor: Colors.black,
+                        textColor: Colors.white,
+                        borderColor: Colors.transparent,
+                        onPressed: _isAppleLoading || _isGoogleLoading
+                            ? () {}
+                            : _signInWithApple,
                       ),
-                      text: 'Continuar con Apple',
-                      backgroundColor: isDark ? AppColors.darkSurface : const Color(0xFF000000),
-                      textColor: Colors.white,
-                        borderColor: isDark
-                          ? Colors.white.withValues(alpha: 0.3)
-                          : Colors.transparent,
-                      onPressed: () {
-                        // TODO: Integrar Apple Sign-In
-                      },
-                    ),                    const SizedBox(height: 14),
-                    */
+                      const SizedBox(height: 14),
+                    ],
 
                     // Iniciar con correo
                     _buildSocialButton(

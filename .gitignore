@@ -91,6 +91,7 @@ tmp_*.conf
 firebase.json
 google-services.json
 GoogleService-Info.plist
+!ios/Runner/GoogleService-Info.plist
 
 # ============================================
 # Backend deployment configs (backend has its own repo)
@@ -127,3 +128,6 @@ build_verbose*.log
 # Microservicios locales
 # ============================================
 services/*/node_modules/
+
+# Configuración local de iOS
+ios/Flutter/Viax.local.xcconfig

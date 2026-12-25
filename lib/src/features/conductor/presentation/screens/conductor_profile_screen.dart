@@ -32,6 +32,7 @@ class ConductorProfileScreen extends StatefulWidget {
 class _ConductorProfileScreenState extends State<ConductorProfileScreen> with SingleTickerProviderStateMixin {
   late AnimationController _animationController;
   Map<String, dynamic>? _conductorUser;
+  bool _isSigningOut = false;
 
   @override
   void initState() {
@@ -150,13 +151,13 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
     final name = _conductorUser?['nombre'] ?? 'Conductor';
     final lastName = _conductorUser?['apellido'] ?? '';
     final fullName = '$name $lastName'.trim();
-    // Use calificación from profile model (loaded from backend) instead of conductorUser
+    // Usar la calificación del perfil recibido del servidor.
     final rating = profile.calificacionPromedio;
-    // Use fotoPerfil from profile model which is always fetched from backend API
+    // Priorizar la foto del perfil recibido del servidor.
     final photoUrlStr = profile.fotoPerfil ?? _conductorUser?['foto_perfil'];
     final photoUrl = photoUrlStr != null ? UserService.getR2ImageUrl(photoUrlStr) : null;
   
-    // Use data from provider 
+    // Usar los datos del proveedor.
     final trips = profile.viajes;
     final registrationDate = profile.fechaRegistro ?? 
         (_conductorUser?['fecha_registro'] != null 
@@ -229,7 +230,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
         background: Stack(
           fit: StackFit.expand,
           children: [
-            // Background Gradient
+            // Degradado de fondo
             Container(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -243,13 +244,13 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
               ),
             ),
             
-            // Profile Info
+            // Información del perfil
             SafeArea(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   const SizedBox(height: 20),
-                  // Avatar
+                  // Foto de perfil
                   Hero(
                     tag: 'profile_avatar',
                     child: Container(
@@ -278,7 +279,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
                     ),
                   ),
                   const SizedBox(height: 12),
-                  // Name
+                  // Nombre
                   Text(
                     fullName.isNotEmpty ? fullName : name,
                     textAlign: TextAlign.center,
@@ -291,7 +292,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
                     ),
                   ),
                   const SizedBox(height: 8),
-                  // Rating Badge
+                  // Indicador de calificación
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                     decoration: BoxDecoration(
@@ -332,7 +333,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
                     ),
                   ),
                   const SizedBox(height: 24),
-                  // Stats Row
+                  // Estadísticas
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -381,7 +382,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
     );
   }
 
-  /// Determine driver level based on rating
+  /// Determina el nivel del conductor según su calificación.
   String _getDriverLevel(double rating) {
     if (rating >= 4.8) return 'Nivel Diamante';
     if (rating >= 4.5) return 'Nivel Oro';
@@ -677,9 +678,9 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
     );
   }
 
-  Widget _buildSettingsList_Old(bool isDark) { // Renamed or removed later, ensuring we fix formatting
-    return const SizedBox.shrink(); // Previously removed in Step 392, but referenced in original file range.
-    // The previous tool usage might have left some structure. I'll focus on replacing _buildVehicleCard and DocumentsList logic.
+  Widget _buildSettingsList_Old(bool isDark) { // Mantener compatibilidad con la sección anterior.
+    return const SizedBox.shrink(); // La sección anterior ya no se muestra.
+    // La información del vehículo se muestra en las secciones actuales.
   }
 
   Widget _buildListItem({
@@ -1017,7 +1018,8 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
           Icon(Icons.error_outline_rounded, size: 64, color: AppColors.error),
           const SizedBox(height: 16),
           Text(
-            'Error al cargar perfil',
+            provider.errorMessage ?? 'Error al cargar perfil',
+            textAlign: TextAlign.center,
             style: TextStyle(
               color: isDark ? Colors.white : Colors.black87,
               fontSize: 18,
@@ -1025,9 +1027,37 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
           ),
           const SizedBox(height: 24),
           ElevatedButton(
-            onPressed: () => provider.loadProfile(widget.conductorId),
+            onPressed: _isSigningOut
+                ? null
+                : () async {
+                    if (!provider.sessionExpired) {
+                      await provider.loadProfile(widget.conductorId);
+                      return;
+                    }
+                    // Limpiar la sesión vencida permite volver a ingresar con una nueva.
+                    setState(() => _isSigningOut = true);
+                    try {
+                      await UserService.clearSession();
+                      if (!mounted) return;
+                      Navigator.of(context).pushNamedAndRemoveUntil(
+                        RouteNames.authWrapper,
+                        (route) => false,
+                      );
+                    } catch (_) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('No se pudo cerrar la sesión. Intenta nuevamente.')),
+                        );
+                      }
+                    } finally {
+                      if (mounted) setState(() => _isSigningOut = false);
+                    }
+                  },
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-            child: const Text('Reintentar', style: TextStyle(color: Colors.white)),
+            child: Text(
+              provider.sessionExpired ? 'Iniciar sesión' : 'Reintentar',
+              style: const TextStyle(color: Colors.white),
+            ),
           ),
         ],
       ),

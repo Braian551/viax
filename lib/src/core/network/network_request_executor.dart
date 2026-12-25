@@ -131,12 +131,13 @@ class NetworkRequestExecutor {
         );
       }
 
-      var response = await request(
-        await _sessionHeaders(url, headers),
-      ).timeout(timeout);
+      final requestHeaders = await _sessionHeaders(url, headers);
+      var response = await request(requestHeaders).timeout(timeout);
       if (response.statusCode == 401 &&
           _isViaxHost(url) &&
-          await UserService.refreshAuthorization()) {
+          await UserService.refreshAuthorization(
+            rejectedAuthorization: requestHeaders['Authorization'],
+          )) {
         response = await request(
           await _sessionHeaders(url, headers),
         ).timeout(timeout);
@@ -220,6 +221,9 @@ class NetworkRequestExecutor {
     Map<String, String>? headers,
   ) async {
     final merged = <String, String>{...?headers};
+    if (_isViaxHost(url)) {
+      merged.addAll(UserService.mobileSessionHeaders);
+    }
     final hasAuthorization = merged.keys.any(
       (key) => key.toLowerCase() == 'authorization',
     );

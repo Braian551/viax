@@ -1,3 +1,4 @@
+import 'package:viax/src/features/auth/presentation/screens/access_methods_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:viax/src/features/conductor/presentation/widgets/settings/settings_widgets.dart';
@@ -377,6 +378,14 @@ class _SettingsScreenState extends State<SettingsScreen>
                     _buildSettingsSection(
                       title: 'Privacidad y Seguridad',
                       children: [
+                        if (_matchesSettingsQuery('Métodos de acceso', 'Administra tus métodos de acceso'))
+                          SettingsItem(
+                            icon: Icons.key_rounded,
+                            title: 'Métodos de acceso',
+                            subtitle: 'Administra tus métodos de acceso',
+                            animationIndex: 2,
+                            onTap: () => openAccessMethods(context),
+                          ),
                         if (_matchesSettingsQuery(
                           'Cambiar Contraseña',
                           'Actualiza tu contraseña',

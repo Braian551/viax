@@ -11,12 +11,14 @@ class ConductorProfileProvider with ChangeNotifier {
   ConductorProfileModel? _profile;
   bool _isLoading = false;
   String? _errorMessage;
+  bool _sessionExpired = false;
   double _uploadProgress = 0.0;
   Map<String, dynamic>? _companyInfo;
 
   ConductorProfileModel? get profile => _profile;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+  bool get sessionExpired => _sessionExpired;
   double get uploadProgress => _uploadProgress;
   Map<String, dynamic>? get companyInfo => _companyInfo;
 
@@ -24,97 +26,48 @@ class ConductorProfileProvider with ChangeNotifier {
   Future<void> loadProfile(int conductorId) async {
     _isLoading = true;
     _errorMessage = null;
+    _sessionExpired = false;
+    _profile = null;
     notifyListeners();
 
     try {
       final profile = await ConductorProfileService.getProfile(conductorId);
-      
-      // Fetch statistics and basic info for extended profile data
+      if (profile == null) {
+        _errorMessage = 'No se pudo cargar el perfil. Intenta nuevamente.';
+        return;
+      }
+
+      // Los datos complementarios no determinan el estado de verificación.
       final stats = await ConductorService.getEstadisticas(conductorId);
       final info = await ConductorService.getConductorInfo(conductorId);
-
-      debugPrint('📊 [ConductorProfile] Stats received: $stats');
-      debugPrint('📋 [ConductorProfile] Info received: ${info?['conductor']}');
-
-      if (profile != null) {
-        // Merge stats and info into the profile model
-        final conductorData = info?['conductor'] as Map<String, dynamic>?;
-        
-        // Get trips from stats (viajes_totales), fallback to conductor info
-        int trips = int.tryParse(stats['viajes_totales']?.toString() ?? '0') ?? 0;
-        if (trips == 0 && conductorData != null) {
-          trips = int.tryParse(conductorData['total_viajes']?.toString() ?? '0') ?? 0;
-        }
-
-        // Get fecha_registro from stats first, fallback to conductorData
-        DateTime? fechaRegistro;
-        if (stats['fecha_registro'] != null) {
-          fechaRegistro = DateTime.tryParse(stats['fecha_registro'].toString());
-        }
-        if (fechaRegistro == null && conductorData != null && conductorData['fecha_registro'] != null) {
-          fechaRegistro = DateTime.tryParse(conductorData['fecha_registro'].toString());
-        }
-
-        // Get calificación from stats, fallback to conductorData
-        double calificacion = double.tryParse(stats['calificacion_promedio']?.toString() ?? '5.0') ?? 5.0;
-        if (calificacion == 0 && conductorData != null) {
-          calificacion = double.tryParse(conductorData['calificacion_promedio']?.toString() ?? '5.0') ?? 5.0;
-        }
-        
-        int totalCalificaciones = int.tryParse(stats['total_calificaciones']?.toString() ?? '0') ?? 0;
-        if (totalCalificaciones == 0 && conductorData != null) {
-          totalCalificaciones = int.tryParse(conductorData['total_calificaciones']?.toString() ?? '0') ?? 0;
-        }
-
-        debugPrint('📊 [ConductorProfile] Trips: $trips, FechaRegistro: $fechaRegistro, Rating: $calificacion');
-
-        _profile = profile.copyWith(
-          viajes: trips,
-          fechaRegistro: fechaRegistro,
-          calificacionPromedio: calificacion,
-          totalCalificaciones: totalCalificaciones,
-        );
-        _errorMessage = null;
-      } else {
-        _errorMessage = 'No se pudo cargar el perfil';
-        // Inicializar perfil vacío con datos básicos si es posible
-        final conductorData = info?['conductor'] as Map<String, dynamic>?;
-        
-        int trips = int.tryParse(stats['viajes_totales']?.toString() ?? '0') ?? 0;
-        if (trips == 0 && conductorData != null) {
-          trips = int.tryParse(conductorData['total_viajes']?.toString() ?? '0') ?? 0;
-        }
-
-        // Get fecha_registro from stats first, fallback to conductorData
-        DateTime? fechaRegistro;
-        if (stats['fecha_registro'] != null) {
-          fechaRegistro = DateTime.tryParse(stats['fecha_registro'].toString());
-        }
-        if (fechaRegistro == null && conductorData != null && conductorData['fecha_registro'] != null) {
-          fechaRegistro = DateTime.tryParse(conductorData['fecha_registro'].toString());
-        }
-
-        // Get calificación from stats, fallback to conductorData
-        double calificacion = double.tryParse(stats['calificacion_promedio']?.toString() ?? '5.0') ?? 5.0;
-        if (calificacion == 0 && conductorData != null) {
-          calificacion = double.tryParse(conductorData['calificacion_promedio']?.toString() ?? '5.0') ?? 5.0;
-        }
-        
-        int totalCalificaciones = int.tryParse(stats['total_calificaciones']?.toString() ?? '0') ?? 0;
-        if (totalCalificaciones == 0 && conductorData != null) {
-          totalCalificaciones = int.tryParse(conductorData['total_calificaciones']?.toString() ?? '0') ?? 0;
-        }
-
-         _profile = ConductorProfileModel(
-          viajes: trips,
-          fechaRegistro: fechaRegistro,
-          calificacionPromedio: calificacion,
-          totalCalificaciones: totalCalificaciones,
-        );
+      final conductorData = info?['conductor'] as Map<String, dynamic>?;
+      int trips = int.tryParse(stats['viajes_totales']?.toString() ?? '0') ?? 0;
+      if (trips == 0 && conductorData != null) {
+        trips = int.tryParse(conductorData['total_viajes']?.toString() ?? '0') ?? 0;
       }
+
+      DateTime? fechaRegistro = DateTime.tryParse(stats['fecha_registro']?.toString() ?? '');
+      fechaRegistro ??= DateTime.tryParse(conductorData?['fecha_registro']?.toString() ?? '');
+      double calificacion = double.tryParse(stats['calificacion_promedio']?.toString() ?? '5.0') ?? 5.0;
+      if (calificacion == 0 && conductorData != null) {
+        calificacion = double.tryParse(conductorData['calificacion_promedio']?.toString() ?? '5.0') ?? 5.0;
+      }
+      int totalCalificaciones = int.tryParse(stats['total_calificaciones']?.toString() ?? '0') ?? 0;
+      if (totalCalificaciones == 0 && conductorData != null) {
+        totalCalificaciones = int.tryParse(conductorData['total_calificaciones']?.toString() ?? '0') ?? 0;
+      }
+
+      _profile = profile.copyWith(
+        viajes: trips,
+        fechaRegistro: fechaRegistro,
+        calificacionPromedio: calificacion,
+        totalCalificaciones: totalCalificaciones,
+      );
+    } on ConductorProfileSessionException {
+      _sessionExpired = true;
+      _errorMessage = 'Tu sesión venció. Inicia sesión nuevamente para consultar tu perfil.';
     } catch (e) {
-      _errorMessage = 'Error al cargar perfil: $e';
-      print('Error en loadProfile: $e');
+      _errorMessage = 'No se pudo cargar el perfil. Intenta nuevamente.';
     } finally {
       _isLoading = false;
       notifyListeners();

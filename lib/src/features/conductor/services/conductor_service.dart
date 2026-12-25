@@ -1,5 +1,7 @@
 ﻿import 'dart:convert';
 import '../../../core/config/app_config.dart';
+import 'package:http/http.dart' as http;
+import '../../../global/services/auth/user_service.dart';
 import '../../../core/network/network_request_executor.dart';
 import '../../../core/network/app_network_exception.dart';
 
@@ -95,17 +97,18 @@ class ConductorService {
   /// Obtener estadÃ­sticas del conductor
   static Future<Map<String, dynamic>> getEstadisticas(int conductorId) async {
     try {
-      final result = await _network.getJson(
-        url: Uri.parse('$baseUrl/get_estadisticas.php?conductor_id=$conductorId'),
-        headers: {'Accept': 'application/json'},
-        timeout: AppConfig.connectionTimeout,
+      final response = await UserService.authorizedRequest(
+        (headers) => http.get(
+          Uri.parse('$baseUrl/get_estadisticas.php?conductor_id=$conductorId'),
+          headers: {'Accept': 'application/json', ...headers},
+        ).timeout(AppConfig.connectionTimeout),
       );
 
-      if (!result.success || result.json == null) {
+      if (response.statusCode != 200) {
         return {};
       }
 
-      final data = result.json!;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
       if (data['success'] == true) {
         return data['estadisticas'] ?? {};
       }

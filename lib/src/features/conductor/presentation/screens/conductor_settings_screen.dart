@@ -1,3 +1,4 @@
+import 'package:viax/src/features/auth/presentation/screens/access_methods_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:viax/src/features/notifications/services/push_notification_service.dart';
@@ -312,6 +313,14 @@ class _ConductorSettingsScreenState extends State<ConductorSettingsScreen>
                     SettingsSection(
                       title: 'Privacidad y Seguridad',
                       children: [
+                        if (_matchesSettingsQuery('Métodos de acceso', 'Administra tus métodos de acceso'))
+                          SettingsItem(
+                            icon: Icons.key_rounded,
+                            title: 'Métodos de acceso',
+                            subtitle: 'Administra tus métodos de acceso',
+                            animationIndex: 2,
+                            onTap: () => openAccessMethods(context),
+                          ),
                         if (_matchesSettingsQuery('Cambiar Contraseña', 'Actualiza tu contraseña'))
                         SettingsItem(
                           icon: Icons.lock_rounded,

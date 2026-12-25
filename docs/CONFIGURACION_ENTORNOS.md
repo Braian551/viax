@@ -44,3 +44,7 @@
 
 ## Nota histórica
 - El VPS anterior ya no es la referencia de producción actual.
+
+## iPhone y perfiles de arranque
+
+Consulta [Configuración de iOS](IOS_PRODUCTION_SETUP.md).

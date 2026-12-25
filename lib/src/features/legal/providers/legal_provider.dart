@@ -73,7 +73,7 @@ class LegalProvider extends ChangeNotifier {
             _currentRequiredVersion = null;
             _sessionExpired = true;
             _status = LegalStatus.errorFallback;
-            _lastError = 'Inicia sesión para validar tus términos.';
+            _lastError = 'No pudimos validar tu sesión. Intenta nuevamente.';
           } else {
             _status = data['accepted_current_version'] == true
                 ? LegalStatus.accepted
@@ -87,7 +87,7 @@ class LegalProvider extends ChangeNotifier {
         _status = LegalStatus.errorFallback;
         _sessionExpired = response.statusCode == 401;
         _lastError = _sessionExpired
-            ? 'Tu sesión venció. Inicia sesión para continuar.'
+            ? 'No pudimos validar tu sesión. Intenta nuevamente.'
             : 'No se pudo validar el estado legal (HTTP ${response.statusCode}).';
       }
     } catch (e) {

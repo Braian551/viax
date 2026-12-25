@@ -9,6 +9,7 @@ import 'package:viax/src/global/services/app_secrets_service.dart';
 import 'package:viax/src/global/services/map_preload_service.dart';
 import 'package:viax/src/global/services/trip_persistence_service.dart';
 import 'package:viax/src/features/conductor/services/trip_tracking_service.dart';
+import 'package:viax/src/core/location/tracking_location_settings.dart';
 
 /// Controlador para la lógica de negocio del viaje activo.
 ///
@@ -482,9 +483,10 @@ class ActiveTripController {
       // Iniciar stream de posición
       positionStream =
           geo.Geolocator.getPositionStream(
-            locationSettings: const geo.LocationSettings(
+            locationSettings: trackingLocationSettings(
               accuracy: geo.LocationAccuracy.bestForNavigation,
               distanceFilter: 15,
+              navigation: true,
             ),
           ).listen(
             _onPositionUpdate,

@@ -127,7 +127,7 @@ class WebSocketManager {
       }
 
       final wsUrl = _buildWsUrl(token);
-      _log('Conectando a $wsUrl');
+      _log('Conectando al servicio en tiempo real');
 
       _socket = await WebSocket.connect(
         wsUrl,
@@ -429,8 +429,7 @@ class WebSocketManager {
 
   Future<String?> _getAccessToken() async {
     try {
-      final session = await UserService.getActiveSession();
-      return session?['access_token'] as String?;
+      return await UserService.accessTokenForConnection();
     } catch (_) {
       return null;
     }

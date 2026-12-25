@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart' as geo;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:viax/src/core/config/app_config.dart';
+import 'package:viax/src/core/location/tracking_location_settings.dart';
 
 /// Represents an active location-sharing session.
 class LocationShareSession {
@@ -207,7 +208,7 @@ class LocationSharingService {
     // Listen to position stream
     _positionStream =
         geo.Geolocator.getPositionStream(
-          locationSettings: const geo.LocationSettings(
+          locationSettings: trackingLocationSettings(
             accuracy: geo.LocationAccuracy.high,
             distanceFilter: 5,
           ),

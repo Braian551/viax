@@ -1,4 +1,5 @@
-﻿import 'dart:ui';
+import 'package:viax/src/features/auth/presentation/screens/access_methods_screen.dart';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:viax/src/theme/app_colors.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
@@ -308,6 +309,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
                             title: 'Método de Pago',
                             subtitle: 'Solo efectivo',
                             isDark: isDark,
+                          ),
+                          _buildOptionTile(
+                            icon: Icons.key_rounded,
+                            title: 'Métodos de acceso',
+                            subtitle: 'Google, Apple y correo',
+                            isDark: isDark,
+                            onTap: () => openAccessMethods(context),
                           ),
                           _buildOptionTile(
                             icon: Icons.notifications_none_rounded,

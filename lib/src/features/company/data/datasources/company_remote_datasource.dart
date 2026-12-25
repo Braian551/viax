@@ -445,7 +445,7 @@ class CompanyRemoteDataSourceImpl implements CompanyRemoteDataSource {
       final url = Uri.parse('${AppConfig.authServiceUrl}/change_password.php');
       final response = await client.post(
         url,
-        headers: {'Content-Type': 'application/json'},
+        headers: {...await UserService.sessionAuthorizationHeaders(), 'Content-Type': 'application/json'},
         body: json.encode({
           'action': 'check_status',
           'user_id': userId,
@@ -488,7 +488,7 @@ class CompanyRemoteDataSourceImpl implements CompanyRemoteDataSource {
 
       final response = await client.post(
         url,
-        headers: {'Content-Type': 'application/json'},
+        headers: {...await UserService.sessionAuthorizationHeaders(), 'Content-Type': 'application/json'},
         body: json.encode(body),
       );
 

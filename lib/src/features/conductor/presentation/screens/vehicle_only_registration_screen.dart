@@ -699,12 +699,14 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
   }
 
   Future<void> _pickDocumentPhoto(Function(File) onPicked) async {
-      final path = await DocumentPickerHelper.pickDocument(
-        context: context,
-        documentType: DocumentType.any, // Allows PDF or Image
-        allowGallery: false,
-      );
-      if (path != null) onPicked(File(path));
+    // Los documentos admiten cámara, galería o PDF. La foto de seguridad usa cámara.
+    final path = await DocumentPickerHelper.pickDocument(
+      context: context,
+      documentType: DocumentType.any,
+      allowGallery: true,
+    );
+    if (!mounted || path == null) return;
+    onPicked(File(path));
   }
 
   void _showCompanyPicker(bool isDark) {

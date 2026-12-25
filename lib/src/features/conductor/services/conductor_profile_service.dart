@@ -7,6 +7,10 @@ import '../models/vehicle_model.dart';
 import '../../../core/config/app_config.dart';
 import '../../../global/services/auth/user_service.dart';
 
+class ConductorProfileSessionException implements Exception {
+  const ConductorProfileSessionException();
+}
+
 /// Servicio para gestiÃ³n de perfil de conductor
 /// 
 /// NOTA: Este servicio es redundante con ConductorRemoteDataSource.
@@ -18,12 +22,16 @@ class ConductorProfileService {
   /// Obtener perfil completo del conductor
   static Future<ConductorProfileModel?> getProfile(int conductorId) async {
     try {
-      final response = await http.get(
-        Uri.parse('$baseUrl/get_profile.php?conductor_id=$conductorId'),
-        headers: {'Accept': 'application/json'},
+      final response = await UserService.authorizedRequest(
+        (headers) => http.get(
+          Uri.parse('$baseUrl/get_profile.php?conductor_id=$conductorId'),
+          headers: {'Accept': 'application/json', ...headers},
+        ).timeout(AppConfig.connectionTimeout),
       );
 
-      print('Profile response (${response.statusCode}): ${response.body}');
+      if (response.statusCode == 401) {
+        throw const ConductorProfileSessionException();
+      }
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -32,6 +40,8 @@ class ConductorProfileService {
         }
       }
       return null;
+    } on ConductorProfileSessionException {
+      rethrow;
     } catch (e) {
       print('Error obteniendo perfil del conductor: $e');
       return null;
@@ -248,17 +258,17 @@ class ConductorProfileService {
   /// Obtener detalles de la empresa vinculada
   static Future<Map<String, dynamic>?> getCompanyDetails(int empresaId) async {
     try {
-      final response = await http.get(
-        Uri.parse('${AppConfig.baseUrl}/empresa/profile.php?id=$empresaId'),
-        headers: {'Accept': 'application/json'},
-      );
-
-      print('Company details response (${response.statusCode}): ${response.body}');
+      final response = await http.post(
+        Uri.parse('${AppConfig.baseUrl}/user/get_company_details.php'),
+        headers: {'Accept': 'application/json', 'Content-Type': 'application/json'},
+        body: jsonEncode({'empresa_id': empresaId}),
+      ).timeout(AppConfig.connectionTimeout);
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         if (data['success'] == true) {
-          return Map<String, dynamic>.from(data['data'] ?? data['empresa']);
+          final company = data['data'] ?? data['empresa'];
+          if (company is Map) return Map<String, dynamic>.from(company);
         }
       }
       return null;

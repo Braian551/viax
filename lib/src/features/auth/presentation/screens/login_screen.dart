@@ -1,4 +1,5 @@
-﻿// lib/src/features/auth/presentation/screens/login_screen.dart
+import 'package:viax/src/features/auth/presentation/widgets/email_link_flow.dart';
+// lib/src/features/auth/presentation/screens/login_screen.dart
 import 'package:flutter/material.dart';
 import 'package:viax/src/routes/route_names.dart';
 import 'package:viax/src/global/services/auth/role_change_realtime_service.dart';
@@ -44,6 +45,30 @@ class _LoginScreenState extends State<LoginScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _linkEmail() async {
+    final email = _emailController.text.trim();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      _showError('Escribe primero el correo de tu cuenta.');
+      return;
+    }
+    if (_isLoading) return;
+    setState(() => _isLoading = true);
+    String? password;
+    try {
+      password = await linkEmailFromLogin(context, email);
+    } on FormatException catch (e) {
+      if (mounted) _showError(e.message);
+    } catch (_) {
+      if (mounted) _showError('No pudimos vincular el correo.');
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+    if (mounted && password != null) {
+      _passwordController.text = password;
+      await _login();
+    }
   }
 
   Future<void> _login() async {
@@ -366,6 +391,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
 
+                    TextButton(
+                      onPressed: _isLoading ? null : _linkEmail,
+                      child: const Text('Configurar acceso con correo'),
+                    ),
                     const SizedBox(height: 30),
 
                     SizedBox(
