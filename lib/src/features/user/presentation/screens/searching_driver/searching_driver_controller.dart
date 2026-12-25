@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../../../../global/services/trip_status_navigation_service.dart';
+import '../../../../../core/realtime/realtime_service.dart';
 import '../../../../../routes/route_names.dart';
 import '../../../services/trip_request_service.dart';
 import 'searching_driver_state.dart';
+import 'search_experience.dart';
 
 class SearchingDriverEvent {
   final String type;
@@ -45,18 +47,6 @@ class SearchingDriverEvent {
   }
 }
 
-class _RadiusStage {
-  final int radiusKm;
-  final int waitSeconds;
-  final String label;
-
-  const _RadiusStage({
-    required this.radiusKm,
-    required this.waitSeconds,
-    required this.label,
-  });
-}
-
 class SearchingDriverController extends ChangeNotifier {
   SearchingDriverController({
     required this.solicitudId,
@@ -75,12 +65,7 @@ class SearchingDriverController extends ChangeNotifier {
       initialFlowState: initialFlowState,
     );
 
-    final initialNearbyHint = _resolveInitialNearbyDriverHint(
-      initialCompany?.id,
-    );
-    if (initialNearbyHint > 0) {
-      _state = _state.copyWith(nearbyDriverCount: initialNearbyHint);
-    }
+
   }
 
   final int solicitudId;
@@ -101,72 +86,50 @@ class SearchingDriverController extends ChangeNotifier {
       StreamController<SearchingDriverEvent>.broadcast();
   Stream<SearchingDriverEvent> get events => _events.stream;
 
-  Timer? _stageTimer;
+  Timer? _elapsedTimer;
   Timer? _pollTimer;
-  Timer? _dynamicMessageTimer;
   Timer? _backgroundRetryTimer;
+  RealtimeSubscription? _requestSubscription;
+  StreamSubscription<RealtimeEvent>? _eventSubscription;
+  StreamSubscription<WsConnectionState>? _connectionSubscription;
   bool _backgroundCancellationRequested = false;
   bool _statusRequestInFlight = false;
-  bool _stageTickInFlight = false;
   bool _tripClosed = false;
   bool _disposed = false;
-
-  /// Todos los conductores reales acumulados desde el backend durante la sesión.
-  final List<DriverPreview> _allRealDrivers = [];
-
-  /// Ultima firma entregada por backend (meta.signature).
+  DateTime _openedAt = DateTime.now();
   String _lastServerSignature = '';
-
-  /// Huella local del payload para detectar cambios aunque la firma se estanque.
   String _lastPayloadFingerprint = '';
 
-  static const List<_RadiusStage> _radiusStages = [
-    _RadiusStage(radiusKm: 2, waitSeconds: 70, label: 'Buscando cerca de ti'),
-    _RadiusStage(
-      radiusKm: 4,
-      waitSeconds: 60,
-      label: 'Ampliando búsqueda a 4 km',
-    ),
-    _RadiusStage(
-      radiusKm: 6,
-      waitSeconds: 60,
-      label: 'Ampliando búsqueda a 6 km',
-    ),
-    _RadiusStage(
-      radiusKm: 9,
-      waitSeconds: 90,
-      label: 'Buscando en área extendida',
-    ),
-  ];
-
-  static const int _totalMaxSeconds = 300;
   static const Duration _pollInterval = Duration(seconds: 3);
-  static const Duration _dynamicMessageInterval = Duration(seconds: 4);
   static const int _statusWaitSeconds = 3;
-  static const int _maxStoredDrivers = 8;
-  static const int _searchingMessageCount = 2;
 
   void start() {
     _stopTimers();
-
-    _stageTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_tripClosed || _disposed) return;
-      if (_state.flowState != SearchFlowState.searchingDriver) return;
-      if (_state.noDriverTerminal) return;
-      unawaited(_handleStageTick());
+    _openedAt = DateTime.now();
+    _elapsedTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (_disposed || _tripClosed || _state.noDriverTerminal) return;
+      final start = _state.experience?.startedAt;
+      final elapsed = start == null
+          ? DateTime.now().difference(_openedAt).inSeconds
+          : DateTime.now().millisecondsSinceEpoch ~/ 1000 - start;
+      final seconds = elapsed < 0 ? 0 : elapsed;
+      if (seconds != _state.totalSecondsElapsed) {
+        _setState(_state.copyWith(totalSecondsElapsed: seconds, elapsedSeconds: seconds));
+      }
     });
-
-    _startDynamicMessageTimer();
-
-    if (solicitudId <= 0) {
-      return;
-    }
-
-    _pollTimer = Timer.periodic(_pollInterval, (_) {
-      _pollTripStatus();
+    if (solicitudId <= 0) return;
+    final realtime = RealtimeService.instance;
+    _requestSubscription = realtime.subscribeToRequest(solicitudId);
+    _eventSubscription = _requestSubscription!.stream.listen((event) {
+      if (event.type == 'request.status_changed' || event.type == 'trip.assigned') {
+        unawaited(_pollTripStatus());
+      }
     });
-
-    _pollTripStatus();
+    _connectionSubscription = realtime.stateStream.listen((state) {
+      if (state == WsConnectionState.connected) unawaited(_pollTripStatus());
+    });
+    _pollTimer = Timer.periodic(_pollInterval, (_) => _pollTripStatus());
+    unawaited(_pollTripStatus());
   }
 
   void setFlowState(SearchFlowState flowState) {
@@ -175,144 +138,12 @@ class SearchingDriverController extends ChangeNotifier {
     _setState(_state.copyWith(flowState: flowState, dynamicMessageIndex: 0));
   }
 
-  void _startDynamicMessageTimer() {
-    _dynamicMessageTimer?.cancel();
-    _dynamicMessageTimer = Timer.periodic(_dynamicMessageInterval, (_) {
-      if (_disposed || _tripClosed) return;
-      if (_state.flowState != SearchFlowState.searchingDriver) return;
-      if (_state.noDriverTerminal) return;
-
-      final nextIndex =
-          (_state.dynamicMessageIndex + 1) % _searchingMessageCount;
-      _setState(_state.copyWith(dynamicMessageIndex: nextIndex));
-    });
-  }
-
-  Future<void> _handleStageTick() async {
-    if (_stageTickInFlight || _disposed || _tripClosed) {
-      return;
-    }
-
-    _stageTickInFlight = true;
-    try {
-      final nextTotalSeconds = _state.totalSecondsElapsed + 1;
-      final nextSecondsInStage = _state.secondsInStage + 1;
-
-      if (nextTotalSeconds >= _totalMaxSeconds) {
-        _setState(
-          _state.copyWith(
-            elapsedSeconds: nextTotalSeconds,
-            totalSecondsElapsed: nextTotalSeconds,
-            secondsInStage: nextSecondsInStage,
-          ),
-        );
-        await _handleSearchTimeout();
-        return;
-      }
-
-      final currentStage = _radiusStages[_state.currentStageIndex];
-      if (nextSecondsInStage >= currentStage.waitSeconds) {
-        final nextStageIndex = _state.currentStageIndex + 1;
-        if (nextStageIndex >= _radiusStages.length) {
-          _setState(
-            _state.copyWith(
-              elapsedSeconds: nextTotalSeconds,
-              totalSecondsElapsed: nextTotalSeconds,
-              secondsInStage: nextSecondsInStage,
-            ),
-          );
-          await _handleSearchTimeout();
-          return;
-        }
-
-        final nextStage = _radiusStages[nextStageIndex];
-        _setState(
-          _state.copyWith(
-            elapsedSeconds: nextTotalSeconds,
-            totalSecondsElapsed: nextTotalSeconds,
-            searchRadiusKm: nextStage.radiusKm.toDouble(),
-            currentRadiusKm: nextStage.radiusKm,
-            currentStageIndex: nextStageIndex,
-            secondsInStage: 0,
-            radiusLabel: nextStage.label,
-            dynamicMessageIndex: 0,
-          ),
-        );
-        await _syncRadiusWithBackend(nextStage.radiusKm);
-        return;
-      }
-
-      _setState(
-        _state.copyWith(
-          elapsedSeconds: nextTotalSeconds,
-          totalSecondsElapsed: nextTotalSeconds,
-          secondsInStage: nextSecondsInStage,
-        ),
-      );
-    } finally {
-      _stageTickInFlight = false;
-    }
-  }
-
-  Future<void> _syncRadiusWithBackend(int radiusKm) async {
-    if (_disposed || _tripClosed || solicitudId <= 0) {
-      return;
-    }
-
-    try {
-      await TripRequestService.updateTripSearchRadius(
-        solicitudId: solicitudId,
-        radiusKm: radiusKm,
-      );
-    } catch (_) {
-      // Ignorado: mantenemos la ampliación local aunque falle la sincronización.
-    }
-  }
-
-  Future<void> _handleSearchTimeout() async {
-    if (_disposed || _tripClosed) {
-      return;
-    }
-
-    _tripClosed = true;
-    _stopTimers();
-
-    _setState(
-      _state.copyWith(
-        noDriverTerminal: true,
-        dynamicMessageIndex: 0,
-        isCancelling: false,
-      ),
-    );
-
-    try {
-      await TripRequestService.cancelTripRequest(
-        solicitudId,
-        soloBusqueda: true,
-      );
-    } catch (_) {
-      // Ignorado: la UI igual debe cerrar la búsqueda localmente.
-    }
-
-    _emit(
-      SearchingDriverEvent.searchTimedOut(
-        'No encontramos conductor disponible',
-      ),
-    );
-  }
-
-  /// Agrega un conductor real a la lista si no está duplicado.
-  void _registerRealDriver(DriverPreview driver) {
-    final yaExiste = _allRealDrivers.any((d) => d.name == driver.name);
-    if (yaExiste) return;
-    if (_allRealDrivers.length >= _maxStoredDrivers) return;
-    _allRealDrivers.add(driver);
-  }
-
   Future<void> cancelSearch({bool background = false}) async {
     if (_disposed) return;
     if (background) _backgroundCancellationRequested = true;
-    if (_tripClosed && _state.noDriverTerminal) {
+    if (_state.noDriverTerminal) {
+      _tripClosed = true;
+      _stopTimers();
       _emit(SearchingDriverEvent.goHome());
       return;
     }
@@ -366,7 +197,10 @@ class SearchingDriverController extends ChangeNotifier {
       );
 
       if (_disposed || _tripClosed) return;
-      if (result['success'] != true || result['trip'] is! Map) return;
+      if (result['success'] != true || result['trip'] is! Map) {
+        if (!_state.isReconnecting) _setState(_state.copyWith(isReconnecting: true));
+        return;
+      }
 
       final trip = Map<String, dynamic>.from(result['trip'] as Map);
       final serverSignature = (result['meta']?['signature'] ?? '').toString();
@@ -377,9 +211,6 @@ class SearchingDriverController extends ChangeNotifier {
       final rawMatchingStatus =
           (trip['matching_status'] ?? result['meta']?['matching_status'])
               ?.toString();
-      final backendMatchingStatus = TripStatusNavigationService.normalizeStatus(
-        rawMatchingStatus,
-      );
       final matchingStatus = _normalizeMatchingStatus(
         rawMatchingStatus,
         normalizedEstado: estado,
@@ -394,57 +225,22 @@ class SearchingDriverController extends ChangeNotifier {
               ?.toString();
       final uiMessage = rawUiMessage?.trim() ?? '';
 
-      final driverCheckingRaw = trip['driver_checking'];
-      final driverChecking = driverCheckingRaw is Map
-          ? Map<String, dynamic>.from(driverCheckingRaw)
-          : null;
+      final experience = SearchExperience.fromJson(trip['search_experience']);
+      // Una respuesta anterior no puede reemplazar una versión más reciente.
+      if (experience != null && _state.experience != null &&
+          experience.startedAt == _state.experience!.startedAt &&
+          experience.version < _state.experience!.version) {
+        return;
+      }
+      final driverChecking = null;
       final assignedDriverRaw = trip['conductor'] ?? trip['driver'];
       final assignedDriver = assignedDriverRaw is Map
-          ? DriverPreview.fromDriverChecking(
-              Map<String, dynamic>.from(assignedDriverRaw),
-            )
+          ? DriverPreview.fromDriverChecking(Map<String, dynamic>.from(assignedDriverRaw))
           : null;
-
-      final backendNearbyCount =
-          _parseNullableInt(
-            trip['conductores_cerca'] ??
-                trip['nearby_count'] ??
-                result['conductores_cerca'],
-          ) ??
-          0;
-      final hasRecoverableRealtimeActivity =
-          driverChecking != null ||
-          backendNearbyCount > 0 ||
-          backendMatchingStatus == 'checking' ||
-          backendMatchingStatus == 'driver_viewing' ||
-          backendMatchingStatus == 'sending_request' ||
-          backendMatchingStatus == 'contacting_drivers';
       final noDriverTerminal =
-          !hasRecoverableRealtimeActivity &&
-          (TripStatusNavigationService.isNoDriverTerminalStatus(estado) ||
-              TripStatusNavigationService.isNoDriverTerminalStatus(
-                matchingStatus,
-              ));
-      final activeCheckingDriver = !noDriverTerminal && driverChecking != null
-          ? DriverPreview.fromDriverChecking(driverChecking)
-          : null;
-      final fallbackNearbyCount = _resolveFallbackNearbyDriverCount(
-        empresaId: empresaId,
-        searchMode: searchMode,
-      );
-      final hintedNearbyCount = backendNearbyCount > 0
-          ? backendNearbyCount
-          : (noDriverTerminal ? 0 : fallbackNearbyCount);
-      final nearbyCount = (!noDriverTerminal && activeCheckingDriver != null)
-          ? (hintedNearbyCount > 0 ? hintedNearbyCount : 1)
-          : hintedNearbyCount;
-
-      // Registrar conductor real en cada poll para no perder cambios de backend.
-      final prevDriverCount = _allRealDrivers.length;
-      if (activeCheckingDriver != null) {
-        _registerRealDriver(activeCheckingDriver);
-      }
-      final driversChanged = _allRealDrivers.length != prevDriverCount;
+          TripStatusNavigationService.isNoDriverTerminalStatus(estado) ||
+          TripStatusNavigationService.isNoDriverTerminalStatus(rawMatchingStatus);
+      final nearbyCount = experience?.candidateCount ?? 0;
 
       final decision = TripStatusNavigationService.resolveUserNavigation(
         trip: trip,
@@ -455,9 +251,7 @@ class SearchingDriverController extends ChangeNotifier {
       final nextFlowState = shouldShowDriverFound
           ? SearchFlowState.driverFound
           : SearchFlowState.searchingDriver;
-      final effectiveVisibleDriver = shouldShowDriverFound
-          ? (assignedDriver ?? activeCheckingDriver)
-          : (noDriverTerminal ? null : activeCheckingDriver);
+      final effectiveVisibleDriver = shouldShowDriverFound ? assignedDriver : null;
 
       final nextCompany = _resolveCurrentCompany(
         empresaId: empresaId,
@@ -476,7 +270,8 @@ class SearchingDriverController extends ChangeNotifier {
         (nextCompany?.id ?? 0).toString(),
         nextCompany?.name ?? '',
         _driverCheckingFingerprint(driverChecking),
-        _allRealDrivers.length.toString(),
+        experience?.fingerprint ?? '',
+        _state.isReconnecting ? 'reconnected' : '',
         nextFlowState.name,
         effectiveVisibleDriver?.name ?? '',
       ].join('|');
@@ -487,7 +282,6 @@ class SearchingDriverController extends ChangeNotifier {
       final shouldUpdateState =
           serverSignatureChanged ||
           payloadChanged ||
-          driversChanged ||
           effectiveVisibleDriver != _state.visibleDriver ||
           nextFlowState != _state.flowState;
 
@@ -498,10 +292,14 @@ class SearchingDriverController extends ChangeNotifier {
             matchingStatus: matchingStatus,
             uiMessage: uiMessage,
             visibleDriver: noDriverTerminal ? null : effectiveVisibleDriver,
-            hasRealDrivers:
-                _allRealDrivers.isNotEmpty ||
-                assignedDriver != null ||
-                activeCheckingDriver != null,
+            hasRealDrivers: nearbyCount > 0 || effectiveVisibleDriver != null,
+            experience: experience,
+            isReconnecting: false,
+            searchRadiusKm: experience?.radiusKm ?? 0,
+            currentRadiusKm: experience?.radiusKm?.round() ?? 0,
+            radiusLabel: experience?.radiusKm == null
+                ? 'Consultando disponibilidad'
+                : 'Radio actual: ${experience!.radiusKm!.toStringAsFixed(experience.radiusKm! % 1 == 0 ? 0 : 1)} km',
             nearbyDriverCount: nearbyCount,
             currentCompany: nextCompany,
             searchMode: searchMode,
@@ -667,95 +465,15 @@ class SearchingDriverController extends ChangeNotifier {
     return map;
   }
 
-  int _resolveInitialNearbyDriverHint(int? preferredCompanyId) {
-    if (companyCandidates.isEmpty) {
-      return 0;
-    }
-
-    if (preferredCompanyId != null && preferredCompanyId > 0) {
-      for (final company in companyCandidates) {
-        final companyId = _parseNullableInt(company['id']);
-        if (companyId == preferredCompanyId) {
-          return _extractCandidateNearbyCount(company);
-        }
-      }
-    }
-
-    var maxNearby = 0;
-    for (final company in companyCandidates) {
-      final count = _extractCandidateNearbyCount(company);
-      if (count > maxNearby) {
-        maxNearby = count;
-      }
-    }
-    return maxNearby;
-  }
-
-  int _resolveFallbackNearbyDriverCount({
-    required int? empresaId,
-    required String searchMode,
-  }) {
-    if (companyCandidates.isEmpty) {
-      return 0;
-    }
-
-    if (empresaId != null && empresaId > 0) {
-      for (final company in companyCandidates) {
-        final companyId = _parseNullableInt(company['id']);
-        if (companyId == empresaId) {
-          return _extractCandidateNearbyCount(company);
-        }
-      }
-    }
-
-    if (searchMode == 'empresa' && initialEmpresaId != null) {
-      for (final company in companyCandidates) {
-        final companyId = _parseNullableInt(company['id']);
-        if (companyId == initialEmpresaId) {
-          return _extractCandidateNearbyCount(company);
-        }
-      }
-    }
-
-    var maxNearby = 0;
-    for (final company in companyCandidates) {
-      final count = _extractCandidateNearbyCount(company);
-      if (count > maxNearby) {
-        maxNearby = count;
-      }
-    }
-    return maxNearby;
-  }
-
-  int _extractCandidateNearbyCount(Map<String, dynamic> company) {
-    final rawCount =
-        company['conductores_cerca'] ??
-        company['conductores'] ??
-        company['conductores_cercanos'] ??
-        company['total_conductores_cerca'] ??
-        company['nearby_count'] ??
-        company['drivers_nearby'];
-
-    final parsed = _parseNullableInt(rawCount) ?? 0;
-    return parsed < 0 ? 0 : parsed;
-  }
-
   CompanyPreview? _resolveInitialCompany() {
-    if (initialEmpresaId != null && initialEmpresaId! > 0) {
-      final known = _companyById[initialEmpresaId!];
-      if (known != null) {
-        return known;
-      }
-
-      final name = (initialCompanyName ?? '').trim();
-      return CompanyPreview(
-        id: initialEmpresaId!,
-        name: name.isEmpty ? 'Empresa' : name,
-        logoUrl: (initialCompanyLogoUrl ?? '').trim(),
-      );
-    }
-
-    return null;
+    final id = initialEmpresaId;
+    if (id == null || id <= 0) return null;
+    final name = (initialCompanyName ?? '').trim();
+    return _companyById[id] ?? CompanyPreview(
+      id: id,
+      name: name.isEmpty ? 'Empresa' : name,
+      logoUrl: (initialCompanyLogoUrl ?? '').trim(),
+    );
   }
 
   int? _parseNullableInt(dynamic value) {
@@ -783,9 +501,12 @@ class SearchingDriverController extends ChangeNotifier {
   }
 
   void _stopTimers() {
-    _stageTimer?.cancel();
+    _elapsedTimer?.cancel();
+    _eventSubscription?.cancel();
+    _connectionSubscription?.cancel();
+    _requestSubscription?.cancel();
+    _requestSubscription = null;
     _pollTimer?.cancel();
-    _dynamicMessageTimer?.cancel();
     _backgroundRetryTimer?.cancel();
   }
 

@@ -42,7 +42,7 @@ class ConductorSearchingPassengersScreen extends StatefulWidget {
 }
 
 class _ConductorSearchingPassengersScreenState
-    extends State<ConductorSearchingPassengersScreen> {
+    extends State<ConductorSearchingPassengersScreen> with WidgetsBindingObserver {
   final MapController _mapController = MapController();
   final GlobalKey _requestPanelKey = GlobalKey();
 
@@ -55,20 +55,64 @@ class _ConductorSearchingPassengersScreenState
   bool _preloadAttempted = false;
   bool _routeUnavailable = false;
   int _panelRevision = 0;
+  Timer? _viewRetry;
+  bool _viewConfirmed = false;
+  bool _viewInFlight = false;
+  int _viewAttempts = 0;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _selectedRequest = TripRequestView.fromMap(widget.solicitud);
     _currentLocation = widget.initialDriverLocation;
 
     _startLocationTracking();
     _playNotificationSound();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _fetchRouteToClient());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _confirmVisibleOffer();
+      _fetchRouteToClient();
+    });
+  }
+
+  void _confirmVisibleOffer() {
+    if (!mounted || _viewConfirmed || _viewInFlight || _viewAttempts >= 3) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        ModalRoute.of(context)?.isCurrent != true) return;
+    final offerId = widget.solicitud['offer_id']?.toString();
+    final requestId = _selectedRequest?.id ?? 0;
+    if (offerId == null || offerId.isEmpty || requestId <= 0) return;
+    _viewInFlight = true;
+    _viewAttempts++;
+    unawaited(() async {
+      try {
+        _viewConfirmed = await TripRequestSearchService.markOfferViewed(
+          conductorId: widget.conductorId,
+          requestId: requestId,
+          offerId: offerId,
+        );
+      } catch (_) {
+        // Reintentar solo mientras la tarjeta siga visible.
+      } finally {
+        _viewInFlight = false;
+        if (mounted && !_viewConfirmed && _viewAttempts < 3) {
+          _viewRetry = Timer(const Duration(seconds: 2), _confirmVisibleOffer);
+        }
+      }
+    }());
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _confirmVisibleOffer());
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _viewRetry?.cancel();
     _positionStream?.cancel();
     SoundService.stopSound();
     super.dispose();

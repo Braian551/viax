@@ -19,6 +19,7 @@ class SearchFlowSheet extends StatefulWidget {
   final String paymentLabel;
   final VoidCallback onCancel;
   final VoidCallback? onFareSelected;
+  final VoidCallback? onReviewServices;
 
   const SearchFlowSheet({
     super.key,
@@ -34,6 +35,7 @@ class SearchFlowSheet extends StatefulWidget {
     required this.sheetController,
     this.priceLabel,
     this.onFareSelected,
+    this.onReviewServices,
   });
 
   @override
@@ -46,7 +48,9 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
     if (!controller.isAttached) return;
     controller.animateTo(
       SearchSheetExtent.expanded,
-      duration: const Duration(milliseconds: 320),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? const Duration(milliseconds: 1)
+          : const Duration(milliseconds: 320),
       curve: Curves.easeInOut,
     );
   }
@@ -142,6 +146,16 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                         currentMessageIndex: widget.state.dynamicMessageIndex,
                         onExpand: showDetails ? null : _expandSheet,
                       ),
+                    if (!isExpanded && widget.state.flowState == SearchFlowState.searchingDriver &&
+                        !widget.state.noDriverTerminal)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4, bottom: 4),
+                        child: MediaQuery.disableAnimationsOf(context)
+                            ? LinearProgressIndicator(value: 0, minHeight: 2,
+                                backgroundColor: colorScheme.primary.withValues(alpha: 0.12))
+                            : LinearProgressIndicator(minHeight: 2,
+                                backgroundColor: colorScheme.primary.withValues(alpha: 0.12)),
+                      ),
                     // Evitar animar la altura mientras el dedo controla el panel.
                     if (showDetails)
                       Padding(
@@ -155,6 +169,7 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                           paymentLabel: widget.paymentLabel,
                           onCancel: widget.onCancel,
                           onFareSelected: widget.onFareSelected,
+                          onReviewServices: widget.onReviewServices,
                         ),
                       ),
                   ],
@@ -185,14 +200,8 @@ class _ExpandedSheetHeader extends StatelessWidget {
     final colors = theme.colorScheme;
     final searching = state.flowState == SearchFlowState.searchingDriver;
     final message = messages.isEmpty ? null : messages.first;
-    final title = searching
-        ? (state.noDriverTerminal
-              ? 'Sin conductores disponibles'
-              : 'Buscando conductor')
-        : (message?.title ?? 'Detalles del viaje');
-    final subtitle = searching
-        ? (state.noDriverTerminal ? 'La búsqueda terminó' : state.radiusLabel)
-        : (message?.subtitle ?? '');
+    final title = message?.title ?? 'Detalles del viaje';
+    final subtitle = message?.subtitle ?? '';
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,

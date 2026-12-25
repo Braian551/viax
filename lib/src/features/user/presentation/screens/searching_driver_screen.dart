@@ -18,6 +18,7 @@ import 'searching_driver/searching_driver_controller.dart';
 import 'searching_driver/searching_driver_state.dart';
 import 'searching_driver/widgets/dynamic_status_header.dart';
 import 'searching_driver/widgets/search_flow_sheet.dart';
+import 'searching_driver/widgets/matching_activity_indicator.dart';
 
 class SearchingDriverScreen extends StatefulWidget {
   final dynamic solicitudId;
@@ -128,9 +129,9 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // `inactive` también ocurre al abrir permisos o el centro de notificaciones.
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
-      unawaited(_controller.cancelSearch(background: true));
+    // Al volver, consultar la solicitud vigente sin cancelar al abrir otra app.
+    if (state == AppLifecycleState.resumed) {
+      _controller.start();
     }
   }
 
@@ -166,11 +167,15 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
         final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
         if (!isCurrentRoute) return;
 
-        Navigator.pushReplacementNamed(
-          context,
-          decision.routeName,
-          arguments: decision.arguments,
-        );
+        if (decision.routeName == RouteNames.userTripAccepted &&
+            !MediaQuery.disableAnimationsOf(context)) {
+          unawaited(Future<void>.delayed(const Duration(milliseconds: 650), () {
+            if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+            Navigator.pushReplacementNamed(context, decision.routeName, arguments: decision.arguments);
+          }));
+        } else {
+          Navigator.pushReplacementNamed(context, decision.routeName, arguments: decision.arguments);
+        }
         break;
 
       case 'cancelled_by_system':
@@ -458,198 +463,35 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
     return '${points.length}|${first.latitude.toStringAsFixed(5)},${first.longitude.toStringAsFixed(5)}|${last.latitude.toStringAsFixed(5)},${last.longitude.toStringAsFixed(5)}';
   }
 
-  String _estimatedAssignmentTime(SearchingDriverState state) {
-    final now = DateTime.now();
-    final estimatedMinutes = math.max(
-      2,
-      state.visibleDriver?.etaMinutes ?? (state.currentRadiusKm + 1),
-    );
-    final eta = now.add(Duration(minutes: estimatedMinutes));
-    final hour = eta.hour.toString().padLeft(2, '0');
-    final minute = eta.minute.toString().padLeft(2, '0');
-    return '$hour:$minute';
-  }
-
-  int _effectiveNearbyDriverCount(SearchingDriverState state) {
-    return math.max(
-      state.nearbyDriverCount,
-      state.visibleDriver != null ? 1 : 0,
-    );
-  }
-
-  String _driverCountLabel(int count) {
-    return count == 1
-        ? '1 conductor cerca de ti'
-        : '$count conductores cerca de ti';
-  }
-
-  String _watchingDriversSubtitle(SearchingDriverState state) {
-    final watchingCount = _effectiveNearbyDriverCount(state);
-    final companyName = state.currentCompany?.name.trim() ?? '';
-    final companySuffix = companyName.isEmpty ? '' : ' · $companyName';
-    final backendUiMessage = state.uiMessage.trim();
-
-    if (backendUiMessage.isNotEmpty && state.visibleDriver == null) {
-      return backendUiMessage;
-    }
-
-    if (state.visibleDriver != null) {
-      if (watchingCount > 1) {
-        return '${_driverCountLabel(watchingCount)}$companySuffix';
-      }
-      final etaMinutes = math.max(1, state.visibleDriver!.etaMinutes);
-      return 'Tiempo estimado de respuesta: $etaMinutes min$companySuffix';
-    }
-
-    if (watchingCount > 0) {
-      return '${_driverCountLabel(watchingCount)}$companySuffix';
-    }
-
-    if (state.matchingStatus == 'contacting_drivers') {
-      return 'Estamos esperando la primera respuesta disponible$companySuffix';
-    }
-
-    return 'Seguimos revisando disponibilidad en tu zona$companySuffix';
-  }
-
   List<FlowHeaderMessage> _buildHeaderMessages(SearchingDriverState state) {
     switch (state.flowState) {
       case SearchFlowState.confirmingDestination:
-        return const [
-          FlowHeaderMessage(
-            title: 'Confirma tu destino',
-            subtitle: 'Revisa la ruta antes de solicitar conductor',
-          ),
-        ];
+        return const [FlowHeaderMessage(title: 'Confirma tu destino', subtitle: 'Revisa la ruta antes de solicitar conductor')];
       case SearchFlowState.selectingFare:
-        return const [
-          FlowHeaderMessage(
-            title: 'Elige tu tarifa',
-            subtitle: 'Compara servicio, pago y tiempo estimado',
-          ),
-        ];
+        return const [FlowHeaderMessage(title: 'Elige tu tarifa', subtitle: 'Compara servicio, pago y tiempo estimado')];
       case SearchFlowState.driverFound:
-        return [
-          FlowHeaderMessage(
-            title: 'Conductor asignado',
-            subtitle: state.visibleDriver != null
-                ? '${state.visibleDriver!.name} ya va hacia ti'
-                : 'Tu conductor ya respondio a la solicitud',
-          ),
-        ];
+        return const [FlowHeaderMessage(title: '¡Encontramos tu conductor!', subtitle: 'Tu viaje ha sido asignado')];
       case SearchFlowState.searchingDriver:
+        final experience = state.experience;
         if (state.noDriverTerminal) {
-          return const [
-            FlowHeaderMessage(
-              title: 'Sin conductores disponibles',
-              subtitle: 'Puedes cerrar la busqueda o intentarlo nuevamente',
-            ),
-          ];
+          return const [FlowHeaderMessage(title: 'No encontramos conductores por ahora', subtitle: 'La búsqueda ha finalizado')];
         }
-
-        final backendUiMessage = state.uiMessage.trim();
-        if (backendUiMessage.isNotEmpty && state.visibleDriver == null) {
-          final nearbyDrivers = _effectiveNearbyDriverCount(state);
-          return [
-            FlowHeaderMessage(
-              title: backendUiMessage,
-              subtitle: nearbyDrivers > 0
-                  ? _driverCountLabel(nearbyDrivers)
-                  : _watchingDriversSubtitle(state),
-            ),
-            FlowHeaderMessage(
-              title: state.radiusLabel,
-              subtitle: 'Radio actual: ${state.currentRadiusKm} km',
-            ),
-          ];
+        if (state.isReconnecting) {
+          return const [FlowHeaderMessage(title: 'Reconectando', subtitle: 'Consultando el estado de tu solicitud')];
         }
-
-        if (state.visibleDriver != null) {
-          return [
-            FlowHeaderMessage(
-              title: '${state.visibleDriver!.name} esta revisando tu solicitud',
-              subtitle: _watchingDriversSubtitle(state),
-            ),
-            FlowHeaderMessage(
-              title: state.radiusLabel,
-              subtitle: 'Radio actual: ${state.currentRadiusKm} km',
-            ),
-          ];
-        }
-
-        final nearbyDrivers = _effectiveNearbyDriverCount(state);
-        if (nearbyDrivers > 0) {
-          return [
-            FlowHeaderMessage(
-              title: _driverCountLabel(nearbyDrivers),
-              subtitle: _watchingDriversSubtitle(state),
-            ),
-            FlowHeaderMessage(
-              title: state.radiusLabel,
-              subtitle: 'Radio actual: ${state.currentRadiusKm} km',
-            ),
-          ];
-        }
-
-        if (state.matchingStatus == 'contacting_drivers') {
-          return [
-            FlowHeaderMessage(
-              title: 'Enviando tu solicitud a conductores',
-              subtitle: _watchingDriversSubtitle(state),
-            ),
-            FlowHeaderMessage(
-              title: state.radiusLabel,
-              subtitle: 'Radio actual: ${state.currentRadiusKm} km',
-            ),
-          ];
-        }
-
-        switch (state.currentStageIndex) {
-          case 0:
-            return [
-              FlowHeaderMessage(
-                title: 'Revisando conductores cerca...',
-                subtitle: _watchingDriversSubtitle(state),
-              ),
-              FlowHeaderMessage(
-                title: state.radiusLabel,
-                subtitle: 'Radio actual: ${state.currentRadiusKm} km',
-              ),
-            ];
-          case 1:
-            return [
-              const FlowHeaderMessage(
-                title: 'Ampliando búsqueda a 4 km',
-                subtitle: 'Buscando más conductores',
-              ),
-              FlowHeaderMessage(
-                title: state.radiusLabel,
-                subtitle: 'Radio actual: ${state.currentRadiusKm} km',
-              ),
-            ];
-          case 2:
-            return [
-              const FlowHeaderMessage(
-                title: 'Búsqueda en radio extendido',
-                subtitle: 'Casi encontramos tu conductor',
-              ),
-              FlowHeaderMessage(
-                title: state.radiusLabel,
-                subtitle: 'Radio actual: ${state.currentRadiusKm} km',
-              ),
-            ];
+        switch (experience?.phase) {
+          case 'offers_viewed':
+            return const [FlowHeaderMessage(title: 'Un conductor ha visto tu solicitud', subtitle: 'Esperando una respuesta')];
+          case 'offers_dispatched':
+            return const [FlowHeaderMessage(title: 'Solicitud enviada', subtitle: 'Esperando respuesta de un conductor')];
+          case 'candidates_found':
+            return const [FlowHeaderMessage(title: 'Encontramos conductores cerca', subtitle: 'Preparando tu solicitud')];
+          case 'expanding_search':
+            return const [FlowHeaderMessage(title: 'Buscando en una zona más amplia', subtitle: 'Consultando disponibilidad')];
+          case 'limited_availability':
+            return const [FlowHeaderMessage(title: 'Disponibilidad limitada', subtitle: 'Seguimos buscando para ti')];
           default:
-            return [
-              FlowHeaderMessage(
-                title: 'Área de búsqueda máxima',
-                subtitle:
-                    'Asignación estimada: ${_estimatedAssignmentTime(state)}',
-              ),
-              FlowHeaderMessage(
-                title: state.radiusLabel,
-                subtitle: 'Radio actual: ${state.currentRadiusKm} km',
-              ),
-            ];
+            return const [FlowHeaderMessage(title: 'Buscando tu conductor', subtitle: 'Consultando disponibilidad cerca de ti')];
         }
     }
   }
@@ -725,10 +567,6 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
     final points = routePoints.length > 1
         ? List<LatLng>.from(routePoints)
         : <LatLng>[_origin, _destination];
-    final driverPoint = _driverPoint(state);
-    if (driverPoint != null) {
-      points.add(driverPoint);
-    }
     return LatLngBounds.fromPoints(points);
   }
 
@@ -739,26 +577,8 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
     );
   }
 
-  LatLng? _driverPoint(SearchingDriverState state) {
-    if (state.visibleDriver == null) return null;
-
-    final distanceMeters = state.flowState == SearchFlowState.driverFound
-        ? math.max(420.0, (state.visibleDriver!.etaMinutes * 180).toDouble())
-        : state.currentRadiusKm * 1000 * 0.36;
-    final angle = state.flowState == SearchFlowState.driverFound
-        ? math.pi * 0.78
-        : (state.totalSecondsElapsed * 0.22) + (math.pi / 6);
-
-    final latOffset = (distanceMeters / 111000) * math.cos(angle);
-    final lngOffset =
-        (distanceMeters /
-            (111000 * math.cos(_origin.latitude * math.pi / 180))) *
-        math.sin(angle);
-
-    return LatLng(_origin.latitude + latOffset, _origin.longitude + lngOffset);
-  }
-
-  List<Polyline> _buildPolylines(SearchingDriverState state) {
+  List<Polyline> _buildPolylines(SearchingDriverState state, double zoom) {
+    final routeWidth = (2.0 + (zoom - 10) * 0.35).clamp(1.8, 5.0).toDouble();
     final polylines = <Polyline>[];
     final routePoints = _plannedRoute?.geometry ?? const <LatLng>[];
 
@@ -766,7 +586,7 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       polylines.add(
         Polyline(
           points: routePoints,
-          strokeWidth: 12,
+          strokeWidth: routeWidth + 2,
           color: Colors.black.withValues(alpha: 0.20),
           borderStrokeWidth: 0,
         ),
@@ -774,7 +594,7 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       polylines.add(
         Polyline(
           points: routePoints,
-          strokeWidth: 7,
+          strokeWidth: routeWidth,
           color: AppColors.primary,
           borderStrokeWidth: 0,
           gradientColors: const [
@@ -786,105 +606,22 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       );
     }
 
-    final driverPoint = _driverPoint(state);
-    if (state.flowState == SearchFlowState.driverFound && driverPoint != null) {
-      polylines.add(
-        Polyline(
-          points: [driverPoint, _origin],
-          strokeWidth: 10,
-          color: Colors.black.withValues(alpha: 0.16),
-          borderStrokeWidth: 0,
-        ),
-      );
-      polylines.add(
-        Polyline(
-          points: [driverPoint, _origin],
-          strokeWidth: 5,
-          color: const Color(0xFF1FAA6D),
-        ),
-      );
-    }
-
     return polylines;
   }
 
-  Color _searchCircleFillColor(SearchingDriverState state) {
-    switch (state.currentRadiusKm) {
-      case 2:
-        return const Color(0xFF2B7FFF).withValues(alpha: 0.08);
-      case 4:
-        return const Color(0xFF2B7FFF).withValues(alpha: 0.06);
-      case 6:
-        return const Color(0xFFFF9B3D).withValues(alpha: 0.05);
-      default:
-        return const Color(0xFFFF8C2C).withValues(alpha: 0.07);
-    }
-  }
-
-  Color _searchCircleBorderColor(SearchingDriverState state) {
-    switch (state.currentRadiusKm) {
-      case 2:
-        return const Color(0xFF2B7FFF).withValues(alpha: 0.24);
-      case 4:
-        return const Color(0xFF2B7FFF).withValues(alpha: 0.18);
-      case 6:
-        return const Color(0xFFFF9B3D).withValues(alpha: 0.22);
-      default:
-        return const Color(0xFFFF8C2C).withValues(alpha: 0.28);
-    }
-  }
-
-  List<CircleMarker> _buildCircles(
-    SearchingDriverState state,
-    double animatedRadiusKm,
-  ) {
-    final circles = <CircleMarker>[];
-
-    if (state.flowState == SearchFlowState.searchingDriver) {
-      final pulseFactor =
-          0.88 + (0.12 * ((math.sin(state.totalSecondsElapsed * 0.9) + 1) / 2));
-      circles.add(
-        CircleMarker(
-          point: _origin,
-          radius: animatedRadiusKm * 1000 * pulseFactor,
-          useRadiusInMeter: true,
-          color: _searchCircleFillColor(state),
-          borderColor: _searchCircleBorderColor(state),
-          borderStrokeWidth: 2,
-        ),
-      );
-    }
-
-    if (state.flowState == SearchFlowState.selectingFare) {
-      circles.add(
-        CircleMarker(
-          point: _origin,
-          radius: 18,
-          color: const Color(0xFFFF9B3D).withValues(alpha: 0.18),
-          borderColor: const Color(0xFFFF9B3D).withValues(alpha: 0.40),
-          borderStrokeWidth: 2,
-        ),
-      );
-    }
-
-    return circles;
-  }
-
   Widget _buildCircleLayer(SearchingDriverState state) {
-    if (state.flowState != SearchFlowState.searchingDriver) {
-      return CircleLayer(
-        circles: _buildCircles(state, state.currentRadiusKm.toDouble()),
-      );
-    }
-
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(end: state.currentRadiusKm.toDouble()),
-      duration: const Duration(milliseconds: 800),
-      curve: Curves.easeOut,
-      builder: (context, animatedRadiusKm, _) {
-        return CircleLayer(circles: _buildCircles(state, animatedRadiusKm));
-      },
-    );
+    final radius = state.experience?.radiusKm;
+    return CircleLayer(circles: [
+      if (state.flowState == SearchFlowState.searchingDriver && radius != null && radius > 0)
+        CircleMarker(
+          point: _origin,
+          radius: radius * 1000,
+          useRadiusInMeter: true,
+          color: AppColors.primary.withValues(alpha: 0.025),
+          borderColor: AppColors.primary.withValues(alpha: 0.20),
+          borderStrokeWidth: 1.5,
+        ),
+    ]);
   }
 
   List<Marker> _buildMarkers(SearchingDriverState state) {
@@ -903,72 +640,6 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
         child: const _DestinationMapMarker(),
       ),
     ];
-
-    if (state.flowState == SearchFlowState.searchingDriver) {
-      markers.addAll(_buildNearbyDriverDots(state));
-    }
-
-    final driverPoint = _driverPoint(state);
-    if (state.flowState == SearchFlowState.driverFound && driverPoint != null) {
-      markers.add(
-        Marker(
-          point: driverPoint,
-          width: 62,
-          height: 62,
-          child: _DriverMapMarker(driver: state.visibleDriver),
-        ),
-      );
-    }
-
-    return markers;
-  }
-
-  List<Marker> _buildNearbyDriverDots(SearchingDriverState state) {
-    final markers = <Marker>[];
-    final count = math.min(
-      math.max(state.nearbyDriverCount, state.visibleDriver != null ? 1 : 0),
-      4,
-    );
-
-    if (count == 0) {
-      return markers;
-    }
-
-    for (var index = 0; index < count; index++) {
-      final distanceMeters =
-          state.currentRadiusKm * 1000 * (0.20 + (index * 0.06));
-      final angle =
-          (state.totalSecondsElapsed * 0.28) + ((2 * math.pi * index) / count);
-      final latOffset = (distanceMeters / 111000) * math.cos(angle);
-      final lngOffset =
-          (distanceMeters /
-              (111000 * math.cos(_origin.latitude * math.pi / 180))) *
-          math.sin(angle);
-
-      markers.add(
-        Marker(
-          point: LatLng(
-            _origin.latitude + latOffset,
-            _origin.longitude + lngOffset,
-          ),
-          width: 18,
-          height: 18,
-          child: Container(
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.95),
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 2),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.primary.withValues(alpha: 0.22),
-                  blurRadius: 8,
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
 
     return markers;
   }
@@ -1014,7 +685,9 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       case SearchFlowState.driverFound:
         return _DriverAssignedStatusAvatar(driver: state.visibleDriver);
       case SearchFlowState.searchingDriver:
-        return const _PulsingBroadcastIcon();
+        return state.noDriverTerminal
+            ? const _StaticStatusIcon(icon: Icons.search_off_rounded, color: AppColors.primary)
+            : MatchingActivityIndicator(candidates: state.experience?.candidateCount);
     }
   }
 
@@ -1095,8 +768,10 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                                 onTileError(error, stackTrace);
                               },
                             ),
-                            PolylineLayer(polylines: _buildPolylines(state)),
                             _buildCircleLayer(state),
+                            Builder(builder: (context) => PolylineLayer(
+                              polylines: _buildPolylines(state, MapCamera.of(context).zoom),
+                            )),
                             MarkerLayer(markers: _buildMarkers(state)),
                           ],
                         );
@@ -1226,6 +901,14 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                   paymentLabel: widget.paymentLabel,
                   onCancel: _showCancelDialog,
                   onFareSelected: _handleFareSelected,
+                  onReviewServices: () {
+                    unawaited(PendingSearchRecoveryService.clear(widget.solicitudIdAsInt));
+                    if (Navigator.of(context).canPop()) {
+                      Navigator.of(context).pop();
+                    } else {
+                      Navigator.of(context).pushNamedAndRemoveUntil(RouteNames.home, (_) => false);
+                    }
+                  },
                 ),
               ],
             ),
@@ -1613,7 +1296,7 @@ class _OriginMapMarkerState extends State<_OriginMapMarker>
     _controller = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1500),
-    )..repeat(reverse: true);
+    );
     _pulse = Tween<double>(
       begin: 1.0,
       end: 1.18,
@@ -1622,6 +1305,16 @@ class _OriginMapMarkerState extends State<_OriginMapMarker>
       begin: 0.98,
       end: 1.04,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
   }
 
   @override
@@ -1745,36 +1438,6 @@ class _DestinationMapMarker extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _DriverMapMarker extends StatelessWidget {
-  final DriverPreview? driver;
-
-  const _DriverMapMarker({required this.driver});
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1FAA6D).withValues(alpha: 0.18),
-        shape: BoxShape.circle,
-      ),
-      child: CircleAvatar(
-        backgroundColor: colorScheme.surface,
-        backgroundImage: driver?.photoUrl != null
-            ? NetworkImage(driver!.photoUrl!)
-            : null,
-        child: driver?.photoUrl == null
-            ? const Icon(
-                Icons.directions_car_filled_rounded,
-                color: Color(0xFF1FAA6D),
-              )
-            : null,
-      ),
     );
   }
 }

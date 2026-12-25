@@ -30,6 +30,7 @@ class ExpandedSheetContent extends StatelessWidget {
   final String paymentLabel;
   final VoidCallback onCancel;
   final VoidCallback? onFareSelected;
+  final VoidCallback? onReviewServices;
 
   const ExpandedSheetContent({
     super.key,
@@ -41,29 +42,20 @@ class ExpandedSheetContent extends StatelessWidget {
     required this.onCancel,
     this.priceLabel,
     this.onFareSelected,
+    this.onReviewServices,
   });
 
   @override
   Widget build(BuildContext context) {
-    final message = state.uiMessage.trim();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (state.flowState == SearchFlowState.searchingDriver) ...[
           _SearchMetrics(state: state),
-          if (message.isNotEmpty && message != state.radiusLabel) ...[
-            const SizedBox(height: 12),
-            Text(
-              message,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
           const SizedBox(height: 20),
         ],
-        if (state.visibleDriver != null) ...[
+        if (state.flowState == SearchFlowState.driverFound && state.visibleDriver != null) ...[
           _DriverPreviewCard(driver: state.visibleDriver!),
           const SizedBox(height: 16),
         ],
@@ -87,6 +79,16 @@ class ExpandedSheetContent extends StatelessWidget {
             child: FilledButton(
               onPressed: onFareSelected,
               child: const Text('Confirmar servicio'),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (state.noDriverTerminal && onReviewServices != null) ...[
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: onReviewServices,
+              child: const Text('Volver a elegir servicio'),
             ),
           ),
           const SizedBox(height: 8),
@@ -135,21 +137,21 @@ class _SearchMetrics extends StatelessWidget {
       spacing: 8,
       runSpacing: 8,
       children: [
-        _MetricPill(
-          icon: Icons.radar_rounded,
-          label: 'Radio · ' + state.currentRadiusKm.toString() + ' km',
-        ),
-        _MetricPill(
-          icon: Icons.schedule_rounded,
-          label: 'Tiempo · ' + minutes + ':' + remainder,
-        ),
-        if (state.nearbyDriverCount > 0)
+        if (state.experience?.radiusKm != null)
           _MetricPill(
-            icon: Icons.people_outline_rounded,
-            label: state.nearbyDriverCount == 1
-                ? '1 conductor cerca'
-                : state.nearbyDriverCount.toString() + ' conductores cerca',
+            icon: Icons.radar_rounded,
+            label: 'Radio · ${state.experience!.radiusKm!.toStringAsFixed(state.experience!.radiusKm! % 1 == 0 ? 0 : 1)} km',
           ),
+        _MetricPill(icon: Icons.schedule_rounded, label: 'Tiempo · $minutes:$remainder'),
+        if ((state.experience?.round ?? 0) > 0)
+          _MetricPill(icon: Icons.refresh_rounded, label: 'Ronda · ${state.experience!.round}'),
+        if ((state.experience?.candidateCount ?? 0) > 0)
+          _MetricPill(icon: Icons.people_outline_rounded,
+            label: '${state.experience!.candidateCount} candidatos elegibles'),
+        if ((state.experience?.offersSent ?? 0) > 0)
+          _MetricPill(icon: Icons.send_outlined, label: '${state.experience!.offersSent} ofertas enviadas'),
+        if ((state.experience?.offersViewed ?? 0) > 0)
+          _MetricPill(icon: Icons.visibility_outlined, label: '${state.experience!.offersViewed} aperturas'),
       ],
     );
   }

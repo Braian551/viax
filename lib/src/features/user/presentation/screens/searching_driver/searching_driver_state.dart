@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'search_experience.dart';
+
 enum SearchFlowState {
   confirmingDestination,
   selectingFare,
@@ -127,6 +129,8 @@ class SearchingDriverState {
   final bool isCancelling;
   final bool noDriverTerminal;
   final int dynamicMessageIndex;
+  final SearchExperience? experience;
+  final bool isReconnecting;
 
   const SearchingDriverState({
     required this.flowState,
@@ -147,6 +151,8 @@ class SearchingDriverState {
     required this.isCancelling,
     required this.noDriverTerminal,
     required this.dynamicMessageIndex,
+    this.experience,
+    this.isReconnecting = false,
   });
 
   static const Object _sentinel = Object();
@@ -157,8 +163,8 @@ class SearchingDriverState {
   }) {
     return SearchingDriverState(
       flowState: initialFlowState,
-      searchRadiusKm: 2.0,
-      currentRadiusKm: 2,
+      searchRadiusKm: 0,
+      currentRadiusKm: 0,
       currentStageIndex: 0,
       secondsInStage: 0,
       radiusLabel: 'Buscando cerca de ti',
@@ -196,6 +202,8 @@ class SearchingDriverState {
     bool? isCancelling,
     bool? noDriverTerminal,
     int? dynamicMessageIndex,
+    Object? experience = _sentinel,
+    bool? isReconnecting,
   }) {
     return SearchingDriverState(
       flowState: flowState ?? this.flowState,
@@ -220,6 +228,8 @@ class SearchingDriverState {
       isCancelling: isCancelling ?? this.isCancelling,
       noDriverTerminal: noDriverTerminal ?? this.noDriverTerminal,
       dynamicMessageIndex: dynamicMessageIndex ?? this.dynamicMessageIndex,
+      experience: identical(experience, _sentinel) ? this.experience : experience as SearchExperience?,
+      isReconnecting: isReconnecting ?? this.isReconnecting,
     );
   }
 }

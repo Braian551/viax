@@ -77,6 +77,23 @@ class TripRequestSearchService {
     print('Cache de solicitudes procesadas limpiado');
   }
 
+  /// Confirma la apertura de una oferta vigente desde su tarjeta visible.
+  static Future<bool> markOfferViewed({
+    required int conductorId,
+    required int requestId,
+    required String offerId,
+  }) async {
+    final response = await _postWithFallback(
+      path: '/conductor/mark_trip_offer_viewed.php',
+      body: {
+        'conductor_id': conductorId,
+        'solicitud_id': requestId,
+        'offer_id': offerId,
+      },
+    );
+    return response.statusCode == 200 && jsonDecode(response.body)['success'] == true;
+  }
+
   static Future<Map<String, dynamic>?> fetchRequestById({
     required int conductorId,
     required double currentLat,
