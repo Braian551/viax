@@ -1643,14 +1643,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                   ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: AnimatedSwitcher(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero : const Duration(milliseconds: 180),
-                      child: KeyedSubtree(
-                        key: ValueKey(_drivingMode),
-                        child: _buildNavigationCard(isDark, driving: _drivingMode),
-                      ),
-                    ),
+                    child: _buildNavigationCard(isDark),
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -1952,50 +1945,38 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       ? '${meters.round()} m'
       : '${(meters / 1000).toStringAsFixed(1)} km';
 
-  Widget _buildNavigationCard(bool isDark, {bool driving = false}) {
-    if (driving) {
-      final remaining = _controller.remainingRouteMeters;
-      final maneuver = _controller.nextManeuver;
-      final maneuverMeters = _controller.nextManeuverMeters;
-      final waiting = _controller.arrivedAtPickup;
-      final hasInstruction = maneuver != null &&
-          maneuver.instruction.trim().isNotEmpty &&
-          maneuverMeters != null && maneuverMeters.isFinite;
-      return NavigationCard(
-        distanceText: waiting
-            ? 'En espera'
-            : remaining == null ? 'Sin ruta' : _formatNavigationDistance(remaining),
-        etaMinutes: waiting ? null : _controller.remainingRouteMinutes,
-        toPickup: _controller.toPickup,
-        isDark: isDark,
-        hasLocation: waiting || _controller.driverLocation != null,
-        instruction: waiting
-            ? 'Esperando al pasajero'
-            : hasInstruction
-                ? 'En ${_formatNavigationDistance(maneuverMeters)}, ${maneuver.instruction}'
-                : _controller.toPickup ? 'hacia el punto de recogida' : 'hacia el destino',
-      );
-    }
-    final target = _controller.toPickup || _controller.arrivedAtPickup
+  Widget _buildNavigationCard(bool isDark) {
+    final waiting = _controller.arrivedAtPickup;
+    final remaining = _controller.remainingRouteMeters;
+    final location = _controller.driverLocation;
+    final target = _controller.toPickup || waiting
         ? _controller.pickup : _controller.dropoff;
-    final dist = _controller.driverLocation != null
-        ? _controller.calculateDistance(_controller.driverLocation!, target)
-        : 0.0;
+    final straightDistance = location == null
+        ? null : _controller.calculateDistance(location, target);
     final maneuver = _controller.nextManeuver;
-    final maneuverDistance = _controller.nextManeuverMeters;
-    final displayDistance = maneuverDistance ?? dist;
-    final distText = displayDistance < 1000
-        ? '${displayDistance.toInt()} m'
-        : '${(displayDistance / 1000).toStringAsFixed(1)} km';
+    final maneuverMeters = _controller.nextManeuverMeters;
+    final hasInstruction = maneuver != null &&
+        maneuver.instruction.trim().isNotEmpty &&
+        maneuverMeters != null && maneuverMeters.isFinite;
 
+    // Ambos modos comparten la distancia restante y el mismo tiempo estimado.
+    final distanceText = waiting
+        ? 'En espera'
+        : remaining != null
+            ? _formatNavigationDistance(remaining)
+            : straightDistance != null ? '≈ ${_formatNavigationDistance(straightDistance)}' : 'Sin ruta';
     return NavigationCard(
-      distanceText: distText,
-      etaMinutes: _controller.etaMinutes,
+      distanceText: distanceText,
+      etaMinutes: waiting ? null : _controller.remainingRouteMinutes,
       toPickup: _controller.toPickup,
       isDark: isDark,
-      instruction: _controller.arrivedAtPickup ? 'Esperando al pasajero' : maneuver?.instruction,
-      modifier: maneuver?.modifier,
-      hasLocation: _controller.driverLocation != null,
+      hasLocation: waiting || location != null,
+      instruction: waiting
+          ? 'Esperando al pasajero'
+          : hasInstruction
+              ? 'En ${_formatNavigationDistance(maneuverMeters)}, ${maneuver.instruction}'
+              : _controller.toPickup ? 'hacia el punto de recogida' : 'hacia el destino',
+      modifier: !waiting && hasInstruction ? maneuver.modifier : null,
     );
   }
 

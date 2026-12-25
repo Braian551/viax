@@ -333,4 +333,6 @@ maniobra disponible, indica su distancia en el texto. Durante la espera muestra
 el estado del pasajero. La acción principal del viaje permanece disponible.
 El cambio de modo mantiene estables los controles compartidos y anima el
 encuadre del mapa junto con la transición de la interfaz. Se respeta la
-preferencia del sistema para reducir animaciones.
+preferencia del sistema para reducir animaciones. La tarjeta de navegación
+permanece montada y utiliza la misma distancia y el mismo tiempo en ambos modos.
+Si aún no hay ruta, la distancia en línea recta se identifica como aproximada.
