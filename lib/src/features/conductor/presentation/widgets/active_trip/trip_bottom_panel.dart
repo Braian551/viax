@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:viax/src/theme/app_colors.dart';
 import 'package:viax/src/features/conductor/services/navigation_launcher_service.dart';
-import 'package:viax/src/features/conductor/services/document_upload_service.dart';
+import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/widgets/navigation_app_icon.dart';
 
 import '../common/pulsing_dot.dart';
@@ -272,11 +272,11 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
         color: AppColors.primary,
         borderRadius: BorderRadius.circular(14),
       ),
-      child: widget.passengerPhoto != null
+      child: widget.passengerPhoto?.trim().isNotEmpty == true
           ? ClipRRect(
               borderRadius: BorderRadius.circular(14),
               child: Image.network(
-                DocumentUploadService.getDocumentUrl(widget.passengerPhoto!),
+                UserService.getR2ImageUrl(widget.passengerPhoto!.trim()),
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) =>
                     Icon(Icons.person_rounded, color: Colors.white, size: 26),

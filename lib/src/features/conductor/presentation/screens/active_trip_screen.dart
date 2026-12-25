@@ -106,6 +106,10 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
 
   // Estado de seguimiento del viaje
   Timer? _pollingTimer; // Timer para polling
+  int? _passengerId;
+  String? _passengerName;
+  String? _passengerPhoto;
+  double? _passengerRating;
   DateTime? _tripStartTime; // Para calcular duración real
   DateTime _lastBackendUpdate = DateTime.now(); // Rate limiting para backend
 
@@ -159,6 +163,10 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   @override
   void initState() {
     super.initState();
+    _passengerId = widget.clienteId;
+    _passengerName = widget.clienteNombre;
+    _passengerPhoto = widget.clienteFoto;
+    _passengerRating = widget.clienteCalificacion;
     _mapOwnerKey =
         'conductor_trip_map_${widget.solicitudId ?? widget.viajeId ?? widget.conductorId}';
     WidgetsBinding.instance.addObserver(this);
@@ -305,13 +313,13 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         destinoLat: widget.destinoLat,
         destinoLng: widget.destinoLng,
         direccionDestino: widget.direccionDestino,
-        clienteNombre: widget.clienteNombre,
-        clienteFoto: widget.clienteFoto,
-        clienteInfo: widget.clienteId != null
+        clienteNombre: _passengerName,
+        clienteFoto: _passengerPhoto,
+        clienteInfo: _passengerId != null
             ? {
-                'id': widget.clienteId,
-                if (widget.clienteCalificacion != null)
-                  'calificacion': widget.clienteCalificacion,
+                'id': _passengerId,
+                if (_passengerRating != null)
+                  'calificacion': _passengerRating,
               }
             : null,
         initialTripStatus: widget.initialTripStatus,
@@ -334,6 +342,34 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     unawaited(_checkTripStatus());
   }
 
+  /// Actualiza los datos del pasajero al recuperar un viaje con información incompleta.
+  void _updatePassengerFromTrip(Map<String, dynamic> trip) {
+    final id = int.tryParse(trip['cliente_id']?.toString() ?? '');
+    final name = trip['cliente_nombre']?.toString().trim();
+    final photo = trip['cliente_foto']?.toString().trim();
+    final rating = double.tryParse(
+      trip['cliente_calificacion']?.toString() ?? '',
+    );
+    final nextId = id ?? _passengerId;
+    final nextName = name != null && name.isNotEmpty ? name : _passengerName;
+    final nextPhoto =
+        photo != null && photo.isNotEmpty ? photo : _passengerPhoto;
+    final nextRating = rating ?? _passengerRating;
+    if (nextId == _passengerId &&
+        nextName == _passengerName &&
+        nextPhoto == _passengerPhoto &&
+        nextRating == _passengerRating) {
+      return;
+    }
+    setState(() {
+      _passengerId = nextId;
+      _passengerName = nextName;
+      _passengerPhoto = nextPhoto;
+      _passengerRating = nextRating;
+    });
+    _registerActiveTripNavigation();
+  }
+
   Future<void> _checkTripStatus() async {
     if (widget.solicitudId == null || !mounted) return;
     try {
@@ -350,6 +386,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       );
 
       if (tripData != null && mounted) {
+        _updatePassengerFromTrip(tripData);
         final estado = (tripData['estado'] as String?)?.toLowerCase();
 
         // Recuperar la llegada si el servidor confirmó un envío anterior.
@@ -1324,19 +1361,19 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
             metodoPago: 'Efectivo', // TODO: Obtener del backend
             resumenCalculo: resumenCalculo,
             desglosePrecio: canonicalBreakdown ?? trackingResult?.desglose,
-            otroUsuarioNombre: widget.clienteNombre ?? 'Pasajero',
-            otroUsuarioFoto: widget.clienteFoto,
+            otroUsuarioNombre: _passengerName ?? 'Pasajero',
+            otroUsuarioFoto: _passengerPhoto,
           ),
           miUsuarioId: widget.conductorId,
-          otroUsuarioId: widget.clienteId ?? 0,
+          otroUsuarioId: _passengerId ?? 0,
           onSubmitRating: (rating, comentario) async {
-            if (widget.clienteId == null) {
+            if (_passengerId == null) {
               return {'success': false, 'message': 'Cliente no disponible'};
             }
             final result = await RatingService.enviarCalificacion(
               solicitudId: widget.solicitudId ?? 0,
               calificadorId: widget.conductorId,
-              calificadoId: widget.clienteId!,
+              calificadoId: _passengerId!,
               calificacion: rating,
               tipoCalificador: 'conductor',
               comentario: comentario,
@@ -1385,7 +1422,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   void _openChat() {
     debugPrint('🔍 [Chat] Intentando abrir chat...');
     debugPrint('   solicitudId: ${widget.solicitudId}');
-    debugPrint('   clienteId: ${widget.clienteId}');
+    debugPrint('   clienteId: ${_passengerId}');
     debugPrint('   conductorId: ${widget.conductorId}');
 
     if (widget.solicitudId == null) {
@@ -1394,7 +1431,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       return;
     }
 
-    final clienteIdToUse = widget.clienteId;
+    final clienteIdToUse = _passengerId;
 
     if (clienteIdToUse == null) {
       debugPrint(
@@ -1431,8 +1468,8 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
             miUsuarioId: widget.conductorId,
             otroUsuarioId: clienteIdToUse,
             miTipo: 'conductor',
-            otroNombre: widget.clienteNombre ?? 'Cliente',
-            otroFoto: widget.clienteFoto,
+            otroNombre: _passengerName ?? 'Cliente',
+            otroFoto: _passengerPhoto,
             otroSubtitle: 'Tu pasajero',
           ),
         ),
@@ -2163,9 +2200,9 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       isDark: isDark,
       toPickup: _controller.toPickup,
       arrivedAtPickup: _controller.arrivedAtPickup,
-      passengerName: widget.clienteNombre ?? '',
-      passengerPhoto: widget.clienteFoto,
-      passengerRating: widget.clienteCalificacion,
+      passengerName: _passengerName ?? '',
+      passengerPhoto: _passengerPhoto,
+      passengerRating: _passengerRating,
       estimatedFare: widget.estimatedFare,
       pickupAddress: widget.direccionOrigen,
       destinationAddress: widget.direccionDestino,

@@ -2,7 +2,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../screens/conductor_active_trip_screen.dart';
-import '../../services/document_upload_service.dart';
 import '../../../../global/services/auth/user_service.dart';
 
 class ViajeActivoCard extends StatelessWidget {
@@ -20,6 +19,7 @@ class ViajeActivoCard extends StatelessWidget {
     final estado = viaje['estado'] ?? 'pendiente';
     final precio = viaje['precio_estimado']?.toString() ?? '0';
     final clienteNombre = viaje['cliente_nombre']?.toString() ?? 'Cliente';
+    final clienteFoto = viaje['cliente_foto']?.toString().trim();
     final clienteCalificacion = double.tryParse(
       (viaje['cliente_calificacion'] ??
               viaje['calificacion_cliente'] ??
@@ -113,12 +113,10 @@ class ViajeActivoCard extends StatelessWidget {
                   CircleAvatar(
                     backgroundColor: const Color(0xFFFFFF00),
                     radius: 20,
-                    backgroundImage: viaje['cliente_foto'] != null
-                        ? NetworkImage(
-                            DocumentUploadService.getDocumentUrl(viaje['cliente_foto']),
-                          )
+                    backgroundImage: clienteFoto != null && clienteFoto.isNotEmpty
+                        ? NetworkImage(UserService.getR2ImageUrl(clienteFoto))
                         : null,
-                    child: viaje['cliente_foto'] == null
+                    child: clienteFoto == null || clienteFoto.isEmpty
                         ? Text(
                             (clienteNombre.isNotEmpty
                                 ? clienteNombre[0].toUpperCase()

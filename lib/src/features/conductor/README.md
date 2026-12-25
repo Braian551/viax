@@ -383,3 +383,7 @@ del panel. La solicitud abre con el panel compacto y permite consultar los
 detalles. Si no se obtiene la ruta, se indica la línea recta aproximada y se
 ofrece reintentar. Los marcadores cercanos se agrupan visualmente para mantener
 visible el origen.
+
+## Foto del pasajero en el viaje activo
+
+Al recuperar un viaje, la pantalla actualiza el nombre, la foto y la calificación del pasajero con los datos de la consulta de estado. Las claves de imagen se resuelven mediante el servicio de imágenes de VIAX. Si no hay foto o no se puede cargar, el panel muestra el icono de persona.
