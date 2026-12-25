@@ -7,6 +7,7 @@ import 'package:viax/src/core/config/app_config.dart';
 import 'package:viax/src/features/conductor/presentation/widgets/document_upload_widget.dart';
 import 'package:viax/src/features/conductor/services/debt_payment_service.dart';
 import 'package:viax/src/global/services/secure_account_service.dart';
+import 'package:viax/src/global/services/sensitive_action_guard.dart';
 import 'package:viax/src/features/user/presentation/widgets/trip_preview/trip_price_formatter.dart';
 import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:viax/src/theme/app_colors.dart';
@@ -182,6 +183,7 @@ class _ConductorDebtPaymentScreenState extends State<ConductorDebtPaymentScreen>
       return;
     }
 
+    if (!await SensitiveActionGuard.authorize(context, SensitiveAction.manualPayment) || !mounted) return;
     setState(() => _isSubmitting = true);
 
     final result = await DebtPaymentService.submitPaymentProof(

@@ -9,6 +9,7 @@ import 'package:viax/src/features/conductor/presentation/widgets/document_upload
 import '../../providers/conductor_profile_provider.dart';
 import '../../models/vehicle_model.dart';
 import '../../../../global/services/auth/user_service.dart';
+import 'package:viax/src/global/services/sensitive_action_guard.dart';
 
 class DocumentsManagementScreen extends StatefulWidget {
   final int conductorId;
@@ -52,7 +53,7 @@ class _DocumentsManagementScreenState extends State<DocumentsManagementScreen> {
   }
 
   void _initData() {
-    // Initialize controllers with existing data
+    // Inicializar los controladores con los datos existentes
     _soatNumberController = TextEditingController(text: widget.vehicle.soatNumero);
     _soatVencimiento = widget.vehicle.soatVencimiento;
     _soatPhotoUrl = UserService.getR2ImageUrl(widget.vehicle.fotoSoat);
@@ -304,6 +305,7 @@ class _DocumentsManagementScreenState extends State<DocumentsManagementScreen> {
       return;
     }
 
+    if (!await SensitiveActionGuard.authorize(context, SensitiveAction.documents) || !mounted) return;
     setState(() => _isLoading = true);
     final provider = context.read<ConductorProfileProvider>();
 

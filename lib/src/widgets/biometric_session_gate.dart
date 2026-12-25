@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:viax/src/global/services/app_user_settings_service.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:viax/src/global/services/app_lock_controller.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/global/services/biometric_auth_service.dart';
+import 'package:viax/src/global/services/biometric_enrollment_service.dart';
+import 'package:viax/src/global/services/biometric_preferences_service.dart';
 import 'package:viax/src/routes/route_names.dart';
 
-/// Protege la sesión guardada al abrir la app o volver del segundo plano.
 class BiometricSessionGate extends StatefulWidget {
   final Widget child;
   final GlobalKey<NavigatorState> navigatorKey;
@@ -23,13 +25,13 @@ class BiometricSessionGate extends StatefulWidget {
 
 class _BiometricSessionGateState extends State<BiometricSessionGate>
     with WidgetsBindingObserver {
+  final _controller = AppLockController();
   bool _checking = BiometricAuthService.isMobile;
-  bool _locked = BiometricAuthService.isMobile;
-  bool _inactive = false;
-  bool _backgrounded = false;
+  bool _locked = false;
   bool _prompting = false;
-  bool _signingOut = false;
-  bool _sessionCheckFailed = false;
+  bool _failed = false;
+  bool _background = false;
+  bool _emergencyOptions = false;
   int _revision = 0;
   String? _message;
 
@@ -38,7 +40,7 @@ class _BiometricSessionGateState extends State<BiometricSessionGate>
     super.initState();
     if (BiometricAuthService.isMobile) {
       WidgetsBinding.instance.addObserver(this);
-      unawaited(_checkSession());
+      unawaited(_check(coldStart: true));
     }
   }
 
@@ -52,152 +54,131 @@ class _BiometricSessionGateState extends State<BiometricSessionGate>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive) {
-      if (!_inactive) setState(() => _inactive = true);
-    } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.detached) {
-      _revision++;
-      setState(() {
-        _backgrounded = true;
-        _inactive = true;
-        _checking = true;
-        _locked = true;
-        _message = null;
-      });
-    } else if (state == AppLifecycleState.resumed) {
-      final needsCheck = _backgrounded;
-      setState(() {
-        _inactive = false;
-        _backgrounded = false;
-      });
-      if (needsCheck) unawaited(_checkSession());
+    // El diálogo del sistema también puede producir estados inactivos.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _controller.onBackground();
+      _background = true;
+    } else if (state == AppLifecycleState.resumed && _background) {
+      _background = false;
+      if (_prompting) {
+        _controller.discardBackground();
+      } else {
+        unawaited(_check(coldStart: false));
+      }
     }
   }
 
-  Future<void> _checkSession() async {
+  Future<void> _check({required bool coldStart}) async {
     final revision = ++_revision;
+    if (mounted) setState(() => _checking = true);
     try {
       await BiometricAuthService.waitForIdle();
-      final session = await UserService.getActiveSession();
-      final id = int.tryParse(session?['id']?.toString() ?? '');
-      final role = session?['tipo_usuario']?.toString() ?? 'cliente';
-      final settings = id != null && id > 0
-          ? await AppUserSettingsService.loadForUser(userId: id, role: role)
-          : null;
-      if (!mounted || revision != _revision || _backgrounded) return;
-      final requiresBiometrics = settings?.biometricEnabled == true;
+      final lock = await _controller.shouldLock(coldStart: coldStart);
+      if (!mounted || revision != _revision || _background) return;
       setState(() {
         _checking = false;
-        _locked = requiresBiometrics;
-        _sessionCheckFailed = false;
+        _locked = _locked || lock;
+        _failed = false;
         _message = null;
       });
-      if (requiresBiometrics) {
+      if (_locked) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && revision == _revision && !_inactive) {
+          if (mounted && !_background && revision == _revision) {
             unawaited(_unlock());
           }
         });
       }
     } catch (_) {
-      if (!mounted || revision != _revision || _backgrounded) return;
+      if (!mounted || revision != _revision || _background) return;
       setState(() {
         _checking = false;
         _locked = true;
-        _sessionCheckFailed = true;
-        _message = 'No se pudo comprobar la sesión. Inténtalo de nuevo.';
+        _failed = true;
+        _message = 'No se pudo comprobar la seguridad de la sesión.';
       });
     }
   }
 
   Future<void> _unlock() async {
-    if (_checking ||
-        _prompting ||
-        _signingOut ||
-        _backgrounded ||
-        _sessionCheckFailed ||
-        !_locked) {
-      return;
-    }
-    final revision = _revision;
+    if (_prompting || _checking || _failed || _background || !_locked) return;
     setState(() {
       _prompting = true;
       _message = null;
     });
-    final result = await BiometricAuthService.authenticate(
-      reason: 'Confirma tu identidad para abrir Viax',
-    );
+    BiometricAuthResult result = BiometricAuthResult.error;
+    bool enrollmentMatches = false;
+    try {
+      final preferences = await BiometricPreferencesService.load();
+      enrollmentMatches = await BiometricEnrollmentService.matches(preferences);
+      if (enrollmentMatches) {
+        result = await BiometricAuthService.authenticate(
+          reason: 'Confirma tu identidad para abrir Viax',
+        );
+        enrollmentMatches = await BiometricEnrollmentService.matches(
+          preferences,
+        );
+      }
+    } catch (_) {}
     if (!mounted) return;
     setState(() {
       _prompting = false;
-      if (revision == _revision && !_backgrounded) {
-        if (result == BiometricAuthResult.authenticated) {
-          _locked = false;
-        } else {
-          _message = result.message;
-        }
+      if (result == BiometricAuthResult.authenticated &&
+          enrollmentMatches &&
+          !_background) {
+        _locked = false;
+      } else {
+        _message = enrollmentMatches
+            ? result.message
+            : 'La biometría cambió o no está disponible. Cierra sesión y verifica tu cuenta.';
       }
     });
-  }
-
-  Future<void> _retry() async {
-    if (_checking || _prompting || _signingOut) return;
-    setState(() {
-      _checking = true;
-      _message = null;
-    });
-    await _checkSession();
   }
 
   Future<void> _signOut() async {
-    if (_signingOut || _prompting) return;
-    setState(() => _signingOut = true);
+    if (_prompting || _checking) return;
+    setState(() => _checking = true);
     try {
-      final session = await UserService.getActiveSession();
       await UserService.clearSession();
-      // Permitir recuperar el acceso si la biometría dejó de estar disponible.
-      final id = int.tryParse(session?['id']?.toString() ?? '');
-      final role = session?['tipo_usuario']?.toString() ?? 'cliente';
-      if (id != null && id > 0) {
-        try {
-          final settings = await AppUserSettingsService.loadForUser(
-            userId: id,
-            role: role,
-          );
-          await AppUserSettingsService.saveForUser(
-            userId: id,
-            role: role,
-            settings: settings.copyWith(biometricEnabled: false),
-          );
-        } catch (_) {}
-      }
       if (!mounted) return;
       widget.navigatorKey.currentState?.pushNamedAndRemoveUntil(
         RouteNames.welcome,
         (_) => false,
       );
-      _revision++;
       setState(() {
         _checking = false;
         _locked = false;
-        _message = null;
+        _failed = false;
       });
     } catch (_) {
       if (mounted) {
-        setState(
-          () => _message = 'No se pudo cerrar la sesión. Inténtalo de nuevo.',
-        );
+        setState(() {
+          _checking = false;
+          _message = 'No pudimos cerrar la sesión. Inténtalo de nuevo.';
+        });
       }
-    } finally {
-      if (mounted) setState(() => _signingOut = false);
     }
+  }
+
+  Future<void> _callEmergency(String number) async {
+    bool launched = false;
+    try {
+      launched = await launchUrl(Uri(scheme: 'tel', path: number));
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _emergencyOptions = false;
+      if (!launched) {
+        _message =
+            'No se pudo abrir el teléfono. Marca $number desde tu dispositivo.';
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     if (!BiometricAuthService.isMobile) return widget.child;
-    final covered = _locked || _checking || _inactive;
+    final covered = _checking || _locked;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -210,14 +191,16 @@ class _BiometricSessionGateState extends State<BiometricSessionGate>
             child: Scaffold(
               body: SafeArea(
                 child: Center(
-                  child: Padding(
+                  child: SingleChildScrollView(
                     padding: const EdgeInsets.all(24),
-                    child: _checking || (_inactive && !_locked)
-                        ? const SizedBox.shrink()
+                    child: _checking
+                        ? const Center(
+                            child: CircularProgressIndicator.adaptive(),
+                          )
                         : Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(Icons.fingerprint_rounded, size: 56),
+                              const Icon(Icons.fingerprint_rounded, size: 48),
                               const SizedBox(height: 16),
                               Text(
                                 'Viax está bloqueado',
@@ -231,27 +214,28 @@ class _BiometricSessionGateState extends State<BiometricSessionGate>
                                     'Confirma tu identidad para continuar.',
                                 textAlign: TextAlign.center,
                               ),
-                              const SizedBox(height: 20),
-                              if (!_sessionCheckFailed)
+                              const SizedBox(height: 16),
+                              if (!_failed)
                                 FilledButton(
-                                  onPressed: _prompting || _signingOut
-                                      ? null
-                                      : _unlock,
+                                  onPressed: _prompting ? null : _unlock,
                                   child: const Text('Usar biometría'),
                                 ),
-                              TextButton(
-                                onPressed: _prompting || _signingOut
-                                    ? null
-                                    : _retry,
-                                child: const Text('Revisar sesión'),
-                              ),
-                              TextButton(
-                                onPressed: _prompting || _signingOut
-                                    ? null
-                                    : _signOut,
-                                child: const Text(
-                                  'Cerrar sesión y desactivar biometría',
+                              if (_failed)
+                                TextButton(
+                                  onPressed: () => _check(coldStart: true),
+                                  child: const Text('Reintentar'),
                                 ),
+                              TextButton(
+                                onPressed: _prompting ? null : _signOut,
+                                child: const Text(
+                                  'Cerrar sesión y volver a ingresar',
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: () =>
+                                    setState(() => _emergencyOptions = true),
+                                icon: const Icon(Icons.emergency_outlined),
+                                label: const Text('Emergencias'),
                               ),
                             ],
                           ),
@@ -260,6 +244,31 @@ class _BiometricSessionGateState extends State<BiometricSessionGate>
               ),
             ),
           ),
+        if (covered && _emergencyOptions) ...[
+          const ModalBarrier(dismissible: false, color: Colors.black54),
+          Center(
+            child: AlertDialog.adaptive(
+              title: const Text('Llamar a emergencias'),
+              content: const Text(
+                'Elige el número de emergencia del país donde estás.',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => _callEmergency('123'),
+                  child: const Text('Colombia · 123'),
+                ),
+                TextButton(
+                  onPressed: () => _callEmergency('911'),
+                  child: const Text('EE. UU. · 911'),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _emergencyOptions = false),
+                  child: const Text('Cerrar'),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }

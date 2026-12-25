@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:viax/src/features/notifications/services/push_notification_service.dart';
 import 'package:viax/src/global/models/app_user_settings.dart';
 import 'package:viax/src/global/services/app_user_settings_service.dart';
-import 'package:viax/src/global/services/biometric_auth_service.dart';
+import 'package:viax/src/features/auth/presentation/screens/biometric_security_screen.dart';
 import 'package:viax/src/global/services/legal/legal_links_service.dart';
 import 'package:viax/src/features/profile/presentation/utils/account_deletion_flow.dart';
 import 'package:viax/src/routes/route_names.dart';
@@ -44,7 +44,6 @@ class _ConductorSettingsScreenState extends State<ConductorSettingsScreen>
   bool _soundEnabled = true;
   bool _vibrationEnabled = true;
   bool _biometricEnabled = false;
-  bool _biometricBusy = false;
   String _settingsQuery = '';
   bool _isLoadingSettings = true;
 
@@ -127,27 +126,6 @@ class _ConductorSettingsScreenState extends State<ConductorSettingsScreen>
         return 'Tema oscuro';
       case ThemeMode.system:
         return 'Seguir al dispositivo';
-    }
-  }
-
-  Future<void> _toggleBiometric(bool value) async {
-    if (_biometricBusy || _isLoadingSettings) return;
-    setState(() => _biometricBusy = true);
-    try {
-      final result = await BiometricAuthService.authenticate(
-        reason: value
-            ? 'Confirma tu identidad para activar el acceso biométrico'
-            : 'Confirma tu identidad para desactivar el acceso biométrico',
-      );
-      if (!mounted) return;
-      if (result != BiometricAuthResult.authenticated) {
-        _showSnackbar(result.message);
-        return;
-      }
-      setState(() => _biometricEnabled = value);
-      await _saveSettings();
-    } finally {
-      if (mounted) setState(() => _biometricBusy = false);
     }
   }
 
@@ -330,19 +308,16 @@ class _ConductorSettingsScreenState extends State<ConductorSettingsScreen>
                           animationIndex: 3,
                           onTap: _openChangePasswordScreen,
                         ),
-                        if (_matchesSettingsQuery('Autenticación Biométrica', 'Usar huella o Face ID'))
-                        SettingsItem(
-                          icon: Icons.fingerprint_rounded,
-                          title: 'Autenticación Biométrica',
-                          subtitle: 'Usar huella o Face ID',
-                          animationIndex: 4,
-                          trailing: SettingsToggle(
-                            value: _biometricEnabled,
-                            onChanged: _biometricBusy || _isLoadingSettings
-                                ? null
-                                : _toggleBiometric,
+                        if (_matchesSettingsQuery('Seguridad biométrica', 'Protege tus acciones sensibles'))
+                          SettingsItem(
+                            icon: Icons.fingerprint_rounded,
+                            title: 'Seguridad biométrica',
+                            subtitle: 'Protege tus acciones sensibles',
+                            animationIndex: 4,
+                            onTap: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(builder: (_) => const BiometricSecurityScreen()),
+                            ),
                           ),
-                        ),
                       ],
                     ),
 

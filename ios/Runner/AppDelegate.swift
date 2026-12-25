@@ -1,5 +1,6 @@
 import AuthenticationServices
 import Flutter
+import LocalAuthentication
 import UIKit
 import UserNotifications
 
@@ -7,6 +8,7 @@ import UserNotifications
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let appleSignIn = AppleSignInCoordinator()
   private var appleChannel: FlutterMethodChannel?
+  private var biometricChannel: FlutterMethodChannel?
 
   override func application(
     _ application: UIApplication,
@@ -18,6 +20,25 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let biometric = FlutterMethodChannel(
+      name: "com.viax.app/biometric_enrollment",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    biometric.setMethodCallHandler { call, result in
+      guard call.method == "bind" || call.method == "state" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let context = LAContext()
+      var error: NSError?
+      guard context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &error),
+            let state = context.evaluatedPolicyDomainState else {
+        result(nil)
+        return
+      }
+      result(state.base64EncodedString())
+    }
+    biometricChannel = biometric
     let channel = FlutterMethodChannel(
       name: "com.viaxtechnology.viax/apple_sign_in",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()

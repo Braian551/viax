@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:viax/src/features/auth/presentation/widgets/verification_action_intro_view.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
+import 'package:viax/src/global/services/sensitive_action_guard.dart';
 import 'package:viax/src/routes/route_names.dart';
 import 'package:viax/src/widgets/snackbars/custom_snackbar.dart';
 
@@ -22,7 +23,13 @@ class _PasswordChangeVerificationScreenState
   bool _isSubmitting = false;
 
   Future<void> _startVerification() async {
+    if (_isSubmitting) return;
     setState(() => _isSubmitting = true);
+    if (!await SensitiveActionGuard.authorize(context, SensitiveAction.changePassword)) {
+      if (mounted) setState(() => _isSubmitting = false);
+      return;
+    }
+    if (!mounted) return;
 
     final session = await UserService.getSavedSession();
     final email = session?['email']?.toString() ?? '';

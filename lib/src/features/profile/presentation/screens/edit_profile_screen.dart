@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
+import 'package:viax/src/global/services/sensitive_action_guard.dart';
 import 'package:viax/src/theme/app_colors.dart';
 import 'package:viax/src/widgets/auth_text_field.dart';
 import 'package:viax/src/widgets/profile_photo_picker.dart';
@@ -39,6 +40,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool _isLoading = false;
   bool _hasChanges = false;
   bool _deletePhoto = false;
+  String _originalName = '';
+  String _originalLastName = '';
 
   @override
   void initState() {
@@ -58,6 +61,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         _phone = args['telefono'] as String?;
         _nombreController.text = args['nombre'] as String? ?? '';
         _apellidoController.text = args['apellido'] as String? ?? '';
+        _originalName = _nombreController.text;
+        _originalLastName = _apellidoController.text;
         
         // Construir URL de foto si viene el key de R2
         final fotoKey = args['foto_perfil'] as String?;
@@ -97,6 +102,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     setState(() => _isLoading = true);
 
     try {
+      final session = await UserService.getActiveSession();
+      if (!mounted) return;
+      if (session == null) throw StateError('Sesión no disponible.');
+      final identityChanged = _nombreController.text.trim() != _originalName.trim() ||
+          _apellidoController.text.trim() != _originalLastName.trim();
+      if (session['tipo_usuario'] == 'conductor' && identityChanged) {
+        if (!await SensitiveActionGuard.authorize(context, SensitiveAction.identity) || !mounted) return;
+      }
       final result = await UserService.updateProfile(
         userId: _userId!,
         nombre: _nombreController.text.trim(),

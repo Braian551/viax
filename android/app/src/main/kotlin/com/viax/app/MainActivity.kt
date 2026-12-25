@@ -6,6 +6,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
+import android.security.keystore.KeyProperties
+import android.security.keystore.UserNotAuthenticatedException
 import android.provider.Settings
 import android.telephony.TelephonyManager
 import androidx.annotation.NonNull
@@ -13,6 +17,11 @@ import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.util.Locale
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
 
 /**
  * MainActivity principal de Viax.
@@ -50,6 +59,16 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.viax.app/biometric_enrollment")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "bind" && call.method != "state") {
+                    result.notImplemented()
+                } else {
+                    val account = call.argument<String>("account")
+                    result.success(account?.let { biometricEnrollmentState(it, call.method == "bind") })
+                }
+            }
 
         methodChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, OVERLAY_CHANNEL)
         methodChannel?.setMethodCallHandler { call, result ->
@@ -115,6 +134,46 @@ class MainActivity : FlutterFragmentActivity() {
                 overlayReceiver,
                 IntentFilter("com.viax.app.OVERLAY_ACTION")
             )
+        }
+    }
+
+    // La clave se invalida cuando cambia la biometría registrada en el dispositivo.
+    private fun biometricEnrollmentState(account: String, bind: Boolean): String? {
+        return try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it) }
+            val alias = "viax_biometric_" + hex(digest.digest(account.toByteArray(Charsets.UTF_8)))
+            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            if (bind) {
+                if (store.containsAlias(alias)) store.deleteEntry(alias)
+                val builder = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN)
+                    .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                    .setDigests(KeyProperties.DIGEST_SHA256)
+                    .setUserAuthenticationRequired(true)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    builder.setInvalidatedByBiometricEnrollment(true)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    builder.setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+                } else {
+                    @Suppress("DEPRECATION")
+                    builder.setUserAuthenticationValidityDurationSeconds(-1)
+                }
+                KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, "AndroidKeyStore")
+                    .apply { initialize(builder.build()) }.generateKeyPair()
+            }
+            val certificate = store.getCertificate(alias) ?: return null
+            val privateKey = store.getKey(alias, null) ?: return null
+            try {
+                Signature.getInstance("SHA256withECDSA").initSign(privateKey as java.security.PrivateKey)
+            } catch (_: UserNotAuthenticatedException) {
+                // La clave sigue vigente y requiere autenticación para firmar.
+            } catch (_: KeyPermanentlyInvalidatedException) {
+                return null
+            }
+            hex(digest.digest(certificate.publicKey.encoded))
+        } catch (_: Exception) {
+            null
         }
     }
 

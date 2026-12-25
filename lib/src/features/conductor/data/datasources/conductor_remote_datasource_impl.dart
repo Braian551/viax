@@ -56,19 +56,19 @@ class ConductorRemoteDataSourceImpl implements ConductorRemoteDataSource {
     Map<String, dynamic> profileData,
   ) async {
     try {
-      final response = await client.post(
+      final response = await UserService.authorizedRequest((headers) => client.post(
         Uri.parse('$baseUrl/update_profile.php'),
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
+          ...headers,
         },
         body: jsonEncode({
           'conductor_id': conductorId,
           ...profileData,
         }),
-      );
+      ).timeout(AppConfig.connectionTimeout));
 
-      print('[HTTP] POST update_profile (${response.statusCode}): ${response.body}');
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
