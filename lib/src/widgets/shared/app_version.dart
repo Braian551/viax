@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
-/// Lee una sola vez la versión y compilación incluidas en la aplicación.
+/// Lee una sola vez la versión incluida en la aplicación.
 class AppVersionBuilder extends StatelessWidget {
   static final Future<String> _version = _readVersion();
 
@@ -12,9 +12,7 @@ class AppVersionBuilder extends StatelessWidget {
   static Future<String> _readVersion() async {
     final info = await PackageInfo.fromPlatform();
     final version = info.version.trim();
-    final build = info.buildNumber.trim();
-    if (version.isEmpty) return 'No disponible';
-    return build.isEmpty ? version : '$version+$build';
+    return version.isEmpty ? 'No disponible' : version;
   }
 
   @override
