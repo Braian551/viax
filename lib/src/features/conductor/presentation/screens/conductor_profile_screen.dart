@@ -6,7 +6,6 @@ import 'package:shimmer/shimmer.dart';
 import '../../../../theme/app_colors.dart';
 import '../../providers/conductor_profile_provider.dart';
 import '../../models/conductor_profile_model.dart';
-// import 'license_registration_screen.dart';
 import 'vehicle_only_registration_screen.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/routes/route_names.dart';
@@ -231,19 +230,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
         background: Stack(
           fit: StackFit.expand,
           children: [
-            // Degradado de fondo
-            Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    AppColors.primary,
-                    AppColors.primaryDark,
-                  ],
-                ),
-              ),
-            ),
+            const ColoredBox(color: AppColors.primaryDark),
             
             // Información del perfil
             SafeArea(
@@ -411,69 +398,121 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
   }
 
   Widget _buildVerificationContent(ConductorProfileModel profile, bool isDark) {
+    final issues = List.generate(3, (_) => <String>[]);
+    // Agrupar los pendientes del servidor según el formulario que permite corregirlos.
+    for (final item in [
+      ...profile.documentosPendientes,
+      ...profile.documentosRechazados,
+    ]) {
+      final text = item.trim();
+      if (text.isEmpty) continue;
+      final group = _verificationGroup(text);
+      if (!issues[group].contains(text)) issues[group].add(text);
+    }
+
+    final steps = [
+      (
+        title: 'Datos del vehículo',
+        icon: Icons.directions_car_rounded,
+        complete: profile.vehiculo?.isBasicComplete == true && issues[0].isEmpty,
+        description: 'Revisa la placa, marca, modelo, año, color y foto del vehículo.',
+        action: 'Abrir datos del vehículo',
+        onTap: () => _editVehicle(profile.vehiculo),
+      ),
+      (
+        title: 'Licencia de conducción',
+        icon: Icons.badge_rounded,
+        complete: profile.licencia?.isComplete == true && issues[1].isEmpty,
+        description: 'Ingresa los datos de tu licencia vigente y adjunta su archivo.',
+        action: 'Abrir licencia',
+        onTap: () => _editLicense(profile.licencia),
+      ),
+      (
+        title: 'Documentos del vehículo',
+        icon: Icons.folder_rounded,
+        complete: profile.vehiculo?.isDocumentsComplete == true && issues[2].isEmpty,
+        description: 'Revisa los números, vencimientos y archivos de SOAT, tecnomecánica y tarjeta de propiedad.',
+        action: 'Abrir documentos',
+        onTap: () => _editVehicle(profile.vehiculo, initialStep: 2),
+      ),
+    ];
+    final completed = steps.where((step) => step.complete).length;
+    final firstPending = steps.indexWhere((step) => !step.complete);
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildVerificationStatusCard(profile, isDark),
         if (profile.motivoRechazo?.trim().isNotEmpty == true &&
-            profile.estadoVerificacion != VerificationStatus.aprobado) ...[
+            profile.estadoVerificacion != VerificationStatus.aprobado &&
+            profile.estadoVerificacion != VerificationStatus.rechazado) ...[
           const SizedBox(height: 16),
-          Text('Motivo de la última revisión: ${profile.motivoRechazo}'),
-        ],
-        if (profile.documentosPendientes.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Completa o actualiza estos datos y documentos:\n'
-              '${profile.documentosPendientes.map((item) => '• $item').join('\n')}',
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-          ),
+          Text('Motivo de la última revisión: ' + profile.motivoRechazo!.trim()),
         ],
         const SizedBox(height: 24),
         _buildSectionTitle('Pasos para activar tu cuenta', isDark),
+        const SizedBox(height: 8),
+        Text(
+          '$completed de ${steps.length} secciones completas',
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: LinearProgressIndicator(
+            value: completed / steps.length,
+            minHeight: 6,
+            color: AppColors.primary,
+          ),
+        ),
         const SizedBox(height: 16),
-        _buildVerificationStep(
-          title: 'Licencia de Conducción',
-          subtitle: profile.licencia?.isComplete == true 
-              ? 'Verificado' 
-              : 'Sube tu licencia vigente',
-          icon: Icons.badge_rounded,
-          isCompleted: profile.licencia?.isComplete == true,
-          isDark: isDark,
-          onTap: () => _editLicense(profile.licencia),
-        ),
-        const SizedBox(height: 12),
-        _buildVerificationStep(
-          title: 'Información del Vehículo',
-          subtitle: profile.vehiculo?.isBasicComplete == true 
-              ? 'Registrado' 
-              : 'Marca, modelo y placa',
-          icon: Icons.directions_car_rounded,
-          isCompleted: profile.vehiculo?.isBasicComplete == true,
-          isDark: isDark,
-          onTap: () => _editVehicle(profile.vehiculo),
-        ),
-        const SizedBox(height: 12),
-        _buildVerificationStep(
-          title: 'Documentos del Vehículo',
-          subtitle: profile.vehiculo?.isDocumentsComplete == true 
-              ? 'Subidos' 
-              : 'SOAT y Tarjeta de Propiedad',
-          icon: Icons.folder_rounded,
-          isCompleted: profile.vehiculo?.isDocumentsComplete == true,
-          isDark: isDark,
-          onTap: () => _editVehicle(profile.vehiculo, initialStep: 2),
-        ),
-        
-        const SizedBox(height: 32),
+        for (var index = 0; index < steps.length; index++) ...[
+          _buildVerificationStep(
+            title: steps[index].title,
+            icon: steps[index].icon,
+            isCompleted: steps[index].complete,
+            isDark: isDark,
+            initiallyExpanded: index == firstPending,
+            issues: issues[index],
+            description: steps[index].description,
+            action: steps[index].action,
+            onTap: steps[index].onTap,
+          ),
+          if (index < steps.length - 1) const SizedBox(height: 12),
+        ],
         if (profile.isProfileComplete &&
             !profile.hasPendingDocuments &&
+            !profile.hasRejectedDocuments &&
             !profile.aprobado &&
-            profile.estadoVerificacion != VerificationStatus.enRevision)
+            profile.estadoVerificacion != VerificationStatus.enRevision) ...[
+          const SizedBox(height: 24),
+          Text(
+            'Cuando tus datos estén listos, envíalos para que tu empresa o un administrador los revise.',
+            style: Theme.of(context).textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 12),
           _buildSubmitButton(profile, isDark),
+        ],
       ],
     );
+  }
+
+  int _verificationGroup(String label) {
+    final normalized = label.toLowerCase()
+        .replaceAll('á', 'a')
+        .replaceAll('é', 'e')
+        .replaceAll('í', 'i')
+        .replaceAll('ó', 'o')
+        .replaceAll('ú', 'u');
+    if (normalized.contains('licencia')) return 1;
+    if (normalized.contains('soat') ||
+        normalized.contains('tecnomecanica') ||
+        normalized.contains('tarjeta') ||
+        normalized.contains('documentos del vehiculo')) {
+      return 2;
+    }
+    // Los datos desconocidos siguen visibles en el formulario general.
+    return 0;
   }
 
   Widget _buildSectionTitle(String title, bool isDark) {
@@ -798,83 +837,76 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
   }
 
   Widget _buildVerificationStatusCard(ConductorProfileModel profile, bool isDark) {
-    Color color;
-    String title;
-    String desc;
-    IconData icon;
-
-    switch (profile.estadoVerificacion) {
-      case VerificationStatus.pendiente:
-        color = AppColors.warning;
-        title = 'Verificación Pendiente';
-        desc = 'Completa los pasos para activar tu cuenta';
-        icon = Icons.hourglass_empty_rounded;
-        break;
-      case VerificationStatus.enRevision:
-        color = AppColors.info;
-        title = 'En Revisión';
-        desc = 'Estamos revisando tus documentos';
-        icon = Icons.search_rounded;
-        break;
-      case VerificationStatus.rechazado:
-        color = AppColors.error;
-        title = 'Documentos Rechazados';
-        desc = profile.motivoRechazo?.trim().isNotEmpty == true
+    final (color, icon, title, description) = switch (profile.estadoVerificacion) {
+      VerificationStatus.pendiente => (
+        AppColors.warning,
+        Icons.assignment_outlined,
+        'Verificación pendiente',
+        profile.isProfileComplete && !profile.hasPendingDocuments && !profile.hasRejectedDocuments
+            ? 'Tus datos están completos. Envía tu perfil para que lo revisen.'
+            : 'Abre cada paso para ver qué debes completar antes de enviar tu perfil.',
+      ),
+      VerificationStatus.enRevision => (
+        AppColors.info,
+        Icons.manage_search_rounded,
+        'En revisión',
+        'Tu empresa o un administrador está revisando tu perfil.',
+      ),
+      VerificationStatus.rechazado => (
+        AppColors.error,
+        Icons.error_outline_rounded,
+        'Requiere correcciones',
+        profile.motivoRechazo?.trim().isNotEmpty == true
             ? profile.motivoRechazo!.trim()
-            : 'Revisa y actualiza los documentos indicados.';
-        icon = Icons.error_outline_rounded;
-        break;
-      default:
-        color = AppColors.success;
-        title = 'Aprobado';
-        desc = 'Tu cuenta está activa';
-        icon = Icons.check_circle_rounded;
-    }
+            : 'Revisa los pasos indicados y vuelve a enviar tu perfil.',
+      ),
+      VerificationStatus.aprobado => (
+        AppColors.success,
+        Icons.check_circle_outline_rounded,
+        'Aprobado',
+        'Tu cuenta está activa.',
+      ),
+    };
+    final surface = isDark ? AppColors.darkCard : AppColors.lightCard;
+    final background = Color.alphaBlend(
+      color.withValues(alpha: isDark ? 0.16 : 0.10),
+      surface,
+    );
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: color,
+        color: background,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: color.withValues(alpha: 0.3),
-            blurRadius: 12,
-            offset: const Offset(0, 6),
-          ),
-        ],
+        border: Border.all(color: color.withValues(alpha: 0.45)),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.2),
-              shape: BoxShape.circle,
+              color: color,
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, color: Colors.white, size: 28),
+            child: Icon(
+              icon,
+              color: ThemeData.estimateBrightnessForColor(color) == Brightness.light
+                  ? Colors.black87
+                  : Colors.white,
+              size: 24,
+            ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+                Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                )),
                 const SizedBox(height: 4),
-                Text(
-                  desc,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.9),
-                    fontSize: 14,
-                  ),
-                ),
+                Text(description, style: Theme.of(context).textTheme.bodyMedium),
               ],
             ),
           ),
@@ -885,71 +917,81 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
 
   Widget _buildVerificationStep({
     required String title,
-    required String subtitle,
     required IconData icon,
     required bool isCompleted,
     required bool isDark,
+    required bool initiallyExpanded,
+    required List<String> issues,
+    required String description,
+    required String action,
     required VoidCallback onTap,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.darkCard : Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isCompleted 
-              ? AppColors.success.withValues(alpha: 0.3) 
-              : (isDark ? Colors.white10 : Colors.grey[200]!),
-            width: 1,
+    final accent = isCompleted ? AppColors.success : AppColors.primary;
+    return Material(
+      color: isDark ? AppColors.darkCard : AppColors.lightCard,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: accent.withValues(alpha: 0.3)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: ExpansionTile(
+        key: PageStorageKey(title),
+        initiallyExpanded: initiallyExpanded,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        leading: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: accent.withValues(alpha: 0.12),
+            shape: BoxShape.circle,
           ),
+          child: Icon(isCompleted ? Icons.check_rounded : icon, color: accent),
         ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: (isCompleted ? AppColors.success : AppColors.primary).withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                isCompleted ? Icons.check_rounded : icon,
-                color: isCompleted ? AppColors.success : AppColors.primary,
-                size: 24,
-              ),
+        title: Text(title, style: Theme.of(context).textTheme.titleSmall?.copyWith(
+          fontWeight: FontWeight.w600,
+        )),
+        subtitle: Text(
+          isCompleted ? 'Completo · Ver detalles' : 'Pendiente · Ver qué hacer',
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(description, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+          if (issues.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text('Por completar o corregir', style: Theme.of(context).textTheme.titleSmall),
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      color: isDark ? Colors.white : Colors.black87,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
+            const SizedBox(height: 4),
+            for (final issue in issues)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 3),
+                      child: Icon(Icons.radio_button_unchecked, size: 16, color: AppColors.primary),
                     ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      color: isDark ? Colors.white54 : Colors.grey[600],
-                      fontSize: 13,
-                    ),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(issue, style: Theme.of(context).textTheme.bodyMedium)),
+                  ],
+                ),
               ),
-            ),
-            Icon(
-              Icons.arrow_forward_ios_rounded,
-              color: isDark ? Colors.white24 : Colors.grey[300],
-              size: 16,
-            ),
           ],
-        ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: FilledButton.icon(
+              onPressed: onTap,
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              label: Text(action),
+            ),
+          ),
+        ],
       ),
     );
   }
