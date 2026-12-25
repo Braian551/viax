@@ -331,12 +331,15 @@ class _DocumentsManagementScreenState extends State<DocumentsManagementScreen> {
       if (_tarjetaPropiedadPhoto != null) docsToUpload['tarjeta_propiedad'] = _tarjetaPropiedadPhoto!.path;
 
       if (docsToUpload.isNotEmpty) {
-        await provider.uploadVehicleDocuments(
+        final uploads = await provider.uploadVehicleDocuments(
           conductorId: widget.conductorId,
           soatFotoPath: docsToUpload['soat'],
           tecnomecanicaFotoPath: docsToUpload['tecnomecanica'],
           tarjetaPropiedadFotoPath: docsToUpload['tarjeta_propiedad'],
         );
+        if (docsToUpload.keys.any((type) => uploads[type] == null)) {
+          throw Exception('No pudimos subir todos los documentos. Inténtalo de nuevo.');
+        }
       }
 
       if (mounted) {
@@ -344,7 +347,7 @@ class _DocumentsManagementScreenState extends State<DocumentsManagementScreen> {
         Navigator.pop(context, true);
       }
     } catch (e) {
-      if (mounted) CustomSnackbar.showError(context, message: 'Error: $e');
+      if (mounted) CustomSnackbar.showError(context, message: e.toString().replaceFirst('Exception: ', ''));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

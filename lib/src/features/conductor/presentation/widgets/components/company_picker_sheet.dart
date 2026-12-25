@@ -160,22 +160,25 @@ class _CompanyPickerSheetState extends State<CompanyPickerSheet> {
                         final company = _companies[index];
                         final companyName = (company['nombre'] ?? '').toString();
                         final companyLogoKey = (company['logo_url'] ?? company['logo'])?.toString();
-                        return ListTile(
-                          contentPadding: EdgeInsets.zero,
-                          leading: CompanyLogo(
-                            logoKey: companyLogoKey,
-                            nombreEmpresa: companyName,
-                            size: 44,
-                            fontSize: 16,
+                        return Material(
+                          type: MaterialType.transparency,
+                          child: ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: CompanyLogo(
+                              logoKey: companyLogoKey,
+                              nombreEmpresa: companyName,
+                              size: 44,
+                              fontSize: 16,
+                            ),
+                            title: Text(
+                              companyName,
+                              style: TextStyle(color: widget.isDark ? Colors.white : Colors.black87, fontWeight: FontWeight.bold),
+                            ),
+                            onTap: () {
+                              widget.onSelected(company);
+                              Navigator.pop(context);
+                            },
                           ),
-                          title: Text(
-                            companyName,
-                            style: TextStyle(color: widget.isDark ? Colors.white : Colors.black87, fontWeight: FontWeight.bold),
-                          ),
-                          onTap: () {
-                            widget.onSelected(company);
-                            Navigator.pop(context);
-                          },
                         );
                       },
                     ),

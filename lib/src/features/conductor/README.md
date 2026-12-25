@@ -168,3 +168,10 @@ final estadisticas = conductorProvider.estadisticas;
 2. La disponibilidad se actualiza automáticamente al cerrar la app (pendiente implementar)
 3. La ubicación se debe actualizar cada X segundos cuando esté disponible (pendiente implementar)
 4. Todos los endpoints requieren autenticación (pendiente implementar middleware)
+
+## Edición de documentos
+
+La edición envía la sesión al guardar el vehículo y subir documentos. Cada
+archivo fallido se informa al usuario. Los selectores de empresas y vehículos
+usan una superficie Material para sus controles de lista. Las zonas de demanda
+requieren la sesión del conductor.

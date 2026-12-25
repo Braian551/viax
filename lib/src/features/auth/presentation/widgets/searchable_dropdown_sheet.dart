@@ -172,30 +172,33 @@ class _SearchableDropdownSheetState<T> extends State<SearchableDropdownSheet<T>>
                         itemCount: _filteredItems.length,
                         itemBuilder: (context, index) {
                           final item = _filteredItems[index];
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
-                            leading: Icon(
-                              Icons.location_on_outlined, 
-                              size: 18, 
-                              color: AppColors.primary.withValues(alpha: 0.7)
-                            ),
-                            title: Text(
-                              widget.itemLabel(item),
-                              style: TextStyle(
-                                color: textColor,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w500,
+                          return Material(
+                            type: MaterialType.transparency,
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
+                              leading: Icon(
+                                Icons.location_on_outlined,
+                                size: 18,
+                                color: AppColors.primary.withValues(alpha: 0.7)
                               ),
+                              title: Text(
+                                widget.itemLabel(item),
+                                style: TextStyle(
+                                  color: textColor,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              trailing: Icon(
+                                Icons.arrow_forward_ios_rounded,
+                                size: 12,
+                                color: isDark ? Colors.white10 : Colors.grey.shade200
+                              ),
+                              onTap: () {
+                                widget.onSelected(item);
+                                Navigator.pop(context);
+                              },
                             ),
-                            trailing: Icon(
-                              Icons.arrow_forward_ios_rounded, 
-                              size: 12, 
-                              color: isDark ? Colors.white10 : Colors.grey.shade200
-                            ),
-                            onTap: () {
-                              widget.onSelected(item);
-                              Navigator.pop(context);
-                            },
                           );
                         },
                       ),

@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import '../models/conductor_profile_model.dart';
 import '../models/driver_license_model.dart';
 import '../models/vehicle_model.dart';
+import 'document_upload_service.dart';
 import '../../../core/config/app_config.dart';
 import '../../../global/services/auth/user_service.dart';
 
@@ -65,7 +66,7 @@ class ConductorProfileService {
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
-      return {'success': false, 'message': 'Error del servidor'};
+      return {'success': false, 'message': 'No pudimos guardar los cambios. Inténtalo de nuevo.'};
     } catch (e) {
       print('Error actualizando perfil: $e');
       return {'success': false, 'message': e.toString()};
@@ -78,24 +79,25 @@ class ConductorProfileService {
     required DriverLicenseModel license,
   }) async {
     try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/update_license.php'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode({
-          'conductor_id': conductorId,
-          ...license.toJson(),
-        }),
+      final response = await UserService.authorizedRequest(
+        (authHeaders) => http.post(
+          Uri.parse('$baseUrl/update_license.php'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            ...authHeaders,
+          },
+          body: jsonEncode({
+            'conductor_id': conductorId,
+            ...license.toJson(),
+          }),
+        ).timeout(AppConfig.connectionTimeout),
       );
-
-      print('Update license response (${response.statusCode}): ${response.body}');
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
-      return {'success': false, 'message': 'Error del servidor'};
+      return {'success': false, 'message': 'No pudimos guardar los cambios. Inténtalo de nuevo.'};
     } catch (e) {
       print('Error actualizando licencia: $e');
       return {'success': false, 'message': e.toString()};
@@ -108,10 +110,7 @@ class ConductorProfileService {
     required VehicleModel vehicle,
   }) async {
     try {
-      final rawEmpresaId = vehicle.empresaId ?? await UserService.getCurrentEmpresaId();
-      final empresaId = rawEmpresaId is int
-          ? rawEmpresaId
-          : int.tryParse(rawEmpresaId?.toString() ?? '');
+      final empresaId = vehicle.empresaId ?? await UserService.getCurrentEmpresaId();
 
       if (empresaId == null || empresaId <= 0) {
         return {
@@ -126,21 +125,22 @@ class ConductorProfileService {
         'empresa_id': empresaId,
       };
 
-      final response = await http.post(
-        Uri.parse('$baseUrl/update_vehicle.php'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode(payload),
+      final response = await UserService.authorizedRequest(
+        (authHeaders) => http.post(
+          Uri.parse('$baseUrl/update_vehicle.php'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            ...authHeaders,
+          },
+          body: jsonEncode(payload),
+        ).timeout(AppConfig.connectionTimeout),
       );
-
-      print('Update vehicle response (${response.statusCode}): ${response.body}');
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
-      return {'success': false, 'message': 'Error del servidor'};
+      return {'success': false, 'message': 'No pudimos guardar los cambios. Inténtalo de nuevo.'};
     } catch (e) {
       print('Error actualizando vehÃ­culo: $e');
       return {'success': false, 'message': e.toString()};
@@ -154,30 +154,14 @@ class ConductorProfileService {
     required File imageFile,
   }) async {
     try {
-      var request = http.MultipartRequest(
-        'POST',
-        Uri.parse('$baseUrl/upload_document.php'),
+      final url = await DocumentUploadService.uploadDocument(
+        conductorId: conductorId,
+        tipoDocumento: documentType == 'licencia_conduccion' ? 'licencia' : documentType,
+        imagePath: imageFile.path,
       );
-
-      request.fields['conductor_id'] = conductorId.toString();
-      request.fields['document_type'] = documentType;
-
-      request.files.add(
-        await http.MultipartFile.fromPath(
-          'document',
-          imageFile.path,
-        ),
-      );
-
-      final streamedResponse = await request.send();
-      final response = await http.Response.fromStream(streamedResponse);
-
-      print('Upload document response (${response.statusCode}): ${response.body}');
-
-      if (response.statusCode == 200) {
-        return jsonDecode(response.body) as Map<String, dynamic>;
-      }
-      return {'success': false, 'message': 'Error del servidor'};
+      return url == null
+          ? {'success': false, 'message': 'No pudimos subir el documento.'}
+          : {'success': true, 'file_url': url};
     } catch (e) {
       print('Error subiendo documento: $e');
       return {'success': false, 'message': e.toString()};
@@ -203,7 +187,7 @@ class ConductorProfileService {
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       }
-      return {'success': false, 'message': 'Error del servidor'};
+      return {'success': false, 'message': 'No pudimos guardar los cambios. Inténtalo de nuevo.'};
     } catch (e) {
       print('Error enviando para verificaciÃ³n: $e');
       return {'success': false, 'message': e.toString()};

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../../../core/config/app_config.dart';
+import '../../../global/services/auth/user_service.dart';
 import '../models/demand_zone_model.dart';
 
 /// Servicio para obtener y gestionar zonas de alta demanda
@@ -40,7 +41,7 @@ class DemandZoneService {
     bool includeDemo = false,
   }) async {
     try {
-      final response = await _postWithFallback(
+      final response = await _postWithSession(
         path: '/conductor/get_demand_zones.php',
         body: {
           'latitud': latitude,
@@ -62,7 +63,7 @@ class DemandZoneService {
         debugPrint('🔥 ${zonesResponse.zones.length} zonas de demanda obtenidas');
         return zonesResponse;
       } else {
-        debugPrint('❌ Error HTTP ${response.statusCode}: ${response.body}');
+        debugPrint('Error HTTP ${response.statusCode} al consultar zonas de demanda.');
         return DemandZonesResponse.error('Error del servidor: ${response.statusCode}');
       }
     } catch (e) {
@@ -81,40 +82,22 @@ class DemandZoneService {
     }
   }
 
-  /// Hace POST probando hosts candidatos hasta que uno responda o se agoten
-  static Future<http.Response> _postWithFallback({
+  /// Envía la ubicación únicamente al servidor configurado para la sesión.
+  static Future<http.Response> _postWithSession({
     required String path,
     required Map<String, dynamic> body,
     Duration timeout = const Duration(seconds: 10),
-  }) async {
-    Exception? lastError;
-
-    for (final base in AppConfig.baseUrlCandidates) {
-      final url = Uri.parse('$base$path');
-      try {
-        final response = await http
-            .post(
-              url,
-              headers: {'Content-Type': 'application/json'},
-              body: jsonEncode(body),
-            )
-            .timeout(timeout);
-
-        // Recordar el host que funcionÃ³ para siguientes llamadas
-        AppConfig.rememberWorkingBaseUrl(base);
-        return response;
-      } on TimeoutException catch (e) {
-        lastError = e;
-        debugPrint('⏳ Timeout en $path usando $base, probando siguiente host...');
-      } catch (e) {
-        lastError = e is Exception ? e : Exception(e.toString());
-        debugPrint('🌐 Error en $path usando $base: $e');
-      }
-    }
-
-    throw lastError ?? Exception('No hay hosts disponibles para $path');
+  }) {
+    final url = Uri.parse('${AppConfig.baseUrl}$path');
+    return UserService.authorizedRequest(
+      (authHeaders) => http.post(
+        url,
+        headers: {'Content-Type': 'application/json', ...authHeaders},
+        body: jsonEncode(body),
+      ).timeout(timeout),
+    );
   }
-  
+
   /// Iniciar actualización automática de zonas
   static void startAutoRefresh({
     required double latitude,

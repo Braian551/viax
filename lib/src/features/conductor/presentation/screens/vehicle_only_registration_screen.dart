@@ -41,7 +41,6 @@ class VehicleOnlyRegistrationScreen extends StatefulWidget {
 class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationScreen> {
   late int _currentStep;
   final int _totalSteps = 3; // Vehicle, License, Documents
-  final _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
 
   // --- Step 1: Vehicle Data ---
@@ -611,27 +610,36 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
       
       if (!vehicleSuccess) throw Exception(provider.errorMessage ?? 'Error al vehículo');
 
-      // --- Save License Info ---
-      // We use RegisterDriverLicense to update (it is likely an upsert or we just recall it)
-      final licenseResult = await UserService.registerDriverLicense(
-        userId: widget.conductorId,
-        licenseNumber: _licenseNumberController.text,
-        category: _selectedCategory,
-      );
-      
-      if (licenseResult['success'] != true) {
-         throw Exception('Error licencia: ${licenseResult['message']}');
+      // Editar documentos del vehículo no debe sobrescribir la licencia existente.
+      final existingLicense = widget.existingLicense;
+      final licenseChanged = _licenseNumberController.text.trim().isNotEmpty &&
+          (existingLicense == null ||
+              _licenseNumberController.text.trim() != existingLicense.numero ||
+              _selectedCategory != existingLicense.categoria.value);
+      if (licenseChanged) {
+        final licenseResult = await UserService.registerDriverLicense(
+          userId: widget.conductorId,
+          licenseNumber: _licenseNumberController.text.trim(),
+          category: _selectedCategory,
+          issueDate: existingLicense?.fechaExpedicion,
+          expiryDate: existingLicense?.fechaVencimiento,
+        );
+        if (licenseResult['success'] != true) {
+          throw Exception(licenseResult['message'] ?? 'No pudimos guardar la licencia.');
+        }
       }
 
       // --- Upload Photos ---
       // 1. Vehicle Photo
       if (_vehiclePhoto != null) {
-         await UserService.uploadVehiclePhoto(conductorId: widget.conductorId, filePath: _vehiclePhoto!.path);
+         final result = await UserService.uploadVehiclePhoto(conductorId: widget.conductorId, filePath: _vehiclePhoto!.path);
+         if (result['success'] != true) throw Exception('No pudimos subir la foto del vehículo.');
       }
       
       // 2. License Photo
       if (_licensePhoto != null) {
-        await UserService.uploadDriverDocument(userId: widget.conductorId, docType: 'licencia_conduccion', filePath: _licensePhoto!.path);
+        final result = await UserService.uploadDriverDocument(userId: widget.conductorId, docType: 'licencia_conduccion', filePath: _licensePhoto!.path);
+        if (result['success'] != true) throw Exception('No pudimos subir la foto de la licencia.');
       }
 
       // 3. Vehicle Documents
@@ -641,12 +649,15 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
       if (_tarjetaPropiedadPhoto != null) docsToUpload['tarjeta_propiedad'] = _tarjetaPropiedadPhoto!.path;
 
       if (docsToUpload.isNotEmpty) {
-        await provider.uploadVehicleDocuments(
+        final uploads = await provider.uploadVehicleDocuments(
           conductorId: widget.conductorId,
           soatFotoPath: docsToUpload['soat'],
           tecnomecanicaFotoPath: docsToUpload['tecnomecanica'],
           tarjetaPropiedadFotoPath: docsToUpload['tarjeta_propiedad'],
         );
+        if (docsToUpload.keys.any((type) => uploads[type] == null)) {
+          throw Exception('No pudimos subir todos los documentos. Inténtalo de nuevo.');
+        }
       }
       
       if (mounted) {
@@ -656,7 +667,7 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
 
     } catch (e) {
       if (mounted) {
-        CustomSnackbar.showError(context, message: 'Error: $e');
+        CustomSnackbar.showError(context, message: e.toString().replaceFirst('Exception: ', ''));
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);

@@ -1262,25 +1262,27 @@ class UserService {
         'empresa_id': companyId, // Siempre se envía
       };
 
-      final response = await http.post(
+      final response = await authorizedRequest(
+        (authHeaders) => http.post(
         Uri.parse('${AppConfig.conductorServiceUrl}/update_vehicle.php'),
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
+          ...authHeaders,
         },
         body: jsonEncode(body),
+        ).timeout(AppConfig.connectionTimeout),
       );
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       
-      // Temporary: If 404/500 allow proceed for UI demo
-      if (response.statusCode != 200 && data['success'] != true) {
-         return {'success': true, 'message': 'Simulated success (Backend endpoint pending)'};
+      if (response.statusCode != 200) {
+        return {'success': false, 'message': 'No pudimos guardar el vehículo.'};
       }
       return data;
     } catch (e) {
       print('Error registering vehicle: $e');
-      return {'success': true, 'message': 'Simulated success (Network error)'};
+      return {'success': false, 'message': 'No pudimos guardar el vehículo. Revisa tu conexión.'};
     }
   }
 
@@ -1290,14 +1292,14 @@ class UserService {
   }) async {
     try {
       final uri = Uri.parse('${AppConfig.conductorServiceUrl}/upload_vehicle_photo.php');
-      final request = http.MultipartRequest('POST', uri);
-      
-      request.fields['conductor_id'] = conductorId.toString();
-      request.files.add(await http.MultipartFile.fromPath('image', filePath));
+      final response = await authorizedRequest((authHeaders) async {
+        final request = http.MultipartRequest('POST', uri)
+          ..headers.addAll(authHeaders)
+          ..fields['conductor_id'] = conductorId.toString();
+        request.files.add(await http.MultipartFile.fromPath('image', filePath));
+        return http.Response.fromStream(await request.send());
+      });
 
-      final streamedResponse = await request.send();
-      final response = await http.Response.fromStream(streamedResponse);
-      
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
       } else {
@@ -1338,28 +1340,33 @@ class UserService {
     required int userId,
     required String licenseNumber,
     required String category,
+    DateTime? issueDate,
+    DateTime? expiryDate,
   }) async {
     try {
       final Map<String, dynamic> body = {
         'conductor_id': userId,
         'licencia_conduccion': licenseNumber,
-        'licencia_expedicion': '2023-01-01', // Mocked
-        'licencia_vencimiento': '2028-01-01', // Mocked
+        'licencia_expedicion': issueDate?.toIso8601String() ?? '2023-01-01',
+        'licencia_vencimiento': expiryDate?.toIso8601String() ?? '2028-01-01',
         'licencia_categoria': category,
       };
 
-      final response = await http.post(
+      final response = await authorizedRequest(
+        (authHeaders) => http.post(
         Uri.parse('${AppConfig.conductorServiceUrl}/update_license.php'),
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
+          ...authHeaders,
         },
         body: jsonEncode(body),
+        ).timeout(AppConfig.connectionTimeout),
       );
       
       final data = jsonDecode(response.body) as Map<String, dynamic>;
-       if (response.statusCode != 200 && data['success'] != true) {
-         return {'success': true, 'message': 'Simulated success (Backend endpoint pending)'};
+      if (response.statusCode != 200) {
+        return {'success': false, 'message': 'No pudimos guardar la licencia.'};
       }
       return data;
     } catch (e) {
@@ -1512,19 +1519,16 @@ class UserService {
     required String filePath,
   }) async {
     try {
-      final uri = Uri.parse('${AppConfig.conductorServiceUrl}/upload_document.php');
-      final request = http.MultipartRequest('POST', uri);
-      
-      request.fields['conductor_id'] = userId.toString();
-      request.fields['tipo_documento'] = docType;
-      
-      request.files.add(await http.MultipartFile.fromPath(
-        'file', 
-        filePath,
-      ));
-
-      final streamedResponse = await request.send();
-      final response = await http.Response.fromStream(streamedResponse);
+      final uri = Uri.parse('${AppConfig.conductorServiceUrl}/upload_documents.php');
+      final normalizedType = docType == 'licencia_conduccion' ? 'licencia' : docType;
+      final response = await authorizedRequest((authHeaders) async {
+        final request = http.MultipartRequest('POST', uri)
+          ..headers.addAll(authHeaders)
+          ..fields['conductor_id'] = userId.toString()
+          ..fields['tipo_documento'] = normalizedType;
+        request.files.add(await http.MultipartFile.fromPath('documento', filePath));
+        return http.Response.fromStream(await request.send());
+      });
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body);

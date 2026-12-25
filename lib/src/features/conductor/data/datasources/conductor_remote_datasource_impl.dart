@@ -90,19 +90,20 @@ class ConductorRemoteDataSourceImpl implements ConductorRemoteDataSource {
     Map<String, dynamic> licenseData,
   ) async {
     try {
-      final response = await client.post(
-        Uri.parse('$baseUrl/update_license.php'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode({
-          'conductor_id': conductorId,
-          ...licenseData,
-        }),
+      final response = await UserService.authorizedRequest(
+        (authHeaders) => client.post(
+          Uri.parse('$baseUrl/update_license.php'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            ...authHeaders,
+          },
+          body: jsonEncode({
+            'conductor_id': conductorId,
+            ...licenseData,
+          }),
+        ).timeout(AppConfig.connectionTimeout),
       );
-
-      print('[HTTP] POST update_license (${response.statusCode}): ${response.body}');
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
@@ -139,16 +140,17 @@ class ConductorRemoteDataSourceImpl implements ConductorRemoteDataSource {
         'empresa_id': empresaId,
       };
 
-      final response = await client.post(
-        Uri.parse('$baseUrl/update_vehicle.php'),
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: jsonEncode(payload),
+      final response = await UserService.authorizedRequest(
+        (authHeaders) => client.post(
+          Uri.parse('$baseUrl/update_vehicle.php'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            ...authHeaders,
+          },
+          body: jsonEncode(payload),
+        ).timeout(AppConfig.connectionTimeout),
       );
-
-      print('[HTTP] POST update_vehicle (${response.statusCode}): ${response.body}');
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;

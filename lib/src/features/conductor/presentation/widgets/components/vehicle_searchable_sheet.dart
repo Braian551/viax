@@ -303,48 +303,51 @@ class _VehicleSearchableSheetState<T> extends State<VehicleSearchableSheet<T>> {
 
                           final resolvedItemColor = widget.itemColor?.call(item);
 
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
-                            leading: resolvedItemColor != null
-                                ? Container(
-                                    width: 22,
-                                    height: 22,
-                                    decoration: BoxDecoration(
-                                      color: resolvedItemColor,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: isSelected
-                                            ? AppColors.primary
-                                            : (isDark ? Colors.white24 : Colors.black26),
-                                        width: isSelected ? 2 : 1,
+                          return Material(
+                            type: MaterialType.transparency,
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
+                              leading: resolvedItemColor != null
+                                  ? Container(
+                                      width: 22,
+                                      height: 22,
+                                      decoration: BoxDecoration(
+                                        color: resolvedItemColor,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: isSelected
+                                              ? AppColors.primary
+                                              : (isDark ? Colors.white24 : Colors.black26),
+                                          width: isSelected ? 2 : 1,
+                                        ),
                                       ),
+                                      child: isSelected
+                                          ? const Icon(Icons.check_rounded, color: Colors.white, size: 14)
+                                          : null,
+                                    )
+                                  : Icon(
+                                      isSelected ? Icons.check_circle_rounded : widget.itemIcon,
+                                      size: 20,
+                                      color: isSelected ? AppColors.primary : (isDark ? Colors.white54 : Colors.black45),
                                     ),
-                                    child: isSelected
-                                        ? const Icon(Icons.check_rounded, color: Colors.white, size: 14)
-                                        : null,
-                                  )
-                                : Icon(
-                                    isSelected ? Icons.check_circle_rounded : widget.itemIcon,
-                                    size: 20,
-                                    color: isSelected ? AppColors.primary : (isDark ? Colors.white54 : Colors.black45),
-                                  ),
-                            title: Text(
-                              label,
-                              style: TextStyle(
-                                color: isDark ? Colors.white : Colors.black87,
-                                fontSize: 15,
-                                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                              title: Text(
+                                label,
+                                style: TextStyle(
+                                  color: isDark ? Colors.white : Colors.black87,
+                                  fontSize: 15,
+                                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                                ),
                               ),
+                              trailing: Icon(
+                                Icons.arrow_forward_ios_rounded,
+                                size: 12,
+                                color: isDark ? Colors.white24 : Colors.grey.shade300,
+                              ),
+                              onTap: () {
+                                widget.onSelected(item);
+                                Navigator.pop(context);
+                              },
                             ),
-                            trailing: Icon(
-                              Icons.arrow_forward_ios_rounded,
-                              size: 12,
-                              color: isDark ? Colors.white24 : Colors.grey.shade300,
-                            ),
-                            onTap: () {
-                              widget.onSelected(item);
-                              Navigator.pop(context);
-                            },
                           );
                         },
                       ),
