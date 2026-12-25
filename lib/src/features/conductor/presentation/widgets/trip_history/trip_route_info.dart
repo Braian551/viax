@@ -20,7 +20,7 @@ class TripRouteInfo extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final textColor = isDark ? Colors.white : AppColors.lightTextPrimary;
-    
+
     return Column(
       children: [
         _RoutePoint(
@@ -28,15 +28,17 @@ class TripRouteInfo extends StatelessWidget {
           iconColor: AppColors.success,
           text: origin ?? 'Punto de recogida',
           textColor: textColor,
-          isDark: isDark,
+          connectToNext: showConnector,
+          connectorColor: isDark
+              ? AppColors.darkTextSecondary
+              : const Color(0xFF9E9E9E),
         ),
-        if (showConnector) _RouteConnector(isDark: isDark),
+        if (!showConnector) const SizedBox(height: 12),
         _RoutePoint(
           icon: Icons.flag_rounded,
           iconColor: AppColors.error,
           text: destination ?? 'Destino',
           textColor: textColor,
-          isDark: isDark,
         ),
       ],
     );
@@ -48,76 +50,70 @@ class _RoutePoint extends StatelessWidget {
   final Color iconColor;
   final String text;
   final Color textColor;
-  final bool isDark;
+  final bool connectToNext;
+  final Color? connectorColor;
 
   const _RoutePoint({
     required this.icon,
     required this.iconColor,
     required this.text,
     required this.textColor,
-    required this.isDark,
+    this.connectToNext = false,
+    this.connectorColor,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Row(
+    final point = Row(
+      crossAxisAlignment: connectToNext
+          ? CrossAxisAlignment.stretch
+          : CrossAxisAlignment.start,
       children: [
-        Container(
-          width: 24,
-          height: 24,
-          alignment: Alignment.center,
-          child: Icon(
-            icon,
-            color: iconColor,
-            size: 20,
-          ),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 24,
+              height: 24,
+              child: Icon(icon, color: iconColor, size: 20),
+            ),
+            if (connectToNext)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: SizedBox(
+                    width: 2,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: connectorColor,
+                        borderRadius: BorderRadius.circular(1),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
         const SizedBox(width: 12),
         Expanded(
-          child: Text(
-            text,
-            style: TextStyle(
-              color: textColor,
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
+          child: Padding(
+            padding: EdgeInsets.only(top: 2, bottom: connectToNext ? 12 : 0),
+            child: Text(
+              text,
+              style: TextStyle(
+                color: textColor,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
           ),
         ),
       ],
     );
-  }
-}
 
-class _RouteConnector extends StatelessWidget {
-  final bool isDark;
-
-  const _RouteConnector({required this.isDark});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 11),
-      child: Row(
-        children: [
-          Container(
-            width: 2,
-            height: 24,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  AppColors.success.withValues(alpha: 0.6),
-                  AppColors.error.withValues(alpha: 0.6),
-                ],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-              ),
-              borderRadius: BorderRadius.circular(1),
-            ),
-          ),
-        ],
-      ),
-    );
+    // La línea se ajusta a la altura de la dirección de origen.
+    return connectToNext ? IntrinsicHeight(child: point) : point;
   }
 }
