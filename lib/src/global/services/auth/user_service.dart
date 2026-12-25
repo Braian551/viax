@@ -149,6 +149,7 @@ class UserService {
 
   static Future<bool>? _sessionRefresh;
   static int _sessionGeneration = 0;
+  static int get sessionGeneration => _sessionGeneration;
   static DateTime? _lastRefreshFailure;
 
   static Future<http.Response> authorizedRequest(
@@ -299,7 +300,7 @@ class UserService {
     }
   }
 
-  /// Update or insert user's primary location on backend
+  /// Actualizar o insertar la ubicación principal del usuario en el servidor
   static Future<bool> updateUserLocation({
     int? userId,
     String? email,
@@ -851,18 +852,19 @@ class UserService {
     required String email,
   }) async {
     try {
-      final response = await http.post(
+      final response = await authorizedRequest((authHeaders) => http.post(
         Uri.parse('${AppConfig.accountServiceUrl}/delete-request.php'),
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
+          ...authHeaders,
         },
         body: jsonEncode({
           'action': 'request_code',
           'user_id': userId,
           'email': email,
         }),
-      );
+      ).timeout(AppConfig.connectionTimeout));
 
       final data = jsonDecode(response.body) as Map<String, dynamic>;
       return data;
@@ -882,11 +884,12 @@ class UserService {
     String? reason,
   }) async {
     try {
-      final response = await http.post(
+      final response = await authorizedRequest((authHeaders) => http.post(
         Uri.parse('${AppConfig.accountServiceUrl}/delete-request.php'),
         headers: {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
+          ...authHeaders,
         },
         body: jsonEncode({
           'action': 'confirm',
@@ -896,7 +899,7 @@ class UserService {
           'user_type': userType,
           'reason': reason,
         }),
-      );
+      ).timeout(AppConfig.connectionTimeout));
 
       return jsonDecode(response.body) as Map<String, dynamic>;
     } catch (e) {
@@ -951,7 +954,7 @@ class UserService {
     }
   }
 
-  /// Check device status before deciding flow (login or verification)
+  /// Consultar el estado del dispositivo antes de decidir el flujo de acceso
   static Future<Map<String, dynamic>> checkDevice({
     required String email,
     required String deviceUuid,
@@ -983,7 +986,7 @@ class UserService {
     }
   }
 
-  /// Verify code and optionally trust a device
+  /// Verificar el código y, si corresponde, confiar en el dispositivo
   static Future<Map<String, dynamic>> verifyCodeAndTrustDevice({
     required String email,
     required String code,
@@ -1313,7 +1316,7 @@ class UserService {
 
   static Future<List<Map<String, dynamic>>> searchCompanies(String query) async {
     try {
-      // Allow empty query to fetch all/top companies
+      // Permitir una consulta vacía para obtener las empresas
       // if (query.isEmpty) return []; 
       
       final response = await http.get(
@@ -1540,7 +1543,7 @@ class UserService {
     }
   }
 
-  // Verify Biometrics
+  // Verificar biometría
   static Future<Map<String, dynamic>> verifyBiometrics({
     required int userId,
     required String selfiePath,
@@ -1560,7 +1563,7 @@ class UserService {
 
       print('verifyBiometrics: Sending request to $uri...');
 
-      // Add timeout to prevent indefinite hanging
+      // Limitar el tiempo de espera
       final streamedResponse = await request.send().timeout(
         const Duration(seconds: 30),
         onTimeout: () {
@@ -1624,45 +1627,18 @@ class UserService {
     try {
       final uri = Uri.parse('${AppConfig.authServiceUrl}/update_profile.php');
       
-      // Usar MultipartRequest para soportar envío de archivos
-      final request = http.MultipartRequest('POST', uri);
-      
-      // Agregar campos de texto
-      request.fields['user_id'] = userId.toString();
-      
-      if (nombre != null && nombre.isNotEmpty) {
-        request.fields['nombre'] = nombre;
-      }
-      
-      if (apellido != null && apellido.isNotEmpty) {
-        request.fields['apellido'] = apellido;
-      }
-
-      if (deletePhoto == true) {
-        request.fields['delete_foto'] = 'true';
-      }
-      
-      // Agregar archivo de foto si se proporcionó y no se está eliminando
-      if (fotoPath != null && fotoPath.isNotEmpty && deletePhoto != true) {
-        request.files.add(await http.MultipartFile.fromPath(
-          'foto',
-          fotoPath,
-        ));
-      }
-
-      print('updateProfile: Sending request to $uri with userId=$userId');
-
-      // Enviar request con timeout
-      final streamedResponse = await request.send().timeout(
-        const Duration(seconds: 30),
-        onTimeout: () {
-          throw Exception('Request timed out after 30 seconds');
-        },
-      );
-      
-      final response = await http.Response.fromStream(streamedResponse);
-      
-
+      final response = await authorizedRequest((headers) async {
+        final request = http.MultipartRequest('POST', uri)
+          ..headers.addAll(headers)
+          ..fields['user_id'] = userId.toString();
+        if (nombre != null && nombre.isNotEmpty) request.fields['nombre'] = nombre;
+        if (apellido != null && apellido.isNotEmpty) request.fields['apellido'] = apellido;
+        if (deletePhoto == true) request.fields['delete_foto'] = 'true';
+        if (fotoPath != null && fotoPath.isNotEmpty && deletePhoto != true) {
+          request.files.add(await http.MultipartFile.fromPath('foto', fotoPath));
+        }
+        return http.Response.fromStream(await request.send()).timeout(const Duration(seconds: 30));
+      });
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         
@@ -1718,7 +1694,7 @@ class UserService {
     
     String finalKey = r2Key;
     
-    // Handle legacy r2_proxy.php URLs by extracting the R2 key
+    // Extraer la clave R2 de las URL antiguas de r2_proxy.php
     if (r2Key.contains('r2_proxy.php') && r2Key.contains('key=')) {
       try {
         final uri = Uri.parse(r2Key);
@@ -1742,7 +1718,7 @@ class UserService {
       final uri = Uri.tryParse(finalKey);
       if (uri != null && uri.path.isNotEmpty) {
         String path = uri.path;
-        // Remove /viax/backend prefix if present
+        // Eliminar el prefijo /viax/backend si está presente
         if (path.startsWith('/viax/backend/')) {
           path = path.substring('/viax/backend/'.length);
         } else if (path.startsWith('/')) {
@@ -1752,7 +1728,7 @@ class UserService {
       }
     }
     
-    // Remove leading slash if present
+    // Eliminar la barra inicial si está presente
     final cleanKey = finalKey.startsWith('/') ? finalKey.substring(1) : finalKey;
     
     // Build URL through r2_proxy.php

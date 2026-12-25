@@ -3,6 +3,7 @@ import 'package:viax/src/features/auth/presentation/widgets/account_link_sheet.d
 import 'package:viax/src/global/services/auth/account_link_service.dart';
 import 'package:viax/src/global/services/auth/apple_auth_service.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
+import 'package:viax/src/global/services/sensitive_action_guard.dart';
 import 'package:viax/src/routes/route_names.dart';
 
 class AccessMethodsScreen extends StatefulWidget {
@@ -93,6 +94,8 @@ class _AccessMethodsScreenState extends State<AccessMethodsScreen> {
 
   Future<void> _change(String method, String operation) async {
     if (_busy) return;
+    if (!await SensitiveActionGuard.authorize(context, SensitiveAction.accessMethods) ||
+        !mounted) return;
     if (operation == 'unlink') {
       final confirmed = await showDialog<bool>(
         context: context,

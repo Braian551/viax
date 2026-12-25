@@ -36,6 +36,20 @@ class BiometricAuthService {
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
+  static Future<String> description() async {
+    if (!isMobile) return 'Autenticación biométrica';
+    try {
+      final types = await _auth.getAvailableBiometrics();
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        if (types.contains(BiometricType.face)) return 'Face ID';
+        if (types.contains(BiometricType.fingerprint)) return 'Touch ID';
+      }
+      if (types.contains(BiometricType.fingerprint)) return 'Huella digital';
+      if (types.contains(BiometricType.face)) return 'Reconocimiento facial';
+    } catch (_) {}
+    return 'Autenticación biométrica';
+  }
+
   static Future<void> waitForIdle() async {
     final pending = _pending;
     if (pending != null) await pending;

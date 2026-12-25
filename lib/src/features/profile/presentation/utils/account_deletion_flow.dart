@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:viax/src/features/profile/presentation/screens/account_deletion_verification_screen.dart';
 import 'package:viax/src/features/profile/presentation/widgets/account_deletion/deletion_confirmation_dialog.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
+import 'package:viax/src/global/services/sensitive_action_guard.dart';
 import 'package:viax/src/widgets/snackbars/custom_snackbar.dart';
 
 class AccountDeletionFlow {
@@ -12,6 +13,8 @@ class AccountDeletionFlow {
     required String userName,
     required String userType,
   }) async {
+    if (!await SensitiveActionGuard.authorize(context, SensitiveAction.deleteAccount) ||
+        !context.mounted) return;
     final confirmed = await DeletionConfirmationDialog.show(context);
     if (!confirmed || !context.mounted) {
       return;

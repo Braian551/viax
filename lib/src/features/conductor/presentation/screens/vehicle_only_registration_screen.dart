@@ -7,6 +7,7 @@ import 'package:viax/src/theme/app_colors.dart';
 import 'package:viax/src/widgets/auth_text_field.dart';
 import 'package:viax/src/widgets/snackbars/custom_snackbar.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
+import 'package:viax/src/global/services/sensitive_action_guard.dart';
 import 'package:viax/src/features/conductor/presentation/widgets/steps/vehicle_step_widget.dart';
 import 'package:viax/src/features/conductor/presentation/widgets/components/image_upload_card.dart';
 import 'package:viax/src/features/conductor/presentation/widgets/components/company_picker_sheet.dart';
@@ -156,8 +157,8 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
 
   @override
   Widget build(BuildContext context) {
-    // Instead of reusing VehicleOnlyRegistrationScreen logic, I am implementing
-    // a multi-step editing screen similar to DriverRegistrationScreen
+    // Implementar el formulario con los datos del vehículo existente
+    // El formulario tiene pasos similares al registro de conductor.
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
@@ -181,7 +182,7 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
       body: SafeArea(
         child: Column(
           children: [
-            // Reused Step Indicator
+            // Indicador de pasos reutilizado
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
               child: RegisterStepIndicator(
@@ -580,6 +581,9 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
   }
 
   Future<void> _saveAllData() async {
+    if (widget.existingVehicle != null || widget.existingLicense != null) {
+      if (!await SensitiveActionGuard.authorize(context, SensitiveAction.documents) || !mounted) return;
+    }
     setState(() => _isLoading = true);
     final provider = Provider.of<ConductorProfileProvider>(context, listen: false);
 
@@ -602,7 +606,7 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
             : null,
       );
 
-      // This provider method likely updates basic info + doc info in database
+      // Actualizar los datos básicos y los documentos del vehículo
       final vehicleSuccess = await provider.updateVehicle(
         conductorId: widget.conductorId,
         vehicle: vehicle,

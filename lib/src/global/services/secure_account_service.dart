@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:viax/src/core/config/app_config.dart';
+import 'package:viax/src/global/services/auth/user_service.dart';
 
 class SecureAccountService {
   static Future<Map<String, dynamic>> revealAccountNumber({
@@ -17,7 +18,10 @@ class SecureAccountService {
       },
     );
 
-    final response = await http.get(uri, headers: {'Accept': 'application/json'});
+    final response = await UserService.authorizedRequest(
+      (headers) => http.get(uri, headers: {'Accept': 'application/json', ...headers})
+          .timeout(AppConfig.connectionTimeout),
+    );
     if (response.body.isEmpty) {
       return {'success': false, 'message': 'Respuesta vacía del servidor'};
     }
