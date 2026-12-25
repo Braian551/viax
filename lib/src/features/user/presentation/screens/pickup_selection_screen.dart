@@ -59,6 +59,7 @@ class _PickupSelectionScreenState extends State<PickupSelectionScreen>
 
   // Ubicación del cliente
   LatLng? _clientLocation;
+  double? _clientAccuracy;
   double _clientHeading = 0.0;
   StreamSubscription<geo.Position>? _positionStream;
 
@@ -119,6 +120,7 @@ class _PickupSelectionScreenState extends State<PickupSelectionScreen>
         final clientPos = LatLng(pos.latitude, pos.longitude);
         setState(() {
           _clientLocation = clientPos;
+          _clientAccuracy = pos.accuracy;
           _clientHeading = pos.heading;
           _isLoading = false;
         });
@@ -158,6 +160,7 @@ class _PickupSelectionScreenState extends State<PickupSelectionScreen>
     if (!mounted) return;
     setState(() {
       _clientLocation = LatLng(pos.latitude, pos.longitude);
+      _clientAccuracy = pos.accuracy;
       _clientHeading = pos.heading;
     });
   }
@@ -473,6 +476,9 @@ class _PickupSelectionScreenState extends State<PickupSelectionScreen>
                 _pickupLocation ??
                 LatLng(widget.origin.latitude, widget.origin.longitude),
             clientLocation: _clientLocation,
+            pickupLocation: _pickupLocation,
+            clientAccuracy: _clientAccuracy,
+            isMoving: _isMapMoving,
             clientHeading: _clientHeading,
             isDark: isDark,
             onMapMoveStart: _onMapMoveStart,

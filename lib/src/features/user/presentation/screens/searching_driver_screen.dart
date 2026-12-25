@@ -14,6 +14,7 @@ import '../../../../global/services/route_preview_cache.dart';
 import '../../../../global/widgets/map_retry_wrapper.dart';
 import '../../../../routes/route_names.dart';
 import '../../../../theme/app_colors.dart';
+import '../widgets/pickup/pickup_walking_guide.dart';
 import 'searching_driver/searching_driver_controller.dart';
 import 'searching_driver/searching_driver_state.dart';
 import 'searching_driver/widgets/dynamic_status_header.dart';
@@ -772,6 +773,13 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                             Builder(builder: (context) => PolylineLayer(
                               polylines: _buildPolylines(state, MapCamera.of(context).zoom),
                             )),
+                            if (state.flowState == SearchFlowState.searchingDriver ||
+                                state.flowState == SearchFlowState.driverFound)
+                              PickupWalkingGuide(
+                                pickupLocation: _origin,
+                                trackLocation: true,
+                                isDark: isDark,
+                              ),
                             MarkerLayer(markers: _buildMarkers(state)),
                           ],
                         );

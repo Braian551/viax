@@ -71,6 +71,7 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
 
   // Ubicación del cliente
   LatLng? _clientLocation;
+  double? _clientAccuracy;
   double _clientHeading = 0.0; // Orientación del dispositivo (brújula)
   double _lastClientSpeedMps = 0.0;
   StreamSubscription<geo.Position>? _positionStream;
@@ -392,6 +393,7 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
       if (mounted) {
         setState(() {
           _clientLocation = LatLng(pos.latitude, pos.longitude);
+          _clientAccuracy = pos.accuracy;
           _updateHeadingFromGps(pos.heading, pos.speed);
           _isLoading = false;
         });
@@ -422,6 +424,7 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
 
     setState(() {
       _clientLocation = LatLng(pos.latitude, pos.longitude);
+      _clientAccuracy = pos.accuracy;
       _updateHeadingFromGps(pos.heading, pos.speed);
     });
   }
@@ -1491,6 +1494,7 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
             conductorHeadingListenable: _driverMarkerHeading,
             conductorVehicleType: _conductor?['vehiculo']?['tipo'] as String?,
             clientLocation: _clientLocation,
+            clientAccuracy: _clientAccuracy,
             clientHeading: _clientHeading,
             pulseAnimation: _pulseController,
             waveAnimation: _waveController,

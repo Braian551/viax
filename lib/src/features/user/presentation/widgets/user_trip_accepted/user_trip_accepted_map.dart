@@ -10,6 +10,7 @@ import '../../../../../global/services/mapbox_service.dart';
 import '../../../../../global/widgets/map_retry_wrapper.dart';
 import '../../../../../theme/app_colors.dart';
 import '../map_markers.dart';
+import '../pickup/pickup_walking_guide.dart';
 
 class UserTripAcceptedMap extends StatelessWidget {
   final MapController mapController;
@@ -25,6 +26,7 @@ class UserTripAcceptedMap extends StatelessWidget {
 
   final LatLng? clientLocation;
   final double clientHeading;
+  final double? clientAccuracy;
   final Animation<double> pulseAnimation;
 
   final Animation<double> waveAnimation;
@@ -44,6 +46,7 @@ class UserTripAcceptedMap extends StatelessWidget {
     required this.conductorVehicleType,
     required this.clientLocation,
     required this.clientHeading,
+    this.clientAccuracy,
     required this.pulseAnimation,
     required this.waveAnimation,
     required this.pickupLabel,
@@ -102,6 +105,14 @@ class UserTripAcceptedMap extends StatelessWidget {
                       borderColor: Colors.white,
                     ),
                   ],
+                ),
+
+              if (clientLocation != null)
+                PickupWalkingGuide(
+                  clientLocation: clientLocation,
+                  pickupLocation: pickupPoint,
+                  accuracy: clientAccuracy,
+                  isDark: isDark,
                 ),
 
               // Marcadores estáticos (pickup + cliente)

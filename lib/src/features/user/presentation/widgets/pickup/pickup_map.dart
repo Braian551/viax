@@ -8,11 +8,15 @@ import 'dart:ui' as ui;
 import '../../../../../global/services/mapbox_service.dart';
 import '../../../../../global/widgets/map_retry_wrapper.dart';
 import '../../../../../theme/app_colors.dart';
+import 'pickup_walking_guide.dart';
 
-class PickupMap extends StatelessWidget {
+class PickupMap extends StatefulWidget {
   final MapController mapController;
   final LatLng initialCenter;
   final LatLng? clientLocation;
+  final LatLng? pickupLocation;
+  final double? clientAccuracy;
+  final bool isMoving;
   final double clientHeading;
   final bool isDark;
   final VoidCallback onMapMoveStart;
@@ -23,6 +27,9 @@ class PickupMap extends StatelessWidget {
     required this.mapController,
     required this.initialCenter,
     required this.clientLocation,
+    required this.pickupLocation,
+    this.clientAccuracy,
+    this.isMoving = false,
     required this.clientHeading,
     required this.isDark,
     required this.onMapMoveStart,
@@ -30,41 +37,69 @@ class PickupMap extends StatelessWidget {
   });
 
   @override
+  State<PickupMap> createState() => _PickupMapState();
+}
+
+class _PickupMapState extends State<PickupMap> {
+  final _movingCenter = ValueNotifier<LatLng?>(null);
+
+  @override
+  void dispose() {
+    _movingCenter.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     return MapRetryWrapper(
-      isDark: isDark,
+      isDark: widget.isDark,
       builder: ({required mapKey, required onMapReady, required onTileError}) => FlutterMap(
         key: mapKey,
-        mapController: mapController,
+        mapController: widget.mapController,
         options: MapOptions(
-          initialCenter: initialCenter,
+          initialCenter: widget.initialCenter,
           initialZoom: 17.0,
           minZoom: 10,
           maxZoom: 19,
           onMapReady: onMapReady,
           onPositionChanged: (position, hasGesture) {
-            if (hasGesture) onMapMoveStart();
+            if (hasGesture || widget.isMoving) {
+              _movingCenter.value = position.center;
+            }
+            if (hasGesture) widget.onMapMoveStart();
           },
           onMapEvent: (event) {
             if (event is MapEventMoveEnd || event is MapEventFlingAnimationEnd) {
-              onMapMoveEnd();
+              widget.onMapMoveEnd();
             }
           },
         ),
         children: [
           TileLayer(
-            urlTemplate: MapboxService.getTileUrl(isDarkMode: isDark),
+            urlTemplate: MapboxService.getTileUrl(isDarkMode: widget.isDark),
             userAgentPackageName: 'com.viax.app',
             errorTileCallback: (tile, error, stackTrace) => onTileError(error, stackTrace),
           ),
-          if (clientLocation != null)
+          ValueListenableBuilder<LatLng?>(
+            valueListenable: _movingCenter,
+            builder: (context, center, _) => PickupWalkingGuide(
+              clientLocation: widget.clientLocation,
+              pickupLocation: widget.isMoving
+                  ? center ?? widget.pickupLocation
+                  : widget.pickupLocation,
+              accuracy: widget.clientAccuracy,
+              isMoving: widget.isMoving,
+              isDark: widget.isDark,
+            ),
+          ),
+          if (widget.clientLocation != null)
             MarkerLayer(
               markers: [
                 Marker(
-                  point: clientLocation!,
+                  point: widget.clientLocation!,
                   width: 70,
                   height: 70,
-                  child: _ClientMarker(heading: clientHeading),
+                  child: _ClientMarker(heading: widget.clientHeading),
                 ),
               ],
             ),
