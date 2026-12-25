@@ -119,7 +119,6 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
   // Animaciones
   late AnimationController _pulseController;
   late AnimationController _waveController;
-  late AnimationController _panelController;
   late AnimationController _routeAnimationController;
   late AnimationController _cameraAnimationController;
 
@@ -148,8 +147,8 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
   final Set<int> _notifiedIncomingMessageIds = <int>{};
   bool _chatBootstrapCompleted = false;
 
-  // Tamaño actual del panel draggable para posicionar el botón de enfoque
-  double _currentPanelSize = 0.38; // Valor inicial (midSize)
+  // Solo el botón de enfoque necesita reconstruirse mientras se arrastra el panel.
+  final ValueNotifier<double> _panelSize = ValueNotifier(0.38);
 
   @override
   void didChangeDependencies() {
@@ -315,11 +314,6 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
       vsync: this,
       duration: const Duration(milliseconds: 2500),
     )..repeat();
-
-    _panelController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
 
     // Animación para dibujar la ruta progresivamente
     _routeAnimationController = AnimationController(
@@ -488,7 +482,16 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
 
       final bounds = LatLngBounds.fromPoints(points);
       _mapController.fitCamera(
-        CameraFit.bounds(bounds: bounds, padding: const EdgeInsets.all(80)),
+        CameraFit.bounds(
+          bounds: bounds,
+          padding: EdgeInsets.fromLTRB(
+            80, 80, 80,
+            math.min(
+              MediaQuery.sizeOf(context).height * 0.65,
+              MediaQuery.sizeOf(context).height * _panelSize.value + 24,
+            ),
+          ),
+        ),
       );
     } catch (e) {
       debugPrint('Error fitting bounds: $e');
@@ -1487,10 +1490,10 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
     _driverMarkerHeading.dispose();
     _driverSmoothingPoints.clear();
 
-    // Dispose de animaciones
+    // Liberar las animaciones y el tamaño del panel.
     _pulseController.dispose();
     _waveController.dispose();
-    _panelController.dispose();
+    _panelSize.dispose();
     _routeAnimationController.dispose();
     _cameraAnimationController.dispose();
     super.dispose();
@@ -1547,14 +1550,17 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
             ),
           ),
 
-          // BOTÓN DE ENFOQUE (toggle) - posicionado arriba del panel arrastrable
-          Positioned(
-            right: 16,
-            bottom: MediaQuery.of(context).size.height * _currentPanelSize + 16,
-            child: UserTripAcceptedFocusButton(
-              isDark: isDark,
-              isFocusedOnClient: _isFocusedOnClient,
-              onTap: _toggleFocus,
+          // El botón de enfoque sigue el borde superior del panel.
+          ValueListenableBuilder<double>(
+            valueListenable: _panelSize,
+            builder: (context, size, _) => Positioned(
+              right: 16,
+              bottom: MediaQuery.sizeOf(context).height * size + 16,
+              child: UserTripAcceptedFocusButton(
+                isDark: isDark,
+                isFocusedOnClient: _isFocusedOnClient,
+                onTap: _toggleFocus,
+              ),
             ),
           ),
 
@@ -1569,9 +1575,7 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
             isDark: isDark,
             unreadCount: _unreadCount,
             onSizeChanged: (size) {
-              if (mounted) {
-                setState(() => _currentPanelSize = size);
-              }
+              if (mounted) _panelSize.value = size;
             },
           ),
 

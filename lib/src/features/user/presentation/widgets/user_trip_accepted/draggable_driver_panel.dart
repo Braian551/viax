@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../conductor/services/document_upload_service.dart';
@@ -44,15 +46,23 @@ class _DraggableDriverPanelState extends State<DraggableDriverPanel> {
   final DraggableScrollableController _dragController =
       DraggableScrollableController();
 
-  // Tamaños del panel (fracción de la pantalla)
-  static const double _minSize = 0.18;
-  static const double _midSize = 0.38;
-  static const double _maxSize = 0.55;
-
   @override
   void initState() {
     super.initState();
     _dragController.addListener(_onDragUpdate);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _onDragUpdate();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant DraggableDriverPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.conductor == null && widget.conductor != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onDragUpdate();
+      });
+    }
   }
 
   @override
@@ -68,54 +78,95 @@ class _DraggableDriverPanelState extends State<DraggableDriverPanel> {
     }
   }
 
-  /// Cambia el tamaño al tocar el tirador.
-  void _handleTap() {
+  /// El tirador alterna entre la vista compacta y la información del conductor.
+  void _handleTap(double minSize, double midSize) {
     if (!_dragController.isAttached) return;
-
     HapticFeedback.lightImpact();
-    final current = _dragController.size;
+    _dragController.animateTo(
+      _dragController.size <= minSize + 0.025 ? midSize : minSize,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? const Duration(milliseconds: 1)
+          : const Duration(milliseconds: 280),
+      curve: Curves.easeInOutCubic,
+    );
+  }
 
-    if (current < _midSize - 0.05) {
-      _dragController.animateTo(
-        _midSize,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOutCubic,
-      );
-    } else if (current < _maxSize - 0.05) {
-      _dragController.animateTo(
-        _maxSize,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOutCubic,
-      );
-    } else {
-      _dragController.animateTo(
-        _midSize,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOutCubic,
-      );
-    }
+  // El mínimo reserva espacio para el perfil, las acciones y el área segura.
+  double _minimumSize(BoxConstraints constraints) {
+    final width = constraints.maxWidth - 40;
+    final stacked = width < 260;
+    final nameWidth = math.max(
+      1.0,
+      width - 50 - 10 - (widget.onProfileTap == null ? 0 : 18) -
+          (stacked ? 0 : 114),
+    );
+    final name = widget.conductor?['nombre'] as String? ?? 'Conductor';
+    final painter = TextPainter(
+      text: TextSpan(
+        text: name,
+        style: DefaultTextStyle.of(context).style.copyWith(
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 2,
+    )..layout(maxWidth: nameWidth);
+    final rating = TextPainter(
+      text: TextSpan(
+        text: '5.0',
+        style: DefaultTextStyle.of(context).style.copyWith(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final profileHeight = math.max(50.0, painter.height + 4 + math.max(17.0, rating.height));
+    painter.dispose();
+    rating.dispose();
+    final height = 32 + profileHeight + (stacked ? 58 : 0) +
+        12 + MediaQuery.paddingOf(context).bottom + 4;
+    return (height / constraints.maxHeight).clamp(0.12, 0.72).toDouble();
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.conductor == null) {
-      return const SizedBox.shrink();
-    }
+    if (widget.conductor == null) return const SizedBox.shrink();
 
-    return DraggableScrollableSheet(
-      controller: _dragController,
-      initialChildSize: _midSize,
-      minChildSize: _minSize,
-      maxChildSize: _maxSize,
-      snap: true,
-      snapSizes: const [_minSize, _midSize, _maxSize],
-      builder: (context, scrollController) {
-        return _buildPanelContent(scrollController);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxHeight <= 0 || !constraints.maxHeight.isFinite) {
+          return const SizedBox.shrink();
+        }
+        final minSize = _minimumSize(constraints);
+        final midSize = math.max(0.38, minSize + 0.12);
+        final maxSize = math.max(0.55, midSize + 0.12);
+        return DraggableScrollableSheet(
+          controller: _dragController,
+          initialChildSize: midSize,
+          minChildSize: minSize,
+          maxChildSize: maxSize,
+          snap: true,
+          snapSizes: [midSize],
+          snapAnimationDuration: MediaQuery.disableAnimationsOf(context)
+              ? const Duration(milliseconds: 1)
+              : const Duration(milliseconds: 280),
+          shouldCloseOnMinExtent: false,
+          builder: (context, scrollController) =>
+              _buildPanelContent(scrollController, minSize, midSize),
+        );
       },
     );
   }
 
-  Widget _buildPanelContent(ScrollController scrollController) {
+  Widget _buildPanelContent(
+    ScrollController scrollController,
+    double minSize,
+    double midSize,
+  ) {
     final conductor = widget.conductor!;
     final nombre = conductor['nombre'] as String? ?? 'Conductor';
     final foto = conductor['foto'] as String?;
@@ -135,31 +186,51 @@ class _DraggableDriverPanelState extends State<DraggableDriverPanel> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _buildDragHandle(),
+            _buildDragHandle(minSize, midSize),
             Padding(
               padding: EdgeInsets.fromLTRB(
-                20,
-                0,
-                20,
-                20 + MediaQuery.paddingOf(context).bottom,
+                20, 0, 20, 12 + MediaQuery.paddingOf(context).bottom,
               ),
               child: Column(
                 children: [
                   _buildDriverRow(nombre, foto, calificacion),
-                  const SizedBox(height: 16),
-                  Divider(
-                    height: 1,
-                    color: UserTripAcceptedColors.border(widget.isDark),
+                  AnimatedBuilder(
+                    animation: _dragController,
+                    builder: (context, _) {
+                      final size = _dragController.isAttached ? _dragController.size : midSize;
+                      final progress = ((size - minSize) / (midSize - minSize))
+                          .clamp(0.0, 1.0).toDouble();
+                      final hasStats = widget.conductorEtaMinutes != null ||
+                          widget.conductorDistanceKm != null;
+                      // Las tarjetas aparecen en orden y se recortan al bajar el panel.
+                      return Column(
+                        children: [
+                          if (vehiculo != null)
+                            _reveal(
+                              (progress / 0.65).clamp(0.0, 1.0).toDouble(),
+                              Column(
+                                children: [
+                                  _panelDivider(),
+                                  const SizedBox(height: 16),
+                                  _buildVehicleCard(vehiculo),
+                                ],
+                              ),
+                            ),
+                          if (hasStats)
+                            _reveal(
+                              ((progress - 0.4) / 0.6).clamp(0.0, 1.0).toDouble(),
+                              Column(
+                                children: [
+                                  if (vehiculo == null) _panelDivider(),
+                                  const SizedBox(height: 12),
+                                  _buildEtaRow(),
+                                ],
+                              ),
+                            ),
+                        ],
+                      );
+                    },
                   ),
-                  if (vehiculo != null) ...[
-                    const SizedBox(height: 16),
-                    _buildVehicleCard(vehiculo),
-                  ],
-                  if (widget.conductorEtaMinutes != null ||
-                      widget.conductorDistanceKm != null) ...[
-                    const SizedBox(height: 12),
-                    _buildEtaRow(),
-                  ],
                 ],
               ),
             ),
@@ -169,21 +240,48 @@ class _DraggableDriverPanelState extends State<DraggableDriverPanel> {
     );
   }
 
-  Widget _buildDragHandle() {
-    return GestureDetector(
-      onTap: _handleTap,
-      behavior: HitTestBehavior.opaque,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Center(
-          child: Container(
-            width: 40,
-            height: 4,
-            decoration: BoxDecoration(
-              color: widget.isDark
-                  ? AppColors.darkTextHint
-                  : const Color(0xFFBDBDBD),
-              borderRadius: BorderRadius.circular(2),
+  Widget _panelDivider() => Padding(
+    padding: const EdgeInsets.only(top: 16),
+    child: Divider(height: 1, color: UserTripAcceptedColors.border(widget.isDark)),
+  );
+
+  Widget _reveal(double progress, Widget child) {
+    if (progress == 0) return const SizedBox.shrink();
+    final eased = Curves.easeInOut.transform(progress);
+    return ClipRect(
+      child: Align(
+        alignment: Alignment.topCenter,
+        heightFactor: eased,
+        child: Opacity(
+          opacity: eased,
+          child: ExcludeSemantics(
+            excluding: progress < 0.5,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDragHandle(double minSize, double midSize) {
+    return Semantics(
+      button: true,
+      label: 'Expandir o contraer información del conductor',
+      child: GestureDetector(
+        onTap: () => _handleTap(minSize, midSize),
+        behavior: HitTestBehavior.opaque,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 14),
+          child: Center(
+            child: Container(
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: widget.isDark
+                    ? AppColors.darkTextHint
+                    : const Color(0xFFBDBDBD),
+                borderRadius: BorderRadius.circular(2),
+              ),
             ),
           ),
         ),
@@ -194,9 +292,7 @@ class _DraggableDriverPanelState extends State<DraggableDriverPanel> {
   Widget _buildDriverRow(String nombre, String? foto, double calificacion) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final stacked =
-            constraints.maxWidth < 300 ||
-            MediaQuery.textScalerOf(context).scale(16) > 21;
+        final stacked = constraints.maxWidth < 260;
         final profile = _buildProfile(nombre, foto, calificacion);
         final actions = _buildActionButtons();
         if (stacked) {
