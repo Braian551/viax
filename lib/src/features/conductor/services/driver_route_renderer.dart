@@ -71,6 +71,8 @@ class DriverRouteRenderer {
     _casingLayer,
   ];
   static const _empty = '{"type":"FeatureCollection","features":[]}';
+  // Mapbox Standard atenúa las capas con la luz nocturna. Conservamos sus colores.
+  static const double _routeEmissiveStrength = 1.0;
   static const _width = <Object>[
     'interpolate',
     ['linear'],
@@ -192,6 +194,7 @@ class DriverRouteRenderer {
         sourceId: _route,
         slot: 'top',
         lineColor: NavigationRouteColors.casingFor(dark),
+        lineEmissiveStrength: _routeEmissiveStrength,
         lineWidthExpression: _outlineWidth,
         lineCap: LineCap.ROUND,
         lineJoin: LineJoin.ROUND,
@@ -206,6 +209,7 @@ class DriverRouteRenderer {
         sourceId: _route,
         slot: 'top',
         lineColor: NavigationRouteColors.fillFor(dark),
+        lineEmissiveStrength: _routeEmissiveStrength,
         lineWidthExpression: _width,
         lineCap: LineCap.ROUND,
         lineJoin: LineJoin.ROUND,
@@ -220,6 +224,7 @@ class DriverRouteRenderer {
         sourceId: _traffic,
         slot: 'top',
         lineColorExpression: _trafficColors(dark),
+        lineEmissiveStrength: _routeEmissiveStrength,
         lineWidthExpression: _width,
         lineCap: LineCap.ROUND,
         lineJoin: LineJoin.ROUND,
@@ -234,6 +239,7 @@ class DriverRouteRenderer {
         sourceId: _link,
         slot: 'top',
         lineColor: NavigationRouteColors.casingFor(dark),
+        lineEmissiveStrength: _routeEmissiveStrength,
         lineWidthExpression: _outlineWidth,
         lineCap: LineCap.ROUND,
         lineElevationReference: LineElevationReference.GROUND,
@@ -245,6 +251,7 @@ class DriverRouteRenderer {
         sourceId: _link,
         slot: 'top',
         lineColor: NavigationRouteColors.fillFor(dark),
+        lineEmissiveStrength: _routeEmissiveStrength,
         lineWidthExpression: _width,
         lineCap: LineCap.ROUND,
         lineElevationReference: LineElevationReference.GROUND,
@@ -256,6 +263,7 @@ class DriverRouteRenderer {
         sourceId: _connector,
         slot: 'top',
         lineColor: 0xFF8B96A5,
+        lineEmissiveStrength: _routeEmissiveStrength,
         lineWidth: 2,
         lineDasharray: [2, 3],
         lineCap: LineCap.ROUND,
@@ -268,6 +276,7 @@ class DriverRouteRenderer {
         slot: 'top',
         minZoom: 15.5,
         lineColor: NavigationRouteColors.casing,
+        lineEmissiveStrength: _routeEmissiveStrength,
         lineWidthExpression: _arrowOutlineWidth,
         lineCap: LineCap.ROUND,
         lineJoin: LineJoin.ROUND,
@@ -281,6 +290,7 @@ class DriverRouteRenderer {
         slot: 'top',
         minZoom: 15.5,
         lineColor: NavigationRouteColors.maneuver,
+        lineEmissiveStrength: _routeEmissiveStrength,
         lineWidthExpression: _arrowWidth,
         lineCap: LineCap.ROUND,
         lineJoin: LineJoin.ROUND,
@@ -323,6 +333,7 @@ class DriverRouteRenderer {
           minZoom: 15.5,
           fillColor: NavigationRouteColors.maneuver,
           fillOutlineColor: NavigationRouteColors.casing,
+          fillEmissiveStrength: _routeEmissiveStrength,
         ),
       );
     }
