@@ -6,6 +6,16 @@ import '../../core/utils/date_time_utils.dart';
 import '../../core/network/network_request_executor.dart';
 import '../../core/network/app_network_exception.dart';
 
+/// Error de chat con un mensaje listo para mostrar al usuario.
+class ChatServiceException implements Exception {
+  final String message;
+
+  const ChatServiceException(this.message);
+
+  @override
+  String toString() => message;
+}
+
 /// Modelo de mensaje de chat
 class ChatMessage {
   final int id;
@@ -219,7 +229,10 @@ class ChatService {
       debugPrint('💬 [ChatService] Respuesta: ${result.statusCode}');
 
       if (!result.success || result.json == null) {
-        throw Exception(_friendlyMessage(result, fallback: 'No pudimos enviar tu mensaje.'));
+        final message = result.statusCode == 404
+            ? 'El chat no está disponible en este momento. Inténtalo de nuevo más tarde.'
+            : _friendlyMessage(result, fallback: 'No pudimos enviar tu mensaje.');
+        throw ChatServiceException(message);
       }
 
       final data = result.json!;
@@ -240,11 +253,12 @@ class ChatService {
         );
       }
 
-      throw Exception(data['message']?.toString() ?? 'No pudimos enviar tu mensaje.');
+      throw ChatServiceException(data['message']?.toString() ?? 'No pudimos enviar tu mensaje.');
+    } on ChatServiceException {
+      rethrow;
     } catch (e) {
-      debugPrint('❌ [ChatService] Error enviando mensaje: $e');
       final mapped = AppNetworkException.fromError(e);
-      throw Exception(mapped.userMessage);
+      throw ChatServiceException(mapped.userMessage);
     }
   }
 
@@ -331,8 +345,6 @@ class ChatService {
 
       final data = result.json!;
       return data['success'] == true;
-
-      return false;
     } catch (e) {
       debugPrint('❌ [ChatService] Error marcando como leído: $e');
       return false;
