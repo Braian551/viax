@@ -64,6 +64,7 @@ class TripRequestService {
 
       final requestBody = {
         'usuario_id': userId,
+        'search_presence': true,
         'latitud_origen': latitudOrigen,
         'longitud_origen': longitudOrigen,
         'direccion_origen': direccionOrigen,
