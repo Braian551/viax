@@ -207,14 +207,40 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
   Widget _buildPassengerInfo() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildAvatar(),
-          const SizedBox(width: 12),
-          Expanded(child: _buildNameAndStatus()),
-          _buildQuickActions(),
+          Row(
+            children: [
+              _buildAvatar(),
+              const SizedBox(width: 12),
+              Expanded(child: _buildPassengerDetails()),
+              _buildQuickActions(),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 60),
+            child: _buildPassengerBadges(),
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _buildPassengerBadges() {
+    final rating = _displayRating;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      children: [
+        _StatusBadge(
+          text: widget.toPickup ? 'Esperando' : 'En viaje',
+          color: widget.toPickup ? AppColors.warning : AppColors.success,
+          isDark: widget.isDark,
+        ),
+        if (rating != null) _RatingBadge(rating: rating, isDark: widget.isDark),
+      ],
     );
   }
 
@@ -243,41 +269,19 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
     );
   }
 
-  Widget _buildNameAndStatus() {
-    final statusColor = widget.toPickup ? AppColors.warning : AppColors.success;
-    final statusText = widget.toPickup ? 'Esperando' : 'En viaje';
-
+  Widget _buildPassengerDetails() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Flexible(
-              child: Text(
-                _displayName,
-                style: TextStyle(
-                  color: widget.isDark ? Colors.white : Colors.grey[900],
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: 8),
-            _StatusBadge(
-              text: statusText,
-              color: statusColor,
-              isDark: widget.isDark,
-            ),
-            if (_displayRating != null) ...[
-              const SizedBox(width: 8),
-              _RatingBadge(
-                rating: _displayRating!,
-                isDark: widget.isDark,
-              ),
-            ],
-          ],
+        Text(
+          _displayName,
+          style: TextStyle(
+            color: widget.isDark ? Colors.white : Colors.grey[900],
+            fontWeight: FontWeight.bold,
+            fontSize: 16,
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 4),
         Row(

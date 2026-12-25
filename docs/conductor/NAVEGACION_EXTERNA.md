@@ -12,3 +12,7 @@ El panel usa el azul VIAX sólido para navegación, llamadas, mensajes y accione
 del viaje. Los estados conservan sus colores semánticos y los iconos mantienen
 sus marcas.
 Las acciones principales usan `AppColors.primary` con texto e iconos blancos.
+
+En el encabezado del viaje, el estado y la calificación aparecen debajo de
+los datos del pasajero, con espacio entre insignias y ajuste a otra línea si
+el ancho disponible es reducido.
