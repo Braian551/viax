@@ -1143,14 +1143,10 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                                 isLoading: _isLoadingPlannedRoute,
                               );
 
-                              // Reservar espacio a ambos lados centra la insignia
-                              // cuando cabe. En pantallas estrechas se libera el lado derecho.
-                              const buttonPillGap = 32.0;
+                              // El ancho de la insignia se adapta al espacio disponible
+                              // y su borde queda a una distancia estable de la flecha.
+                              const buttonPillGap = 16.0;
                               const backButtonWidth = 48.0;
-                              final centered =
-                                  constraints.maxWidth >= 380 &&
-                                  MediaQuery.textScalerOf(context).scale(14) <=
-                                      18;
                               if (constraints.maxWidth < 280) {
                                 return Column(
                                   children: [
@@ -1163,15 +1159,20 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                                   ],
                                 );
                               }
+                              final pillWidth = math.min(
+                                320.0,
+                                constraints.maxWidth -
+                                    backButtonWidth -
+                                    buttonPillGap,
+                              );
                               return Row(
                                 children: [
-                                  backButton,
+                                  SizedBox(
+                                    width: backButtonWidth,
+                                    child: backButton,
+                                  ),
                                   const SizedBox(width: buttonPillGap),
-                                  Expanded(child: Center(child: routePill)),
-                                  if (centered)
-                                    const SizedBox(
-                                      width: backButtonWidth + buttonPillGap,
-                                    ),
+                                  SizedBox(width: pillWidth, child: routePill),
                                 ],
                               );
                             },
@@ -1244,7 +1245,7 @@ class _RouteOverviewPill extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
 
     final labelStyle = theme.textTheme.bodyMedium?.copyWith(
-      fontSize: 14,
+      fontSize: 16,
       fontWeight: FontWeight.w700,
       color: colorScheme.primary,
     );
@@ -1253,7 +1254,7 @@ class _RouteOverviewPill extends StatelessWidget {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: colorScheme.primary),
+          Icon(icon, size: 18, color: colorScheme.primary),
           const SizedBox(width: 6),
           Flexible(child: Text(label, style: labelStyle)),
         ],
@@ -1300,7 +1301,7 @@ class _RouteOverviewPill extends StatelessWidget {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
+          constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           decoration: BoxDecoration(
             color: colorScheme.surface.withValues(alpha: isDark ? 0.90 : 0.92),
