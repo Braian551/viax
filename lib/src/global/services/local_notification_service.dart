@@ -19,6 +19,13 @@ class LocalNotificationService {
   static Stream<String?> get onNotificationClick => _onNotificationClick.stream;
 
   static bool _isInitialized = false;
+  static String? _initialPayload;
+
+  static String? takeInitialPayload() {
+    final payload = _initialPayload;
+    _initialPayload = null;
+    return payload;
+  }
 
   /// Inicializa el servicio de notificaciones.
   /// Debe llamarse al iniciar la app (en main.dart).
@@ -40,10 +47,27 @@ class LocalNotificationService {
       initSettings,
       onDidReceiveNotificationResponse: _onNotificationTap,
     );
+    final launch = await _notifications.getNotificationAppLaunchDetails();
+    if (launch?.didNotificationLaunchApp == true) {
+      _initialPayload = launch?.notificationResponse?.payload;
+      if (_initialPayload != null && _onNotificationClick.hasListener) {
+        _onNotificationClick.add(takeInitialPayload());
+      }
+    }
 
     // Crear canal de notificaciones para mensajes
     await _createMessageChannel();
     await _createTripRequestChannel();
+    await _notifications
+        .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>()
+        ?.createNotificationChannel(const AndroidNotificationChannel(
+          'viax_events',
+          'Eventos Viax',
+          description: 'Notificaciones de viajes, pagos y documentos',
+          importance: Importance.high,
+          playSound: true,
+        ));
 
     _isInitialized = true;
     debugPrint('🔔 [LocalNotificationService] Inicializado');

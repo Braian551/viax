@@ -6,7 +6,7 @@
 - Backend desplegado con la migración `backend/migrations/069_create_scheduled_push_campaigns.sql` aplicada.
 - App Flutter compilando con `firebase_messaging` y `firebase_core`.
 - Proyecto Firebase configurado para Android/iOS (archivos de configuración ya presentes en el proyecto).
-- Clave de servidor FCM disponible en entorno backend.
+- Cuenta de servicio FCM HTTP v1 disponible en el entorno del backend.
 
 ## 2. Sistema programado para promociones y engagement
 
@@ -59,16 +59,14 @@ Servidor objetivo:
 
 - `ssh root@168.231.71.225`
 
-Definir una de estas variables (preferir `FCM_SERVER_KEY`):
+Configurar una cuenta de servicio del proyecto Firebase de la app:
 
-- `FCM_SERVER_KEY`
-- `FIREBASE_SERVER_KEY` (fallback)
+- `GOOGLE_APPLICATION_CREDENTIALS`: ruta privada al JSON de la cuenta.
+- `FCM_SERVICE_ACCOUNT_JSON`: alternativa para inyectar el JSON desde el gestor de secretos.
 
-Ejemplo (ajustar según tu runtime/proceso):
+Habilitar la API Firebase Cloud Messaging y conceder `cloudmessaging.messages.create` a la cuenta. La configuración debe estar disponible en PHP web y en los workers. No guardar credenciales en el repositorio. La clave de servidor de la API heredada ya no se utiliza.
 
-- `export FCM_SERVER_KEY="TU_SERVER_KEY_FCM"`
-
-Luego reinicia el servicio PHP/web correspondiente para que tome variables de entorno.
+El backend documenta los requisitos en `docs/push-notifications.md`. Aplicar también la migración `078_push_notification_types.sql`.
 
 ## 4. Endpoints disponibles
 
@@ -110,6 +108,8 @@ Proceso esperado:
 
 - `viax_notification_push_worker`
 
+Para ofertas de viaje, mantener activo también `workers/trip_offer_push_worker.php` con el mismo Redis del despacho. El backend incluye `workers/supervisor_trip_offer_push.conf`.
+
 Comandos operativos:
 
 ```bash
@@ -127,6 +127,9 @@ Se crean notificaciones persistidas y se intenta push para:
 - Cambios de estado de viaje (`update_trip_status.php`): llegó, en curso, completada, cancelada.
 - Mensaje nuevo de chat (`chat/send_message.php`).
 - Aprobación de conductor/documentación (`admin/aprobar_conductor.php`).
+- Solicitudes de conductor, avisos de empresa y revisión administrativa de perfiles.
+- Ofertas de viaje vigentes, procesadas por `workers/trip_offer_push_worker.php`.
+- Cancelación del pasajero al conductor asignado.
 - Campañas programadas (`workers/notification_push_worker.php`).
 
 ## 7. Smoke test rápido backend (cURL)
@@ -136,6 +139,7 @@ Registrar token:
 ```bash
 curl -X POST "https://TU_BACKEND/notifications/register_push_token.php" \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer TOKEN_DE_SESION" \
   -d '{"usuario_id":123,"token":"TOKEN_FCM","plataforma":"android","device_name":"Prueba"}'
 ```
 
@@ -183,7 +187,7 @@ LIMIT 20;
 ## 10. Troubleshooting rápido
 
 - Si no llega push y sí se crea notificación:
-  - revisar que `FCM_SERVER_KEY` esté presente en proceso PHP;
+  - revisar que la cuenta de servicio FCM HTTP v1 esté disponible en PHP web y workers;
   - validar token activo en `tokens_push_usuario`;
   - verificar preferencias en `configuracion_notificaciones_usuario` (`push_enabled` y flags por tipo).
 - Si la campaña no corre a la hora esperada:
@@ -199,5 +203,9 @@ LIMIT 20;
 ## Comportamiento móvil cuando APNs aún no entrega un token
 
 En iOS y macOS la app espera el token APNs antes de solicitar el token FCM. Si el usuario desactiva notificaciones sin un token disponible, la app conserva la preferencia y reintenta la desactivación con intervalos crecientes mientras la sesión siga activa. Al volver a activar notificaciones se cancela ese reintento.
+
+La app sincroniza el token al activar la sesión de cualquier rol y trata de desactivarlo antes de cerrar sesión. Al cambiar de cuenta, el backend reasigna el token a la cuenta actual.
+
+En el sitio web, cada rol puede activar los avisos desde la campana. El navegador requiere HTTPS, permiso del usuario, un worker y la clave VAPID pública del proyecto Firebase. La configuración del sitio se documenta en su README.
 
 La recepción push en dispositivos Apple requiere la configuración de APNs y Firebase correspondiente. En simuladores o dispositivos sin token disponible, el registro puede permanecer pendiente.

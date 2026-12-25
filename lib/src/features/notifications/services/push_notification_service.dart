@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 
 import '../../../../firebase_options.dart';
 import '../../../global/services/auth/user_service.dart';
@@ -58,32 +58,27 @@ String? _resolveNotificationBody(RemoteMessage message) {
 }
 
 String _resolveNotificationPayload(RemoteMessage message) {
-  final solicitudId = message.data['solicitud_id']?.toString() ??
-      message.data['trip_id']?.toString() ??
-      message.data['request_id']?.toString();
-
-  if (solicitudId != null && solicitudId.isNotEmpty) {
-    return solicitudId;
-  }
-
   return jsonEncode(message.data);
 }
 
 int _resolveNotificationId(RemoteMessage message) {
+  final notificationId = int.tryParse(message.data['notification_id']?.toString() ?? '');
+  if (notificationId != null && notificationId > 0) return notificationId % 0x7fffffff;
   final messageIdNum = int.tryParse(message.messageId ?? '');
-  if (messageIdNum != null) return messageIdNum;
+  if (messageIdNum != null) return messageIdNum % 0x7fffffff;
 
   final dataMessageId = int.tryParse(message.data['message_id']?.toString() ?? '');
-  if (dataMessageId != null) return dataMessageId;
+  if (dataMessageId != null) return dataMessageId % 0x7fffffff;
 
   return DateTime.now().millisecondsSinceEpoch ~/ 1000;
 }
 
 String _resolveChannelId(RemoteMessage message) {
-  final type = message.data['type']?.toString().toLowerCase();
-  if (type == 'chat' || message.data.containsKey('solicitud_id')) {
+  final type = (message.data['tipo'] ?? message.data['type'])?.toString().toLowerCase();
+  if (type == 'chat' || type == 'chat_message') {
     return 'chat_messages';
   }
+  if (type == 'trip_request') return 'trip_requests';
   return 'viax_events';
 }
 
@@ -92,6 +87,7 @@ String _resolveChannelName(RemoteMessage message) {
   if (channelId == 'chat_messages') {
     return 'Mensajes de Chat';
   }
+  if (channelId == 'trip_requests') return 'Solicitudes de Viaje';
   return 'Eventos Viax';
 }
 
@@ -100,6 +96,7 @@ String _resolveChannelDescription(RemoteMessage message) {
   if (channelId == 'chat_messages') {
     return 'Notificaciones de nuevos mensajes durante viajes';
   }
+  if (channelId == 'trip_requests') return 'Alertas de nuevas solicitudes para conductores';
   return 'Eventos de viajes, pagos y documentos';
 }
 
@@ -111,6 +108,7 @@ class PushNotificationService {
       StreamController<RemoteMessage>.broadcast();
 
   static bool _initialized = false;
+  static StreamSubscription<void>? _sessionSubscription;
   static int? _currentUserId;
   static bool _isSyncingToken = false;
   static Timer? _retryTimer;
@@ -130,24 +128,44 @@ class PushNotificationService {
   static Future<void> initialize() async {
     if (_initialized) return;
 
+    // La sesión puede activarse después del arranque, para cualquier rol.
+    _sessionSubscription ??= UserService.onSessionActivated.listen((_) {
+      unawaited(syncForCurrentSession().catchError((Object _) {
+        debugPrint('No se pudo sincronizar el push al iniciar sesión.');
+      }));
+    });
+    UserService.beforeSessionClear = (userId) => unregisterCurrentDevice(userId: userId);
+
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
-    await _messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-      provisional: false,
-    );
+    try {
+      await _messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+        provisional: false,
+      );
+    } catch (_) {
+      debugPrint('No se pudo solicitar el permiso de notificaciones.');
+    }
 
-    await _messaging.setAutoInitEnabled(true);
+    try {
+      await _messaging.setAutoInitEnabled(true);
+    } catch (_) {
+      debugPrint('No se pudo activar la inicialización automática de FCM.');
+    }
 
     // En iOS la notificación local muestra los mensajes en primer plano.
     final isIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-    await _messaging.setForegroundNotificationPresentationOptions(
-      alert: !isIOS,
-      badge: !isIOS,
-      sound: !isIOS,
-    );
+    try {
+      await _messaging.setForegroundNotificationPresentationOptions(
+        alert: !isIOS,
+        badge: !isIOS,
+        sound: !isIOS,
+      );
+    } catch (_) {
+      debugPrint('No se pudo configurar la presentación de notificaciones.');
+    }
 
     FirebaseMessaging.onMessage.listen((message) async {
       _onMessageController.add(message);
@@ -173,11 +191,17 @@ class PushNotificationService {
       _onNotificationTapController.add(message);
     });
 
-    final initialMessage = await _messaging.getInitialMessage();
+    RemoteMessage? initialMessage;
+    try {
+      initialMessage = await _messaging.getInitialMessage();
+    } catch (_) {
+      debugPrint('No se pudo recuperar la notificación inicial.');
+    }
     if (initialMessage != null) {
+      final message = initialMessage;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _onMessageController.add(initialMessage);
-        _onNotificationTapController.add(initialMessage);
+        _onMessageController.add(message);
+        _onNotificationTapController.add(message);
       });
     }
 
@@ -241,9 +265,9 @@ class PushNotificationService {
   }
 
   static Future<void> registerCurrentDeviceForUser(int userId) async {
-    if (userId <= 0) return;
+    if (userId <= 0 || UserService.isClearingSession) return;
     final previousGeneration = _registrationGeneration;
-    if (!await AppUserSettingsService.isNotificationsEnabled() ||
+    if (!await AppUserSettingsService.isNotificationsEnabled() || UserService.isClearingSession ||
         previousGeneration != _registrationGeneration) {
       return;
     }
@@ -283,6 +307,8 @@ class PushNotificationService {
     if (_currentUserId != userId) {
       _registrationGeneration++;
       _currentUserId = userId;
+      _lastRegisteredUserId = null;
+      _lastRegisteredToken = null;
     }
     return _registrationGeneration;
   }

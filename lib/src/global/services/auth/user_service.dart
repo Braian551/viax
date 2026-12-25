@@ -1,4 +1,5 @@
 ﻿
+import 'dart:async';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 import 'dart:convert';
@@ -12,6 +13,12 @@ import 'package:viax/src/core/realtime/realtime_service.dart';
 
 class UserService {
   static const NetworkRequestExecutor _network = NetworkRequestExecutor();
+  static final StreamController<void> _sessionActivated =
+      StreamController<void>.broadcast();
+  static Stream<void> get onSessionActivated => _sessionActivated.stream;
+  static Future<void> Function(int userId)? beforeSessionClear;
+  static bool _clearingSession = false;
+  static bool get isClearingSession => _clearingSession;
 
   static Map<String, String> get mobileSessionHeaders =>
       !kIsWeb &&
@@ -466,6 +473,8 @@ class UserService {
     bool updateTokens = true,
   }) async {
     final prefs = await SharedPreferences.getInstance();
+    final previousUserId = prefs.getInt(_kUserId);
+    final previousState = prefs.getString(_kSessionState);
     final previousAccess = prefs.getString(_kAccessToken);
     final previousRefresh = prefs.getString(_kRefreshToken);
     final sessionData = Map<String, dynamic>.from(user);
@@ -551,6 +560,10 @@ class UserService {
       }
     }
     await _persistSessionState(prefs, resolvedSessionState);
+    if (resolvedSessionState == _sessionStateActive &&
+        (previousState != _sessionStateActive || previousUserId != prefs.getInt(_kUserId))) {
+      _sessionActivated.add(null);
+    }
   }
 
   static Future<void> saveActiveSession(Map<String, dynamic> user) {
@@ -639,6 +652,7 @@ class UserService {
   }
 
   static Future<Map<String, dynamic>?> getActiveSession() async {
+    if (_clearingSession) return null;
     final prefs = await SharedPreferences.getInstance();
     final session = await getSavedSession();
     if (session == null || !_hasSessionIdentity(session)) {
@@ -731,6 +745,16 @@ class UserService {
   }
 
   static Future<void> clearSession() async {
+    if (_clearingSession) return;
+    _clearingSession = true;
+    try {
+      await _clearSession();
+    } finally {
+      _clearingSession = false;
+    }
+  }
+
+  static Future<void> _clearSession() async {
     _sessionGeneration++;
     final pending = _sessionRefresh;
     if (pending != null) {
@@ -738,6 +762,15 @@ class UserService {
     }
     _lastRefreshFailure = null;
     final prefs = await SharedPreferences.getInstance();
+    final userId = prefs.getInt(_kUserId);
+    final beforeClear = beforeSessionClear;
+    if (userId != null && userId > 0 && beforeClear != null) {
+      try {
+        await beforeClear(userId).timeout(const Duration(seconds: 4));
+      } catch (_) {
+        debugPrint('No se pudo desactivar el registro push al cerrar sesión.');
+      }
+    }
     final access = _normalizarToken(prefs.getString(_kAccessToken));
     final refresh = _normalizarToken(prefs.getString(_kRefreshToken));
     final requestId = prefs.getString(_kRefreshAttempt);

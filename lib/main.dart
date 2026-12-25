@@ -1,5 +1,6 @@
 ﻿import 'package:flutter/material.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:ui' as ui;
 // ignore: depend_on_referenced_packages
@@ -222,17 +223,8 @@ class _ViaxAppRootState extends State<ViaxAppRoot> {
     final sw = Stopwatch()..start();
     try {
       await LocalNotificationService.initialize();
-      unawaited(
-        LocalNotificationService.requestPermission().catchError((Object error) {
-          debugPrint(
-            '⚠️ Error solicitando permisos notificaciones: $error',
-          );
-          return false;
-        }),
-      );
-      debugPrint(
-        '✅ Notificaciones locales inicializadas y permisos en segundo plano',
-      );
+      // Firebase solicita el permiso una sola vez al iniciar el servicio push.
+      debugPrint('✅ Notificaciones locales inicializadas');
     } catch (e) {
       debugPrint('⚠️ Error inicializando notificaciones locales: $e');
     }
@@ -463,15 +455,34 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   void _initNotificationRedirects() {
     _localNotificationTapSub = LocalNotificationService.onNotificationClick
-        .listen((payload) {
-          _handleNotificationOpen(payload: payload);
-        });
+        .listen(_handleLocalNotificationOpen);
+    final initialPayload = LocalNotificationService.takeInitialPayload();
+    if (initialPayload != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _handleLocalNotificationOpen(initialPayload);
+      });
+    }
 
     _pushNotificationTapSub = PushNotificationService.onNotificationTap.listen((
       message,
     ) {
       _handleNotificationOpen(data: message.data);
     });
+  }
+
+  void _handleLocalNotificationOpen(String? payload) {
+    if (payload != null && payload.startsWith('{')) {
+      try {
+        final decoded = jsonDecode(payload);
+        if (decoded is Map<String, dynamic>) {
+          _handleNotificationOpen(data: decoded);
+          return;
+        }
+      } on FormatException {
+        // Conservar el comportamiento anterior para otros datos locales.
+      }
+    }
+    _handleNotificationOpen(payload: payload);
   }
 
   Future<void> _handleNotificationOpen({
@@ -481,6 +492,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     final session = await UserService.getActiveSession();
     final userId = int.tryParse(session?['id']?.toString() ?? '') ?? 0;
     if (userId <= 0) return;
+    final recipientId = int.tryParse(data?['usuario_id']?.toString() ?? '');
+    if (recipientId != null && recipientId != userId) return;
 
     final userType = UserService.normalizeUserRole(session?['tipo_usuario']) ?? '';
 
@@ -490,6 +503,16 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             .toString()
             .toLowerCase();
     final tipo = (data?['tipo'] ?? '').toString().toLowerCase();
+
+    final expiresAt = int.tryParse(data?['expires_at']?.toString() ?? '') ?? 0;
+    if (userType == 'conductor' && tipo == 'trip_request' &&
+        expiresAt > DateTime.now().millisecondsSinceEpoch ~/ 1000) {
+      ActiveTripNavigationService.navigatorKey.currentState?.pushNamed(
+        RouteNames.conductorHome,
+        arguments: {'conductor_user': session},
+      );
+      return;
+    }
 
     if ((userType == 'admin' || userType == 'administrador') &&
         (referenceType == 'pago_empresa_reporte' ||
