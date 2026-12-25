@@ -58,7 +58,7 @@ Datos cruzados entre codigo y anexos/documentos:
 ### 4.2 Stack dominante
 
 - Frontend app: Flutter + Provider + Dio + Mapbox + Firebase (core/messaging) + geolocalizacion.
-- Backend: PHP + PostgreSQL + Redis + PHPMailer + scripts/worker por procesos.
+- Backend: PHP + PostgreSQL + Redis + Brevo API + scripts/worker por procesos.
 - Web: React + React Router + Vite + servicios HTTP al backend.
 
 ### 4.3 Patron de operacion
@@ -159,7 +159,7 @@ Datos cruzados entre codigo y anexos/documentos:
 | `backend/services/places_search_service.php` | Busqueda inteligente de lugares (recientes + Google Places + cache). |
 | `backend/services/EmailService.php` | Envio transaccional de emails con limites y plantillas. |
 | `backend/services/EmailRateLimiter.php` | Anti-abuso de email por IP/usuario/accion. |
-| `backend/services/SmtpMailProvider.php` | Proveedor SMTP PHPMailer. |
+| `backend/services/BrevoMailProvider.php` | Proveedor de correo mediante la API de Brevo. |
 | `backend/services/SecurityLogger.php` | Logging de seguridad estructurado. |
 | `backend/services/TripService.php` | Servicio transversal de operaciones de viaje (modular). |
 | `backend/services/UserService.php` | Servicio transversal de operaciones de usuario (modular). |

@@ -30,7 +30,6 @@ class EmailService {
     required String userName,
   }) async {
     try {
-      print('Enviando código de verificación a: $email');
       
       final result = await _network.postJson(
         url: Uri.parse(_apiUrl),
@@ -72,7 +71,6 @@ class EmailService {
     
     // Para desarrollo, siempre retorna true
     // En producción, reemplaza con tu servicio real de correo
-    print('🔧 MODO DESARROLLO - Código de verificación para $email: $code');
     print('📧 En producción, este código se enviaría por email real');
     return true;
   }
@@ -108,7 +106,6 @@ class EmailService {
     required String userName,
   }) async {
     try {
-      print('Enviando código de recuperación de contraseña a: $email');
       
       final result = await _network.postJson(
         url: Uri.parse(_apiUrl),
@@ -147,7 +144,6 @@ class EmailService {
     required String userName,
   }) async {
     await Future.delayed(const Duration(seconds: 2));
-    print('🔧 MODO DESARROLLO - Código de recuperación para $email: $code');
     print('📧 En producción, este código se enviaría por email real');
     return true;
   }

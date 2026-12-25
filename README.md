@@ -37,7 +37,7 @@ Backend (PHP + MySQL - VPS)
 - **Frontend**: Compilación manual (APK/AAB)
 - **Backend**: VPS actual (http://168.231.71.225)
 - **Base de datos**: MySQL en servidor de producción
-- **Email**: PHPMailer con Gmail SMTP
+- **Email**: API REST de Brevo
 
 ## 🚀 Inicio Rápido
 
@@ -228,7 +228,7 @@ docs/                       # Documentación completa
 ### 🖥️ **Backend (PHP/MySQL)**
 - **PHP** 8.3+ (VPS)
 - **MySQL** 8.0+ (VPS)
-- **PHPMailer** (Envío de emails)
+- **Brevo** (Correo transaccional)
 - **Composer** (Gestión de dependencias)
 
 ### 🗄️ **Base de Datos**
@@ -242,8 +242,8 @@ docs/                       # Documentación completa
 - **Nominatim** (Geocoding gratuito)
 
 ### 📧 **Email Service**
-- **Gmail SMTP** (Envío de emails)
-- **PHPMailer** (Librería PHP)
+- **Brevo API** (Envío de emails)
+- **Servicio de correo del backend** (Plantillas y límites)
 - **Códigos de verificación** (6 dígitos)
 
 ## 📚 **Documentación**

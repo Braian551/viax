@@ -135,7 +135,7 @@ public function __construct() {
 
 ## 🔧 Paso 4: Configurar Composer (Dependencias PHP)
 
-El backend usa **PHPMailer** para envío de correos. Instala las dependencias:
+El backend usa la API de Brevo para enviar correos. Instala las dependencias PHP y configura las variables descritas en `backend/README.md`:
 
 ### 4.1 Verificar que Composer esté instalado
 
