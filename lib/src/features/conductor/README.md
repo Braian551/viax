@@ -168,6 +168,10 @@ final estadisticas = conductorProvider.estadisticas;
 
 ## Mapa del viaje activo
 
+Los controles para seguir al conductor y cambiar la vista del mapa tienen
+fondos opacos. El control activo usa azul VIAX y el inactivo conserva el icono
+y el borde azules sobre una superficie sólida.
+
 El selector ofrece 2D, 2.5D y Super 3D. La vista 2.5D es la predeterminada
 y utiliza una inclinación de 55° sin edificios elevados.
 Super 3D activa fachadas, árboles y puntos destacados de Mapbox Standard y
