@@ -21,6 +21,7 @@ import '../../../../global/services/local_notification_service.dart';
 import '../widgets/active_trip/active_trip_widgets.dart';
 import '../widgets/common/floating_button.dart';
 import '../widgets/active_trip/navigation_mode_sheet.dart';
+import '../widgets/active_trip/driver_navigation_arrow.dart';
 import '../../services/driver_navigation_mode.dart';
 import '../controllers/active_trip_controller.dart';
 import 'package:viax/src/global/services/trip_persistence_service.dart';
@@ -1588,46 +1589,71 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
             // Mapa
             Positioned.fill(child: _buildMap(isDark)),
 
-            // Controles superiores
+            // La flecha sigue el centro proyectado de la cámara durante la conducción.
+            ValueListenableBuilder<double>(
+              valueListenable: _panelExtent,
+              builder: (context, extent, _) {
+                final anchor = DriverNavigationFraming.anchorY(mapHeight, extent);
+                return Stack(children: [
+                  if (_controller.showCenteredArrow)
+                    Positioned(
+                      left: (constraints.maxWidth - 56) / 2,
+                      top: anchor - 28,
+                      child: DriverNavigationArrow(
+                        bearing: _controller.navigationMode == DriverNavigationMode.twoD
+                            ? _controller.currentBearing : 0,
+                      ),
+                    ),
+                  Positioned(
+                    bottom: mapHeight * extent + 44,
+                    right: 16,
+                    child: _buildMapControls(isDark),
+                  ),
+                ]);
+              },
+            ),
+
+            // El velocímetro queda separado de las atribuciones del borde inferior.
             Positioned(
               top: statusBarHeight + 8,
               left: 12,
               right: 12,
-              child: _buildTopControls(isDark),
-            ),
-
-            // Card de navegación
-            Positioned(
-              top: statusBarHeight + 70,
-              left: 16,
-              right: 16,
-              child: _buildNavigationCard(isDark),
-            ),
-
-            // Mensajes de estado (Llegada, Inicio de viaje, etc)
-            if (_statusMessage != null)
-              Positioned(
-                top: statusBarHeight + 180,
-                left: 20,
-                right: 20,
-                child: _buildStatusMessage(),
-              ),
-
-            // Los controles siguen el borde del panel y dejan espacio a Mapbox.
-            ValueListenableBuilder<double>(
-              valueListenable: _panelExtent,
-              builder: (context, extent, _) {
-                final bottom = mapHeight * extent + 44;
-                return Stack(
-                  children: [
-                    Positioned(bottom: bottom, right: 16, child: _buildMapControls(isDark)),
-                    Positioned(
-                      bottom: bottom, left: 16,
-                      child: SpeedIndicator(currentSpeed: _controller.currentSpeed, isDark: isDark),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildTopControls(isDark),
+                  const SizedBox(height: 12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: _buildNavigationCard(isDark),
+                  ),
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: SpeedIndicator(currentSpeed: _controller.currentSpeed, isDark: isDark),
+                  ),
+                  if (_statusMessage != null) ...[
+                    const SizedBox(height: 8),
+                    _buildStatusMessage(),
+                  ],
+                  if (_controller.error != null) ...[
+                    const SizedBox(height: 8),
+                    ErrorBanner(
+                      message: _controller.error!,
+                      onRetry: () {
+                        HapticFeedback.lightImpact();
+                        if (_controller.driverLocation == null) {
+                          unawaited(_controller.retryLocation());
+                        } else {
+                          unawaited(_controller.loadRoute());
+                        }
+                      },
+                      onDismiss: () => setState(() => _controller.error = null),
                     ),
                   ],
-                );
-              },
+                ],
+              ),
             ),
 
             // Panel inferior
@@ -1637,25 +1663,6 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
             if (_controller.loadingRoute)
               Positioned.fill(child: LoadingOverlay(isDark: isDark)),
 
-            // Error banner
-            if (_controller.error != null)
-              Positioned(
-                top: statusBarHeight + 140,
-                left: 16,
-                right: 16,
-                child: ErrorBanner(
-                  message: _controller.error!,
-                  onRetry: () {
-                    HapticFeedback.lightImpact();
-                    if (_controller.driverLocation == null) {
-                      unawaited(_controller.retryLocation());
-                    } else {
-                      unawaited(_controller.loadRoute());
-                    }
-                  },
-                  onDismiss: () => setState(() => _controller.error = null),
-                ),
-              ),
           ],
           );
         }),

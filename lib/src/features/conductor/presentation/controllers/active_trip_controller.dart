@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -83,6 +84,8 @@ class ActiveTripController {
   Future<void> _routeDrawing = Future<void>.value();
 
   bool get isFollowingDriver => _followingDriver;
+  bool get showCenteredArrow =>
+      mapReady && _followingDriver && !arrivedAtPickup && driverLocation != null;
 
   // Datos de tracking en tiempo real
   double precioActual = 0;
@@ -261,12 +264,24 @@ class ActiveTripController {
     if ((extent - _panelExtent).abs() < 0.001) return;
     _panelExtent = extent;
     _scheduleOrnaments();
-    // Reencuadrar al terminar el gesto evita animaciones de cámara superpuestas.
-    _cameraInsetTimer?.cancel();
-    if (_followingDriver) {
-      _cameraInsetTimer = Timer(const Duration(milliseconds: 180), () {
-        if (!isDisposed && _followingDriver) unawaited(_applyNavigationCamera());
+    // Actualizar el encuadre a intervalos breves mientras se desliza el panel.
+    if (_followingDriver && _cameraInsetTimer == null) {
+      _cameraInsetTimer = Timer(const Duration(milliseconds: 64), () {
+        _cameraInsetTimer = null;
+        final map = mapboxMap;
+        final center = arrivedAtPickup ? pickup : _cameraCenter ?? driverLocation;
+        if (!isDisposed && _followingDriver && mapReady && map != null && center != null) {
+          unawaited(_updatePanelCamera(map, center));
+        }
       });
+    }
+  }
+
+  Future<void> _updatePanelCamera(MapboxMap map, Point center) async {
+    try {
+      await map.setCamera(CameraOptions(center: center, padding: _navigationPadding));
+    } catch (e) {
+      debugPrint('No se pudo ajustar el encuadre del panel: $e');
     }
   }
 
@@ -287,6 +302,7 @@ class ActiveTripController {
   void onUserMapGesture() {
     if (!_followingDriver || isDisposed) return;
     _followingDriver = false;
+    unawaited(_syncPuckVisibility());
     onStateChanged();
   }
 
@@ -336,7 +352,11 @@ class ActiveTripController {
     if (map == null || isDisposed) return;
     try {
       // Los controles nativos quedan sobre el borde real del panel.
-      final bottom = math.max(_viewportHeight * _panelExtent, _safeBottom) + 8;
+      final visibleBottom = math.max(_viewportHeight * _panelExtent, _safeBottom) + 8;
+      // En iOS los márgenes nativos parten del área segura del mapa.
+      final bottom = defaultTargetPlatform == TargetPlatform.iOS
+          ? math.max(0.0, visibleBottom - _safeBottom)
+          : visibleBottom;
       await Future.wait([
         map.logo.updateSettings(LogoSettings(
           position: OrnamentPosition.BOTTOM_LEFT, marginLeft: 12, marginBottom: bottom,
@@ -773,7 +793,7 @@ class ActiveTripController {
       if (mapboxMap == null || isDisposed) return;
       await mapboxMap!.location.updateSettings(
         LocationComponentSettings(
-          enabled: true,
+          enabled: !_followingDriver || arrivedAtPickup,
           pulsingEnabled: false, // Desactivado para evitar artefactos
           showAccuracyRing: false,
           puckBearingEnabled: true, // Muestra dirección del conductor
@@ -782,6 +802,7 @@ class ActiveTripController {
             topImage: images.transparent,
             bearingImage: images.arrow,
             shadowImage: images.transparent,
+            scaleExpression: '["literal", 0.55]',
           )),
         ),
       );
@@ -791,20 +812,26 @@ class ActiveTripController {
     }
   }
 
+  Future<void> _syncPuckVisibility() async {
+    final map = mapboxMap;
+    if (map == null || isDisposed) return;
+    try {
+      await map.location.updateSettings(LocationComponentSettings(
+        enabled: !_followingDriver || arrivedAtPickup,
+      ));
+    } catch (e) {
+      debugPrint('No se pudo actualizar el indicador de ubicación: $e');
+    }
+  }
+
   // =========================================================================
   // CÁMARA
   // =========================================================================
 
   // Situar al conductor dentro del mapa visible y dejar espacio para la vía.
   MbxEdgeInsets get _navigationPadding {
-    final height = _viewportHeight;
-    if (height <= 0) return MbxEdgeInsets(top: 0, bottom: 0, left: 0, right: 0);
-    final bottom = (height * _panelExtent + 44).clamp(0.0, height * 0.68).toDouble();
-    final visibleBottom = height - bottom;
-    final visibleTop = math.min(height * 0.22, visibleBottom * 0.65);
-    final center = visibleTop + (visibleBottom - visibleTop) * 0.72;
-    final top = (2 * center - visibleBottom).clamp(0.0, visibleBottom - 1).toDouble();
-    return MbxEdgeInsets(top: top, bottom: bottom, left: 0, right: 0);
+    final padding = DriverNavigationFraming.padding(_viewportHeight, _panelExtent);
+    return MbxEdgeInsets(top: padding.top, bottom: padding.bottom, left: 0, right: 0);
   }
 
   CameraOptions _navigationCamera(Point center) => CameraOptions(
@@ -897,6 +924,7 @@ class ActiveTripController {
 
       if (!isDisposed && mapReady) {
         _followingDriver = false;
+        unawaited(_syncPuckVisibility());
         onStateChanged();
         await _runCameraAnimation(() {
           return mapboxMap!.easeTo(
@@ -1097,10 +1125,11 @@ class ActiveTripController {
     final center = driverLocation;
     if (map == null || center == null || !mapReady || isDisposed) return;
     _followingDriver = true;
+    unawaited(_syncPuckVisibility());
     _lastCameraUpdate = DateTime.now();
     onStateChanged();
     try {
-      await map.setCamera(_navigationCamera(center));
+      await map.setCamera(_navigationCamera(arrivedAtPickup ? pickup : _cameraCenter ?? center));
     } catch (e) {
       debugPrint('Error centrando: $e');
     }
@@ -1116,6 +1145,7 @@ class ActiveTripController {
     loadingRoute = false;
     toPickup = false;
     arrivedAtPickup = true;
+    unawaited(_syncPuckVisibility());
     onStateChanged();
 
     // Eliminar el marcador del punto de recogida
@@ -1130,6 +1160,7 @@ class ActiveTripController {
 
     // Cambiar estado: viaje en curso hacia destino
     arrivedAtPickup = false;
+    unawaited(_syncPuckVisibility());
     onStateChanged();
 
     // Recalcular ruta hacia el destino

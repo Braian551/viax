@@ -36,6 +36,27 @@ enum DriverNavigationMode {
   }
 }
 
+/// Encuadre compartido por la cámara y el indicador del conductor.
+class DriverNavigationFraming {
+  static ({double top, double bottom}) padding(double height, double extent) {
+    if (height <= 0) return (top: 0, bottom: 0);
+    final bottom = (height * extent + 44).clamp(0.0, height * 0.68).toDouble();
+    final visibleBottom = height - bottom;
+    final visibleTop = math.min(height * 0.22, visibleBottom * 0.65);
+    // Dejar más vía visible delante del vehículo.
+    final anchor = visibleTop + (visibleBottom - visibleTop) * 0.80;
+    final top = (2 * anchor - visibleBottom)
+        .clamp(0.0, math.max(0.0, visibleBottom - 1))
+        .toDouble();
+    return (top: top, bottom: bottom);
+  }
+
+  static double anchorY(double height, double extent) {
+    final insets = padding(height, extent);
+    return (height + insets.top - insets.bottom) / 2;
+  }
+}
+
 /// Progreso sobre la geometría de Directions, usado solo para orientar la vista.
 /// Nunca modifica las coordenadas GPS usadas para registrar el viaje.
 class DriverRouteProgress {

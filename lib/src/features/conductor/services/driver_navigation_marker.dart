@@ -12,29 +12,44 @@ class DriverNavigationMarker {
   static Future<({Uint8List arrow, Uint8List transparent})> images() =>
       _images ??= _createImages();
 
-  static Future<({Uint8List arrow, Uint8List transparent})>
-  _createImages() async {
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder);
+  /// Dibuja la misma flecha en la vista de conducción y en el mapa libre.
+  static void paintArrow(ui.Canvas canvas, {bool shadow = false}) {
     final path = ui.Path()
-      ..moveTo(32, 7)
-      ..lineTo(53, 51)
-      ..quadraticBezierTo(54, 55, 49, 53)
-      ..lineTo(32, 44)
-      ..lineTo(15, 53)
-      ..quadraticBezierTo(10, 55, 11, 51)
+      ..moveTo(30, 7)
+      ..quadraticBezierTo(32, 4, 34, 7)
+      ..lineTo(59, 50)
+      ..quadraticBezierTo(61, 55, 56, 54)
+      ..lineTo(32, 48)
+      ..lineTo(8, 54)
+      ..quadraticBezierTo(3, 55, 5, 50)
       ..close();
+    if (shadow) canvas.drawShadow(path, const ui.Color(0x66000000), 3, true);
+    canvas.drawPath(
+      path,
+      ui.Paint()
+        ..color = AppColors.primaryDark
+        ..style = ui.PaintingStyle.stroke
+        ..strokeWidth = 5
+        ..strokeJoin = ui.StrokeJoin.round,
+    );
+    canvas.drawPath(path, ui.Paint()..color = AppColors.primary);
     canvas.drawPath(
       path,
       ui.Paint()
         ..color = const ui.Color(0xFFFFFFFF)
         ..style = ui.PaintingStyle.stroke
-        ..strokeWidth = 5
+        ..strokeWidth = 3.5
         ..strokeJoin = ui.StrokeJoin.round,
     );
-    canvas.drawPath(path, ui.Paint()..color = AppColors.primaryDark);
+  }
+
+  static Future<({Uint8List arrow, Uint8List transparent})>
+  _createImages() async {
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder)..scale(1.5);
+    paintArrow(canvas);
     final picture = recorder.endRecording();
-    final image = await picture.toImage(64, 64);
+    final image = await picture.toImage(96, 96);
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     picture.dispose();

@@ -179,9 +179,11 @@ que el conductor pulsa recentrar. Durante la espera la cámara permanece
 centrada en la recogida. El sistema respeta la preferencia de movimiento
 reducido del dispositivo.
 
-El indicador direccional utiliza el componente de ubicación de Mapbox. La
-cámara filtra saltos de GPS y puede aproximarse a la ruta con precisión y
-rumbo suficientes. Las coordenadas del viaje conservan las lecturas originales.
+Durante el seguimiento, la flecha se dibuja en el centro proyectado de la
+cámara. En vista libre y durante la espera se utiliza el indicador nativo de
+Mapbox. El velocímetro queda en la parte superior derecha y las atribuciones
+permanecen sobre el borde inferior del mapa visible. La cámara filtra saltos
+de GPS y puede aproximarse a la ruta con precisión y rumbo suficientes. Las coordenadas del viaje conservan las lecturas originales.
 La ruta se dibuja en la capa `top` para mejorar su visibilidad en Super 3D.
 La disponibilidad de edificios depende de la cobertura de Mapbox.
 
