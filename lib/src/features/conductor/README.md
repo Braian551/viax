@@ -353,3 +353,12 @@ Ante una respuesta 429 respeta `Retry-After` y reintenta con espera progresiva.
 Al finalizar se detienen los productores de puntos y se intenta sincronizar
 la cola antes del cierre. La duración de cierre se envía en segundos y la
 pantalla espera la confirmación del estado y la liquidación del servidor.
+
+### Comisiones y pago de deuda
+
+La deuda actual corresponde a la comisión de la empresa por viajes completados,
+descontando los pagos registrados en el ciclo vigente. El periodo elegido cambia
+el detalle de ganancias y comisiones, pero no la deuda actual. Si hay deuda,
+la tarjeta ofrece «Pagar deuda». El conductor adjunta el comprobante y la empresa
+lo revisa y confirma. Si ya hay un comprobante en revisión se muestra su estado.
+La cuenta de transferencia debe estar configurada por la empresa.

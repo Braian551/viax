@@ -1,10 +1,7 @@
-import 'dart:convert';
 import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:viax/src/core/config/app_config.dart';
 import 'package:viax/src/features/conductor/presentation/screens/conductor_debt_payment_screen.dart';
 import 'package:viax/src/features/conductor/presentation/widgets/conductor_drawer.dart';
 import 'package:viax/src/features/conductor/presentation/widgets/commissions/commission_kpi_card.dart';
@@ -46,7 +43,7 @@ class _ConductorCommissionsScreenState extends State<ConductorCommissionsScreen>
   String? _errorMessage;
   EarningsModel? _commissions;
   Map<String, dynamic>? _debtContext;
-  double _companyDebtFromTransactions = 0;
+  bool _isOpeningDebtPayment = false;
   bool _hasShownMandatoryDialog = false;
   CommissionPeriod _period = CommissionPeriod.month;
   CommissionsTrendMetric _trendMetric = CommissionsTrendMetric.commission;
@@ -148,15 +145,13 @@ class _ConductorCommissionsScreenState extends State<ConductorCommissionsScreen>
       final debtContext = await DebtPaymentService.getContext(
         conductorId: widget.conductorId,
       );
-      final txDebt = await _loadCompanyDebtFromTransactions();
 
       if (!mounted) return;
 
       setState(() {
-        _companyDebtFromTransactions = txDebt;
-        if (debtContext['success'] == true && debtContext['data'] is Map<String, dynamic>) {
-          _debtContext = Map<String, dynamic>.from(debtContext['data'] as Map);
-        }
+        _debtContext = debtContext['success'] == true && debtContext['data'] is Map<String, dynamic>
+            ? Map<String, dynamic>.from(debtContext['data'] as Map)
+            : null;
 
         if (response['success'] == true && response['ganancias'] is EarningsModel) {
           _commissions = response['ganancias'] as EarningsModel;
@@ -184,44 +179,9 @@ class _ConductorCommissionsScreenState extends State<ConductorCommissionsScreen>
     }
   }
 
-  Future<double> _loadCompanyDebtFromTransactions() async {
-    try {
-      final url = Uri.parse(
-        '${AppConfig.baseUrl}/company/get_conductor_transactions.php?conductor_id=${widget.conductorId}',
-      );
-      final response = await http.get(url);
-      if (response.statusCode != 200) return 0;
-
-      final data = json.decode(response.body) as Map<String, dynamic>;
-      final rows = List<Map<String, dynamic>>.from(data['data'] ?? []);
-
-      double totalCargos = 0;
-      double totalAbonos = 0;
-
-      for (final item in rows) {
-        final monto = double.tryParse(item['monto']?.toString() ?? '0') ?? 0;
-        final tipo = item['tipo']?.toString() ?? '';
-        if (tipo == 'cargo') {
-          totalCargos += monto;
-        } else if (tipo == 'abono') {
-          totalAbonos += monto;
-        }
-      }
-
-      return (totalCargos - totalAbonos).clamp(0, double.infinity).toDouble();
-    } catch (_) {
-      return 0;
-    }
-  }
-
   double _resolveCurrentDebt(EarningsModel commissions) {
-    final earningsDebt = commissions.comisionAdeudada;
-    final contextDebt = double.tryParse(_debtContext?['deuda_actual']?.toString() ?? '0') ?? 0;
-
-    double resolved = earningsDebt;
-    if (contextDebt > resolved) resolved = contextDebt;
-    if (_companyDebtFromTransactions > resolved) resolved = _companyDebtFromTransactions;
-    return resolved;
+    final debt = double.tryParse(_debtContext?['deuda_actual']?.toString() ?? '');
+    return debt ?? commissions.comisionAdeudada;
   }
 
   bool get _isMandatoryPayment {
@@ -262,41 +222,44 @@ class _ConductorCommissionsScreenState extends State<ConductorCommissionsScreen>
   }
 
   Future<void> _openDebtPayment() async {
-    if (_debtContext == null) return;
-
-    final cuenta = (_debtContext!['cuenta_transferencia'] as Map<String, dynamic>?);
-    final configurada = cuenta?['configurada'] == true;
-    if (!configurada) {
-      CustomSnackbar.showError(
+    if (_isOpeningDebtPayment) return;
+    setState(() => _isOpeningDebtPayment = true);
+    try {
+      // Consultar de nuevo antes de abrir el pago evita usar un saldo o una cuenta antiguos.
+      final response = await DebtPaymentService.getContext(conductorId: widget.conductorId);
+      if (!mounted) return;
+      final data = response['data'];
+      if (response['success'] != true || data is! Map<String, dynamic>) {
+        CustomSnackbar.showError(context, message: 'No pudimos consultar el pago. Inténtalo de nuevo.');
+        return;
+      }
+      setState(() => _debtContext = data);
+      final debt = double.tryParse(data['deuda_actual']?.toString() ?? '') ?? 0;
+      if (debt <= 0) {
+        CustomSnackbar.showError(context, message: 'No tienes deuda pendiente por pagar.');
+        return;
+      }
+      if (_isReportInReview) {
+        CustomSnackbar.showError(context, message: 'Tu comprobante ya está en revisión.');
+        return;
+      }
+      final account = data['cuenta_transferencia'];
+      if (account is! Map<String, dynamic> || account['configurada'] != true) {
+        CustomSnackbar.showError(context, message: 'La empresa aún no ha configurado su cuenta de transferencia.');
+        return;
+      }
+      final refreshed = await Navigator.push<bool>(
         context,
-        message: 'La empresa no ha configurado una cuenta bancaria de transferencia',
-      );
-      return;
-    }
-
-    final mergedContext = Map<String, dynamic>.from(_debtContext!);
-    final debtFromContext =
-        double.tryParse(_debtContext!['deuda_actual']?.toString() ?? '0') ?? 0;
-    final debtFromCommissions = _commissions?.comisionAdeudada ?? 0;
-    double resolvedDebt = debtFromContext;
-    if (debtFromCommissions > resolvedDebt) resolvedDebt = debtFromCommissions;
-    if (_companyDebtFromTransactions > resolvedDebt) {
-      resolvedDebt = _companyDebtFromTransactions;
-    }
-    mergedContext['deuda_actual'] = resolvedDebt.toStringAsFixed(0);
-
-    final refreshed = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ConductorDebtPaymentScreen(
-          conductorId: widget.conductorId,
-          contextData: mergedContext,
+        MaterialPageRoute(
+          builder: (_) => ConductorDebtPaymentScreen(
+            conductorId: widget.conductorId,
+            contextData: data,
+          ),
         ),
-      ),
-    );
-
-    if (refreshed == true) {
-      await _loadData(silent: true);
+      );
+      if (refreshed == true && mounted) await _loadData(silent: true);
+    } finally {
+      if (mounted) setState(() => _isOpeningDebtPayment = false);
     }
   }
 
@@ -551,14 +514,13 @@ class _ConductorCommissionsScreenState extends State<ConductorCommissionsScreen>
                       letterSpacing: -0.6,
                     ),
                   ),
+                  if (currentDebt > 0) ...[
+                    const SizedBox(height: 12),
+                    _buildDebtPaymentAction(isDark),
+                  ],
                 ],
               ),
             ),
-            if (_debtContext != null &&
-              currentDebt > 0) ...[
-              const SizedBox(height: 12),
-              _buildDebtAlertCard(isDark),
-            ],
             const SizedBox(height: 12),
             Row(
               children: [
@@ -812,87 +774,39 @@ class _ConductorCommissionsScreenState extends State<ConductorCommissionsScreen>
     );
   }
 
-  Widget _buildDebtAlertCard(bool isDark) {
-    final alerta = (_debtContext?['alerta'] as Map<String, dynamic>?) ?? {};
-    final cuenta = (_debtContext?['cuenta_transferencia'] as Map<String, dynamic>?) ?? {};
-    final isMandatory = alerta['obligatoria'] == true;
-    final configured = cuenta['configurada'] == true;
-    final isInReview = _isReportInReview;
-    final isApprovedPendingFinal = _reportStatus == 'comprobante_aprobado';
-    final isRejected = _reportStatus == 'rechazado';
-
-    final color = isMandatory ? AppColors.error : AppColors.warning;
-    final message = isApprovedPendingFinal
-      ? 'Tu comprobante fue aprobado. Falta la confirmación final del pago por la empresa.'
-      : isInReview
-      ? 'Tu comprobante ya fue enviado y está en revisión por la empresa.'
-      : isMandatory
-        ? 'Debes reportar el pago de deuda ahora. Esta alerta es obligatoria.'
-        : isRejected
-          ? 'Tu comprobante fue rechazado. Corrige y vuelve a subir un nuevo comprobante.'
-          : 'Tienes deuda pendiente. Reporta tu pago con comprobante.';
-
-    return _glassCard(
-      isDark: isDark,
-      borderColor: color.withValues(alpha: 0.45),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                isMandatory ? Icons.gpp_bad_rounded : Icons.notifications_active_rounded,
-                color: color,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  isMandatory ? 'Alerta obligatoria de deuda' : 'Recordatorio de deuda',
-                  style: TextStyle(
-                    color: isDark ? Colors.white : AppColors.lightTextPrimary,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ],
+  Widget _buildDebtPaymentAction(bool isDark) {
+    final rejected = _reportStatus == 'rechazado';
+    final approved = _reportStatus == 'comprobante_aprobado';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_isReportInReview) ...[
+          Text(
+            approved
+                ? 'Comprobante aprobado. Falta la confirmación de la empresa.'
+                : 'Tu comprobante está en revisión por la empresa.',
+            style: TextStyle(color: isDark ? Colors.white70 : AppColors.lightTextSecondary),
           ),
           const SizedBox(height: 8),
-          Text(
-            configured
-                ? message
-                : 'La empresa no ha configurado cuenta de transferencia. Intenta nuevamente más tarde o contacta soporte.',
-            style: TextStyle(
-              color: isDark ? Colors.white70 : AppColors.lightTextSecondary,
-            ),
-          ),
-          if (configured) ...[
-            const SizedBox(height: 10),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: isInReview ? null : _openDebtPayment,
-                icon: Icon(
-                  isApprovedPendingFinal
-                      ? Icons.verified_rounded
-                      : isInReview
-                          ? Icons.hourglass_top_rounded
-                          : Icons.upload_file_rounded,
-                ),
-                label: Text(
-                  isApprovedPendingFinal
-                      ? 'Comprobante aprobado, pendiente confirmación final'
-                      : isInReview
-                      ? 'Tu comprobante está en revisión'
-                      : isRejected
-                          ? 'Volver a subir comprobante'
-                          : 'Pagar deuda y subir comprobante',
-                ),
-                style: FilledButton.styleFrom(backgroundColor: color),
-              ),
-            ),
-          ],
         ],
-      ),
+        FilledButton.icon(
+          onPressed: _isReportInReview || _isOpeningDebtPayment ? null : _openDebtPayment,
+          icon: _isOpeningDebtPayment
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Icon(_isReportInReview ? Icons.hourglass_top_rounded : Icons.payments_rounded),
+          label: Text(
+            _isReportInReview
+                ? 'Pago en revisión'
+                : rejected
+                    ? 'Volver a pagar y subir comprobante'
+                    : 'Pagar deuda',
+          ),
+        ),
+      ],
     );
   }
 

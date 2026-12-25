@@ -34,3 +34,9 @@ Trabaja en §lib/§, §test/§, §integration_test/§ y configuración móvil re
 ## Validación
 
 Revisa archivos editados y consumidores directos. Si resulta ligero y está disponible, usa análisis estático enfocado sobre las rutas afectadas. El desarrollador realiza builds y arranques. Sigue [viax-quality](../viax-quality/SKILL.md) para el alcance de validación y el reporte.
+
+## Comisiones del conductor
+
+Aplica la [regla compartida de comisiones](../viax-data-contracts/references/comisiones.md).
+La acción de pago debe estar visible con deuda positiva y consultar el contexto
+actual antes de abrir el formulario.

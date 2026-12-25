@@ -25,3 +25,8 @@ No renombres, elimines o normalices valores legacy mientras existan consumidores
 ## Skills compañeras
 
 Carga [viax-backend](../viax-backend/SKILL.md), [viax-mobile](../viax-mobile/SKILL.md), [viax-services](../viax-services/SKILL.md) o [viax-web](../viax-web/SKILL.md) según los consumidores encontrados. Al cerrar, informa las fuentes verificadas de escritura, lectura, filtros, matching, Redis, WebSocket, workers y frontend que apliquen.
+
+## Comisiones y deuda
+
+Consulta la [regla de comisiones](references/comisiones.md) al modificar viajes,
+cobros, pagos o saldos entre conductor, empresa y plataforma.

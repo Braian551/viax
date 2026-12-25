@@ -1,9 +1,6 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'package:viax/src/core/config/app_config.dart';
 import 'package:viax/src/features/conductor/presentation/widgets/document_upload_widget.dart';
 import 'package:viax/src/features/conductor/services/debt_payment_service.dart';
 import 'package:viax/src/global/services/secure_account_service.dart';
@@ -94,64 +91,18 @@ class _ConductorDebtPaymentScreenState extends State<ConductorDebtPaymentScreen>
     _montoController.text = formatCurrency(debt, withSymbol: false);
   }
 
-  Future<double> _fetchDebtFromTransactions() async {
-    try {
-      final uri = Uri.parse(
-        '${AppConfig.baseUrl}/company/get_conductor_transactions.php?conductor_id=${widget.conductorId}',
-      );
-      final response = await http.get(uri);
-      if (response.statusCode != 200) return 0;
-
-      final data = json.decode(response.body) as Map<String, dynamic>;
-      final rows = List<Map<String, dynamic>>.from(data['data'] ?? []);
-
-      double totalCargos = 0;
-      double totalAbonos = 0;
-
-      for (final item in rows) {
-        final monto = double.tryParse(item['monto']?.toString() ?? '0') ?? 0;
-        final tipo = item['tipo']?.toString() ?? '';
-        if (tipo == 'cargo') {
-          totalCargos += monto;
-        } else if (tipo == 'abono') {
-          totalAbonos += monto;
-        }
-      }
-
-      return (totalCargos - totalAbonos).clamp(0, double.infinity).toDouble();
-    } catch (_) {
-      return 0;
-    }
-  }
-
   Future<void> _refreshResolvedDebt() async {
     setState(() => _isLoadingDebt = true);
     try {
-      final contextResponse = await DebtPaymentService.getContext(
-        conductorId: widget.conductorId,
-      );
-
-      final debtFromPassed =
-          double.tryParse(widget.contextData['deuda_actual']?.toString() ?? '0') ?? 0;
-      final debtFromContext = double.tryParse(
-            ((contextResponse['data'] as Map<String, dynamic>?)?['deuda_actual'])
-                    ?.toString() ??
-                '0',
-          ) ??
-          0;
-      final debtFromTransactions = await _fetchDebtFromTransactions();
-
-      double resolved = debtFromPassed;
-      if (debtFromContext > resolved) resolved = debtFromContext;
-      if (debtFromTransactions > resolved) resolved = debtFromTransactions;
-
-      if (!mounted) return;
-      setState(() => _resolvedDebt = resolved);
-      _prefillAmountWithDebt(resolved);
+      final response = await DebtPaymentService.getContext(conductorId: widget.conductorId);
+      final data = response['data'];
+      if (!mounted || response['success'] != true || data is! Map<String, dynamic>) return;
+      final debt = double.tryParse(data['deuda_actual']?.toString() ?? '');
+      if (debt == null) return;
+      setState(() => _resolvedDebt = debt);
+      _prefillAmountWithDebt(debt);
     } finally {
-      if (mounted) {
-        setState(() => _isLoadingDebt = false);
-      }
+      if (mounted) setState(() => _isLoadingDebt = false);
     }
   }
 

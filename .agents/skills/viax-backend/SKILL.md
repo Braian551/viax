@@ -20,3 +20,8 @@ Trabaja en §backend/§ y su documentación relacionada. Antes de editar, compru
 ## Implementación y validación
 
 Revisa rutas, consumidores y migraciones existentes. Valida entradas y permisos en el servidor y evita exponer secretos en respuestas y logs. Usa comprobaciones de sintaxis ligeras sobre archivos PHP modificados cuando sean viables. Revisa el contrato con Flutter y la web si cambia una API. El desarrollador ejecuta las compilaciones.
+
+## Comisiones y pagos
+
+Aplica la [regla compartida de comisiones](../viax-data-contracts/references/comisiones.md).
+Usa el cálculo común de deuda para consultas, reportes y confirmaciones.
