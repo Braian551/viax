@@ -500,9 +500,43 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
         if (state.isReconnecting) {
           return const [FlowHeaderMessage(title: 'Reconectando', subtitle: 'Consultando el estado de tu solicitud')];
         }
+        final activeViewers = experience?.activeViewers ?? 0;
+        final viewers = experience?.viewersCount ?? 0;
+        if (activeViewers > 0) {
+          return [FlowHeaderMessage(
+            title: activeViewers == 1
+                ? 'Un conductor está viendo tu solicitud'
+                : '$activeViewers conductores están viendo tu solicitud',
+            subtitle: 'Esperando respuesta',
+          )];
+        }
+        if (experience?.phase == 'expanding_search' && viewers > 0) {
+          return [FlowHeaderMessage(
+            title: 'Buscando en una zona más amplia',
+            subtitle: viewers == 1
+                ? 'Un conductor ha visto tu solicitud'
+                : '$viewers conductores han visto tu solicitud',
+          )];
+        }
+        if (viewers > 0) {
+          return [FlowHeaderMessage(
+            title: viewers == 1
+                ? 'Un conductor ha visto tu solicitud'
+                : '$viewers conductores han visto tu solicitud',
+            subtitle: experience?.phase == 'offers_dispatched'
+                ? 'Esperando una respuesta'
+                : 'Seguimos buscando para ti',
+          )];
+        }
+        if ((experience?.offersViewed ?? 0) > 0) {
+          return const [FlowHeaderMessage(
+            title: 'Tu solicitud ya fue vista',
+            subtitle: 'Seguimos buscando para ti',
+          )];
+        }
         switch (experience?.phase) {
           case 'offers_viewed':
-            return const [FlowHeaderMessage(title: 'Un conductor ha visto tu solicitud', subtitle: 'Esperando una respuesta')];
+            return const [FlowHeaderMessage(title: 'Tu solicitud ya fue vista', subtitle: 'Esperando una respuesta')];
           case 'offers_dispatched':
             return const [FlowHeaderMessage(title: 'Solicitud enviada', subtitle: 'Esperando respuesta de un conductor')];
           case 'candidates_found':
@@ -849,7 +883,7 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       case SearchFlowState.searchingDriver:
         return state.noDriverTerminal
             ? const _StaticStatusIcon(icon: Icons.search_off_rounded, color: AppColors.primary)
-            : MatchingActivityIndicator(candidates: state.experience?.candidateCount);
+            : MatchingActivityIndicator(candidates: state.experience?.viewersCount);
     }
   }
 

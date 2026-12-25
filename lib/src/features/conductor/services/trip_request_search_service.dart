@@ -82,6 +82,7 @@ class TripRequestSearchService {
     required int conductorId,
     required int requestId,
     required String offerId,
+    bool close = false,
   }) async {
     final response = await _postWithFallback(
       path: '/conductor/mark_trip_offer_viewed.php',
@@ -89,6 +90,7 @@ class TripRequestSearchService {
         'conductor_id': conductorId,
         'solicitud_id': requestId,
         'offer_id': offerId,
+        'action': close ? 'close' : 'view',
       },
     );
     return response.statusCode == 200 && jsonDecode(response.body)['success'] == true;

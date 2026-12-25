@@ -17,6 +17,8 @@ void main() {
       'candidate_count': 3,
       'offers_sent': 2,
       'offers_viewed': 1,
+      'viewers_count': 1,
+      'active_viewers': 1,
       'radius_km': 10,
       'max_radius_km': 10,
       'started_at': 100,
@@ -25,11 +27,15 @@ void main() {
     expect(experience.candidateCount, 3);
     expect(experience.offersSent, 2);
     expect(experience.offersViewed, 1);
+    expect(experience.viewersCount, 1);
+    expect(experience.activeViewers, 1);
     expect(experience.round, 2);
     expect(experience.radiusKm, 10);
   });
 
-  testWidgets('El radar no representa candidatos hasta recibirlos', (tester) async {
+  testWidgets('El radar no representa candidatos hasta recibirlos', (
+    tester,
+  ) async {
     Widget view(int? count) => MaterialApp(
       home: MediaQuery(
         data: const MediaQueryData(disableAnimations: true),

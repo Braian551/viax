@@ -150,11 +150,21 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                         !widget.state.noDriverTerminal)
                       Padding(
                         padding: const EdgeInsets.only(top: 4, bottom: 4),
-                        child: MediaQuery.disableAnimationsOf(context)
-                            ? LinearProgressIndicator(value: 0, minHeight: 2,
-                                backgroundColor: colorScheme.primary.withValues(alpha: 0.12))
-                            : LinearProgressIndicator(minHeight: 2,
-                                backgroundColor: colorScheme.primary.withValues(alpha: 0.12)),
+                        child: Semantics(
+                          label: 'Búsqueda en curso',
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(3),
+                            child: MediaQuery.disableAnimationsOf(context)
+                                ? ColoredBox(
+                                    color: colorScheme.primary.withValues(alpha: 0.12),
+                                    child: const SizedBox(height: 3, width: double.infinity),
+                                  )
+                                : LinearProgressIndicator(
+                                    minHeight: 3,
+                                    backgroundColor: colorScheme.primary.withValues(alpha: 0.12),
+                                  ),
+                          ),
+                        ),
                       ),
                     // Evitar animar la altura mientras el dedo controla el panel.
                     if (showDetails)

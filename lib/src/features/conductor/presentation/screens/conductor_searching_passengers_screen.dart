@@ -55,10 +55,13 @@ class _ConductorSearchingPassengersScreenState
   bool _preloadAttempted = false;
   bool _routeUnavailable = false;
   int _panelRevision = 0;
-  Timer? _viewRetry;
-  bool _viewConfirmed = false;
-  bool _viewInFlight = false;
-  int _viewAttempts = 0;
+  Timer? _viewHeartbeat;
+  bool _viewDesired = false;
+  bool _viewBusy = false;
+  bool _viewStarted = false;
+  String? _viewOfferId;
+  int _viewRequestId = 0;
+  int _viewDriverId = 0;
 
   @override
   void initState() {
@@ -66,53 +69,83 @@ class _ConductorSearchingPassengersScreenState
     WidgetsBinding.instance.addObserver(this);
     _selectedRequest = TripRequestView.fromMap(widget.solicitud);
     _currentLocation = widget.initialDriverLocation;
+    _viewOfferId = widget.solicitud['offer_id']?.toString();
+    _viewRequestId = _selectedRequest?.id ?? 0;
+    _viewDriverId = widget.conductorId;
 
     _startLocationTracking();
     _playNotificationSound();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _confirmVisibleOffer();
+      _startOfferHeartbeat();
       _fetchRouteToClient();
     });
   }
 
-  void _confirmVisibleOffer() {
-    if (!mounted || _viewConfirmed || _viewInFlight || _viewAttempts >= 3) return;
-    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
-        ModalRoute.of(context)?.isCurrent != true) return;
-    final offerId = widget.solicitud['offer_id']?.toString();
-    final requestId = _selectedRequest?.id ?? 0;
-    if (offerId == null || offerId.isEmpty || requestId <= 0) return;
-    _viewInFlight = true;
-    _viewAttempts++;
+  // Solo una tarjeta visible en primer plano renueva la señal al servidor.
+  void _startOfferHeartbeat() {
+    if (!mounted) return;
+    _viewHeartbeat?.cancel();
+    _syncOfferView();
+    _viewHeartbeat = Timer.periodic(const Duration(seconds: 5), (_) => _syncOfferView());
+  }
+
+  void _syncOfferView() {
+    if (!mounted || _viewOfferId == null || _viewRequestId <= 0) return;
+    _viewDesired = WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+        ModalRoute.of(context)?.isCurrent == true;
+    if (!_viewDesired) {
+      unawaited(_closeOfferView());
+      return;
+    }
+    if (_viewBusy) return;
+    _viewBusy = true;
+    _viewStarted = true;
     unawaited(() async {
       try {
-        _viewConfirmed = await TripRequestSearchService.markOfferViewed(
-          conductorId: widget.conductorId,
-          requestId: requestId,
-          offerId: offerId,
+        await TripRequestSearchService.markOfferViewed(
+          conductorId: _viewDriverId, requestId: _viewRequestId, offerId: _viewOfferId!,
         );
       } catch (_) {
-        // Reintentar solo mientras la tarjeta siga visible.
+        // Una señal fallida se reintenta mientras la tarjeta siga visible.
       } finally {
-        _viewInFlight = false;
-        if (mounted && !_viewConfirmed && _viewAttempts < 3) {
-          _viewRetry = Timer(const Duration(seconds: 2), _confirmVisibleOffer);
-        }
+        _viewBusy = false;
+        if (!_viewDesired) unawaited(_closeOfferView());
       }
     }());
+  }
+
+  Future<void> _closeOfferView() async {
+    _viewDesired = false;
+    if (_viewBusy || !_viewStarted || _viewOfferId == null) return;
+    _viewBusy = true;
+    _viewStarted = false;
+    try {
+      await TripRequestSearchService.markOfferViewed(
+        conductorId: _viewDriverId, requestId: _viewRequestId,
+        offerId: _viewOfferId!, close: true,
+      );
+    } catch (_) {
+      // La señal del servidor vence aunque no llegue el cierre.
+    } finally {
+      _viewBusy = false;
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _confirmVisibleOffer());
+      WidgetsBinding.instance.addPostFrameCallback((_) => _startOfferHeartbeat());
+    } else {
+      _viewHeartbeat?.cancel();
+      unawaited(_closeOfferView());
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _viewRetry?.cancel();
+    _viewHeartbeat?.cancel();
+    unawaited(_closeOfferView());
     _positionStream?.cancel();
     SoundService.stopSound();
     super.dispose();

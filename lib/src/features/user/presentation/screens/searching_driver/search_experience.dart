@@ -9,6 +9,8 @@ class SearchExperience {
   final int? candidateCount;
   final int offersSent;
   final int offersViewed;
+  final int viewersCount;
+  final int activeViewers;
   final double? radiusKm;
   final double? maxRadiusKm;
   final int startedAt;
@@ -21,6 +23,8 @@ class SearchExperience {
     required this.candidateCount,
     required this.offersSent,
     required this.offersViewed,
+    this.viewersCount = 0,
+    this.activeViewers = 0,
     required this.radiusKm,
     required this.maxRadiusKm,
     required this.startedAt,
@@ -30,7 +34,8 @@ class SearchExperience {
   static SearchExperience? fromJson(dynamic value) {
     if (value is! Map) return null;
     int? integer(dynamic n) => n is num ? n.toInt() : int.tryParse('$n');
-    double? decimal(dynamic n) => n is num ? n.toDouble() : double.tryParse('$n');
+    double? decimal(dynamic n) =>
+        n is num ? n.toDouble() : double.tryParse('$n');
     final version = integer(value['version']);
     final start = integer(value['started_at']);
     final end = integer(value['expires_at']);
@@ -42,6 +47,8 @@ class SearchExperience {
       candidateCount: integer(value['candidate_count']),
       offersSent: integer(value['offers_sent']) ?? 0,
       offersViewed: integer(value['offers_viewed']) ?? 0,
+      viewersCount: integer(value['viewers_count']) ?? 0,
+      activeViewers: integer(value['active_viewers']) ?? 0,
       radiusKm: decimal(value['radius_km']),
       maxRadiusKm: decimal(value['max_radius_km']),
       startedAt: start,
@@ -50,5 +57,5 @@ class SearchExperience {
   }
 
   String get fingerprint =>
-      '$version|$phase|$candidateCount|$offersSent|$offersViewed|$radiusKm';
+      '$version|$phase|$candidateCount|$offersSent|$offersViewed|$viewersCount|$activeViewers|$radiusKm';
 }

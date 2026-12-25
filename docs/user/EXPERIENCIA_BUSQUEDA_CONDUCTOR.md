@@ -4,7 +4,11 @@
 
 El trabajador de asignación busca conductores disponibles y elegibles para el vehículo, la empresa y los bloqueos del pasajero. La ubicación y la presencia provienen de los índices de disponibilidad del servidor. El radio comienza en 8 km y puede ampliarse hasta 10 km cuando no quedan candidatos. Los límites vigentes se configuran en el trabajador.
 
-La app muestra actividad indeterminada mientras consulta el estado. Las siluetas representan candidatos agregados confirmados en la última ronda. El panel expandido conserva el origen, destino, vehículo, empresa, precio y pago seleccionados. La búsqueda no cambia esas condiciones automáticamente. Al terminar se puede volver a elegir un servicio.
+El panel compacto conserva el tirador, el título, el texto de estado, el indicador y el enlace para ver detalles. La barra inferior indica que la búsqueda continúa. El título cambia cuando un conductor abre la solicitud y muestra cuántos conductores distintos la han visto. Las siluetas representan aperturas confirmadas. Sin aperturas se muestra el indicador de búsqueda. El panel expandido conserva el origen, destino, vehículo, empresa, precio y pago seleccionados. Al terminar se puede volver a elegir un servicio.
+
+Una tarjeta abierta en primer plano indica revisión activa. Si se cierra o deja de enviar señales, el texto vuelve al conteo histórico. La asignación solo se anuncia cuando el servidor confirma el viaje.
+
+Las referencias de DiDi sobre el [centro de viajes](https://web.didiglobal.com/au/blog/introducing-trip-centre/) y [las solicitudes inmediatas](https://web.didiglobal.com/au/help-center/ride-now-with-didi/) distinguen la solicitud de la aceptación. No documentan un contador público de visualizaciones. El indicador de VIAX utiliza sus propios eventos confirmados.
 
 ## Datos y eventos
 

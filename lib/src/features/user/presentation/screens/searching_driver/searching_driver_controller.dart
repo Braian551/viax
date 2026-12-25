@@ -96,6 +96,7 @@ class SearchingDriverController extends ChangeNotifier {
   bool _statusRequestInFlight = false;
   bool _tripClosed = false;
   bool _disposed = false;
+  bool _missingExperienceLogged = false;
   DateTime _openedAt = DateTime.now();
   String _lastServerSignature = '';
   String _lastPayloadFingerprint = '';
@@ -226,6 +227,19 @@ class SearchingDriverController extends ChangeNotifier {
       final uiMessage = rawUiMessage?.trim() ?? '';
 
       final experience = SearchExperience.fromJson(trip['search_experience']);
+      if (kDebugMode) {
+        if (experience == null && !_missingExperienceLogged) {
+          debugPrint('[SearchExperience] El servidor no devolvió el resumen de búsqueda.');
+          _missingExperienceLogged = true;
+        } else if (experience != null) {
+          _missingExperienceLogged = false;
+          if (experience.fingerprint != _state.experience?.fingerprint) {
+            debugPrint('[SearchExperience] fase=${experience.phase} '
+                'enviadas=${experience.offersSent} vistas=${experience.viewersCount} '
+                'activas=${experience.activeViewers}');
+          }
+        }
+      }
       // Una respuesta anterior no puede reemplazar una versión más reciente.
       if (experience != null && _state.experience != null &&
           experience.startedAt == _state.experience!.startedAt &&

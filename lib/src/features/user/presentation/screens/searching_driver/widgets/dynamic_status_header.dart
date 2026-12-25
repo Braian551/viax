@@ -98,47 +98,61 @@ class _DynamicStatusHeaderState extends State<DynamicStatusHeader> {
     final activeIndex = _safeIndex(widget.currentIndex ?? _localIndex);
     final message = widget.messages[activeIndex];
 
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 400),
-      switchInCurve: Curves.easeInOut,
-      switchOutCurve: Curves.easeInOut,
-      transitionBuilder: (child, animation) {
-        return FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.18),
-              end: Offset.zero,
-            ).animate(animation),
-            child: child,
-          ),
-        );
-      },
-      child: Column(
-        key: ValueKey(
-          'header_${message.title}_${message.subtitle}_$activeIndex',
-        ),
-        crossAxisAlignment: widget.crossAxisAlignment,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            message.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: widget.titleStyle,
-          ),
-          if (message.subtitle.trim().isNotEmpty &&
-              message.subtitle.trim().toLowerCase() !=
-                  message.title.trim().toLowerCase()) ...[
-            const SizedBox(height: 4),
-            Text(
-              message.subtitle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: widget.subtitleStyle,
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      liveRegion: true,
+      label: [
+        message.title,
+        if (message.subtitle.isNotEmpty) message.subtitle,
+      ].join('. '),
+      child: ExcludeSemantics(
+        child: AnimatedSwitcher(
+          duration: reduceMotion
+              ? Duration.zero
+              : const Duration(milliseconds: 400),
+          switchInCurve: Curves.easeInOut,
+          switchOutCurve: Curves.easeInOut,
+          transitionBuilder: (child, animation) {
+            return FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                  begin: const Offset(0, 0.18),
+                  end: Offset.zero,
+                ).animate(animation),
+                child: child,
+              ),
+            );
+          },
+          child: Column(
+            key: ValueKey(
+              'header_${message.title}_${message.subtitle}_$activeIndex',
             ),
-          ],
-        ],
+            crossAxisAlignment: widget.crossAxisAlignment,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                message.title,
+                maxLines: MediaQuery.textScalerOf(context).scale(18) > 24
+                    ? null
+                    : 2,
+                overflow: TextOverflow.ellipsis,
+                style: widget.titleStyle,
+              ),
+              if (message.subtitle.trim().isNotEmpty &&
+                  message.subtitle.trim().toLowerCase() !=
+                      message.title.trim().toLowerCase()) ...[
+                const SizedBox(height: 4),
+                Text(
+                  message.subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: widget.subtitleStyle,
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
