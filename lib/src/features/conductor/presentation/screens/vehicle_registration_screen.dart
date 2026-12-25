@@ -779,12 +779,10 @@ class _VehicleRegistrationScreenState extends State<VehicleRegistrationScreen> {
           icon: Icons.shield_rounded,
           acceptedType: DocumentType.any,
           isRequired: false,
-          allowGallery: false, // Strict: Camera only
           onTap: () async {
             final path = await DocumentPickerHelper.pickDocument(
               context: context,
               documentType: DocumentType.any,
-              allowGallery: false,
             );
             if (path != null) {
               setState(() {
@@ -830,12 +828,10 @@ class _VehicleRegistrationScreenState extends State<VehicleRegistrationScreen> {
           icon: Icons.build_rounded,
           acceptedType: DocumentType.any,
           isRequired: false,
-          allowGallery: false, // Strict: Camera only
           onTap: () async {
             final path = await DocumentPickerHelper.pickDocument(
               context: context,
               documentType: DocumentType.any,
-              allowGallery: false,
             );
             if (path != null) {
               setState(() {
@@ -875,12 +871,10 @@ class _VehicleRegistrationScreenState extends State<VehicleRegistrationScreen> {
           icon: Icons.credit_card_rounded,
           acceptedType: DocumentType.any,
           isRequired: false,
-          allowGallery: false, // Strict: Camera only
           onTap: () async {
             final path = await DocumentPickerHelper.pickDocument(
               context: context,
               documentType: DocumentType.any,
-              allowGallery: false,
             );
             if (path != null) {
               setState(() {
@@ -1349,7 +1343,7 @@ class _VehicleRegistrationScreenState extends State<VehicleRegistrationScreen> {
         setState(() => _currentStep++);
       }
     } else {
-      // Save all data
+      // Guardar todos los datos
       await _saveData(provider);
     }
   }
@@ -1376,7 +1370,7 @@ class _VehicleRegistrationScreenState extends State<VehicleRegistrationScreen> {
   Future<void> _saveData(ConductorProfileProvider provider) async {
     if (!_formKey.currentState!.validate()) return;
 
-    // Save license
+    // Guardar la licencia
     final license = DriverLicenseModel(
       numero: _licenseNumberController.text,
       fechaExpedicion: _licenseExpedicion!,
@@ -1453,7 +1447,7 @@ class _VehicleRegistrationScreenState extends State<VehicleRegistrationScreen> {
       return;
     }
 
-    // Save vehicle
+    // Guardar el vehículo
     final vehicle = VehicleModel(
       placa: ColombianPlateUtils.normalize(_placaController.text),
       tipo: _selectedType,

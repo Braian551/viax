@@ -10,7 +10,6 @@ import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/routes/route_names.dart';
 import 'package:viax/src/features/conductor/presentation/widgets/biometric_step_widget.dart';
 import 'package:viax/src/widgets/snackbars/custom_snackbar.dart';
-import 'package:image_picker/image_picker.dart';
 import 'dart:io';
 import 'dart:ui';
 import 'package:viax/src/features/conductor/presentation/widgets/components/company_picker_sheet.dart';
@@ -34,9 +33,8 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
   int _currentStep = 0;
   final int _totalSteps = 4;
   bool _isLoading = false;
-  final ImagePicker _picker = ImagePicker();
 
-  // Step 1: Vehicle Info
+  // Paso 1: información del vehículo
   final _brandController = TextEditingController();
   final _modelController = TextEditingController();
   final _yearController = TextEditingController();
@@ -44,16 +42,16 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
   final _plateController = TextEditingController();
   String _selectedVehicleType = 'moto'; // 'moto' or 'carro'
   
-  // New Fields
+  // Campos adicionales
   File? _vehiclePhoto;
   Map<String, dynamic>? _selectedCompany;
   final TextEditingController _companyController = TextEditingController();
 
-  // Step 2: License Info
+  // Paso 2: información de la licencia
   final _licenseNumberController = TextEditingController();
   String _selectedCategory = 'A2'; // A2 for motorbikes initially
 
-  // Step 3: Documents
+  // Paso 3: documentos
   final _soatController = TextEditingController();
   final _tecnomechanicController = TextEditingController();
   final _propertyCardController = TextEditingController();
@@ -136,7 +134,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
     }
     
     // Company info - we'll need to fetch this separately or it comes in data
-    // For now, we just show the name if available
+    // Mostrar el nombre si está disponible
     if (data['empresa_nombre'] != null) {
       _companyController.text = data['empresa_nombre'];
       _selectedCompany = {'id': data['empresa_id'], 'nombre': data['empresa_nombre']};
@@ -223,7 +221,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
          CustomSnackbar.showError(context, message: 'Selecciona las fechas de vencimiento.');
          return false;
       }
-      // Check individual document photos
+      // Revisar las fotos de cada documento
       if ((_soatPhoto == null && _soatPhotoUrl == null) || 
           (_tecnoPhoto == null && _tecnoPhotoUrl == null) || 
           (_propertyPhoto == null && _propertyPhotoUrl == null)) {
@@ -298,7 +296,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
       );
 
       if (result['success'] == true) {
-        // Upload Vehicle Photo if exists
+        // Subir la foto del vehículo si existe
         print('Registration Debug: Vehicle registration success. Checking photo...');
         if (_vehiclePhoto != null) {
           print('Registration Debug: Uploading vehicle photo from ${_vehiclePhoto!.path}');
@@ -341,7 +339,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
                if (mounted) Navigator.pop(context);
              }
         } else {
-             // Handle blocked or mismatch or other errors
+             // Gestionar bloqueos, discrepancias u otros errores
              final status = bioResult['biometric_status'] ?? 'unknown';
              String errorMsg = bioResult['message'] ?? 'Error en verificación biométrica.';
              
@@ -448,13 +446,13 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
                           onPressed: _prevStep,
                           style: IconButton.styleFrom(
                             backgroundColor: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-                            padding: EdgeInsets.zero, // Remove internal padding
+                            padding: EdgeInsets.zero, // Quitar el relleno interno
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           ),
                         ),
                       ),
                       const SizedBox(width: 16),
-                      // Step Indicator - Flexible
+                      // Indicador flexible del paso
                       Expanded(
                         child: Center(
                           child: ConstrainedBox(
@@ -529,17 +527,15 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
     }
   }
 
-  /// Para fotos de identidad/selfie - SOLO cámara (seguridad)
-  Future<void> _pickSecurePhoto(Function(File) onPicked) async {
+  /// Selecciona la foto del vehículo desde la cámara o la galería.
+  Future<void> _pickVehiclePhoto(Function(File) onPicked) async {
     try {
-      // Use DocumentPickerHelper with allowGallery: false to enforce camera and show visual guides
       final path = await DocumentPickerHelper.pickDocument(
         context: context,
         documentType: DocumentType.image,
-        allowGallery: false, // Strict: Camera only
       );
       
-      if (path != null) {
+      if (mounted && path != null) {
         onPicked(File(path));
       }
     } catch (e) {
@@ -547,14 +543,12 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
     }
   }
 
-  /// Para documentos legales - permite cámara O PDF
+  /// Para documentos legales se admite cámara, galería o PDF.
   Future<void> _pickDocumentPhoto(Function(File) onPicked) async {
     try {
-      // Use DocumentType.any to allow camera or PDF selection
       final path = await DocumentPickerHelper.pickDocument(
         context: context,
         documentType: DocumentType.any,
-        allowGallery: false, // No galería, pero sí cámara y PDF
       );
       
       if (path != null) {
@@ -602,7 +596,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
       plateController: _plateController,
       vehiclePhoto: _vehiclePhoto,
       vehiclePhotoUrl: _vehiclePhotoUrl,
-      onPickPhoto: () => _pickSecurePhoto((file) => setState(() => _vehiclePhoto = file)),
+      onPickPhoto: () => _pickVehiclePhoto((file) => setState(() => _vehiclePhoto = file)),
       selectedCompany: _selectedCompany,
       companyController: _companyController,
       onShowCompanyPicker: () => _showCompanyPicker(isDark),
@@ -613,7 +607,7 @@ class _DriverRegistrationScreenState extends State<DriverRegistrationScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.transparent, // Let sheet handle styling
+      backgroundColor: Colors.transparent, // El selector define su apariencia
       builder: (context) => CompanyPickerSheet(
         isDark: isDark, 
         onSelected: (company) {

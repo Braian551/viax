@@ -159,7 +159,6 @@ class _ConductorDebtPaymentScreenState extends State<ConductorDebtPaymentScreen>
     final path = await DocumentPickerHelper.pickDocument(
       context: context,
       documentType: DocumentType.any,
-      allowGallery: true,
     );
 
     if (path == null || path.isEmpty) return;

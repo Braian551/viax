@@ -1,5 +1,12 @@
 # 📸 Sistema de Carga de Documentos - Implementación Completa
 
+## Selección de fotos y documentos
+
+La foto del vehículo y los documentos que admiten imágenes ofrecen las opciones
+«Tomar foto» y «Galería de fotos». Los documentos que admiten PDF también
+permiten seleccionar un archivo PDF. La verificación biométrica en vivo conserva
+la captura directa con cámara.
+
 ## 🎯 Resumen
 
 Se implementó un sistema completo para que los conductores puedan subir fotos de sus documentos (SOAT, tecnomecánica, tarjeta de propiedad, licencia de conducción) directamente desde la app móvil al servidor.

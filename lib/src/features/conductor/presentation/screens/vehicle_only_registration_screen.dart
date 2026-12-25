@@ -21,7 +21,7 @@ import '../../providers/conductor_profile_provider.dart';
 class VehicleOnlyRegistrationScreen extends StatefulWidget {
   final int conductorId;
   final VehicleModel? existingVehicle;
-  final DriverLicenseModel? existingLicense; // Add license
+  final DriverLicenseModel? existingLicense; // Licencia existente
   final Map<String, dynamic>? conductorUser;
 
   final int initialStep;
@@ -54,7 +54,7 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
   // Company
   final _companyController = TextEditingController();
   Map<String, dynamic>? _selectedCompany;
-  // Photo
+  // Foto
   File? _vehiclePhoto;
   String? _vehiclePhotoUrl;
 
@@ -139,16 +139,16 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
 
   @override
   void dispose() {
-    // Step 1
+    // Paso 1
     _placaController.dispose();
     _marcaController.dispose();
     _modeloController.dispose();
     _anioController.dispose();
     _colorController.dispose();
     _companyController.dispose();
-    // Step 2
+    // Paso 2
     _licenseNumberController.dispose();
-    // Step 3
+    // Paso 3
     _soatNumberController.dispose();
     _tecnomecanicaNumberController.dispose();
     _tarjetaPropiedadController.dispose();
@@ -222,7 +222,7 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
           plateController: _placaController,
           vehiclePhoto: _vehiclePhoto,
           vehiclePhotoUrl: _vehiclePhotoUrl,
-          onPickPhoto: () => _pickSecurePhoto((file) => setState(() => _vehiclePhoto = file)),
+          onPickPhoto: () => _pickVehiclePhoto((file) => setState(() => _vehiclePhoto = file)),
           selectedCompany: _selectedCompany,
           companyController: _companyController,
           onShowCompanyPicker: () => _showCompanyPicker(isDark),
@@ -704,21 +704,19 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
     if (picked != null) onPicked(picked);
   }
 
-  Future<void> _pickSecurePhoto(Function(File) onPicked) async {
+  Future<void> _pickVehiclePhoto(Function(File) onPicked) async {
      final path = await DocumentPickerHelper.pickDocument(
         context: context,
         documentType: DocumentType.image,
-        allowGallery: false, 
       );
-      if (path != null) onPicked(File(path));
+      if (mounted && path != null) onPicked(File(path));
   }
 
   Future<void> _pickDocumentPhoto(Function(File) onPicked) async {
-    // Los documentos admiten cámara, galería o PDF. La foto de seguridad usa cámara.
+    // Los documentos admiten cámara, galería o PDF.
     final path = await DocumentPickerHelper.pickDocument(
       context: context,
       documentType: DocumentType.any,
-      allowGallery: true,
     );
     if (!mounted || path == null) return;
     onPicked(File(path));

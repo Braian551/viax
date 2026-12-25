@@ -293,7 +293,6 @@ class _DocumentsManagementScreenState extends State<DocumentsManagementScreen> {
     final path = await DocumentPickerHelper.pickDocument(
       context: context,
       documentType: DocumentType.image,
-      allowGallery: false,
     );
     if (path != null) onPicked(File(path));
   }

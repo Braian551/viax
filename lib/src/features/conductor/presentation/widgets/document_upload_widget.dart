@@ -20,7 +20,6 @@ class DocumentUploadWidget extends StatelessWidget {
   final IconData icon;
   final DocumentType acceptedType;
   final bool isRequired;
-  final bool allowGallery; // New parameter to restrict gallery
 
   const DocumentUploadWidget({
     super.key,
@@ -32,7 +31,6 @@ class DocumentUploadWidget extends StatelessWidget {
     this.icon = Icons.upload_file_rounded,
     this.acceptedType = DocumentType.any,
     this.isRequired = false,
-    this.allowGallery = true, // Default to true for backward compatibility
   });
 
   @override
@@ -323,7 +321,7 @@ class DocumentUploadWidget extends StatelessWidget {
   String _getAcceptedTypesText() {
     switch (acceptedType) {
       case DocumentType.image:
-        return allowGallery ? 'Toca para seleccionar imagen' : 'Toca para tomar foto';
+        return 'Toca para tomar foto o elegir de la galería';
       case DocumentType.pdf:
         return 'Toca para seleccionar PDF';
       case DocumentType.any:
@@ -507,61 +505,27 @@ class DocumentUploadWidget extends StatelessWidget {
   }
 }
 
-/// Helper para mostrar bottom sheet de selección de documento
+/// Selecciona el origen de una imagen o un documento.
 class DocumentPickerHelper {
   static Future<String?> showPickerOptions({
     required BuildContext context,
     required DocumentType documentType,
-    bool allowGallery = true,
-  }) async {
-    // Si no se permite galería pero el tipo es 'any', mostrar opciones de cámara y PDF
-    if (!allowGallery && documentType == DocumentType.any) {
-      return await showModalBottomSheet<String>(
-        context: context,
-        backgroundColor: Colors.transparent,
-        builder: (context) => _DocumentPickerBottomSheet(
-          documentType: documentType,
-          allowGallery: false, // No galería, pero sí cámara y PDF
-        ),
-      );
-    }
-    
-    // Si no se permite galería y es solo tipo imagen, abrir cámara directamente con guías visuales
-    if (!allowGallery && documentType == DocumentType.image) {
-      // Mostrar guías visuales antes
-      final bool? proceed = await showDialog<bool>(
-        context: context,
-        builder: (context) => const _DocumentGuidesDialog(guideType: DocumentGuideType.camera),
-      );
-      
-      if (proceed == true) {
-        return 'camera';
-      }
-      return null;
-    }
-
-    final source = await showModalBottomSheet<String>(
+  }) {
+    return showModalBottomSheet<String>(
       context: context,
       backgroundColor: Colors.transparent,
-      builder: (context) => _DocumentPickerBottomSheet(
-        documentType: documentType,
-        allowGallery: allowGallery,
-      ),
+      builder: (context) => _DocumentPickerBottomSheet(documentType: documentType),
     );
-
-    return source;
   }
 
   static Future<String?> pickDocument({
     required BuildContext context,
     required DocumentType documentType,
-    bool allowGallery = true,
   }) async {
     try {
       final action = await showPickerOptions(
         context: context,
         documentType: documentType,
-        allowGallery: allowGallery,
       );
 
       if (action == null) {
@@ -581,23 +545,12 @@ class DocumentPickerHelper {
 
         if (result != null && result.files.single.path != null) {
           final path = result.files.single.path!;
-          debugPrint('PDF seleccionado: $path');
           return path;
         } else {
           debugPrint('No se seleccionÃ³ ningÃºn PDF');
         }
       } else {
-        // Seleccionar imagen
-        
-        // Si la accion es camara, mostrar guias (doble verificacion si se llama directo)
-        if (action == 'camera') {
-           // Las guias ya se mostraron en showPickerOptions si !allowGallery
-           // Pero si llego aqui via bottom sheet (allowGallery=true), no se mostraron
-           // Seria bueno mostrarlas siempre para la camara?
-           // Por ahora asumimos que si !allowGallery, ya se mostraron.
-        }
-
-        debugPrint('Seleccionando imagen desde: $action');
+        // La cámara y la galería devuelven una imagen para el mismo flujo de carga.
         final ImageSource source = action == 'camera'
             ? ImageSource.camera
             : ImageSource.gallery;
@@ -611,8 +564,6 @@ class DocumentPickerHelper {
         );
 
         if (image != null) {
-          debugPrint('Imagen seleccionada: ${image.path}');
-          debugPrint('TamaÃ±o original: ${await image.length()} bytes');
 
           // Verificar que el archivo existe
           final file = File(image.path);
@@ -824,14 +775,12 @@ class _GuideItem {
   const _GuideItem(this.icon, this.title, this.subtitle);
 }
 
-/// Bottom sheet para seleccionar tipo de documento (cámara, galería, PDF)
+/// Selector de origen del documento, con cámara, galería y PDF según el tipo.
 class _DocumentPickerBottomSheet extends StatelessWidget {
   final DocumentType documentType;
-  final bool allowGallery;
 
   const _DocumentPickerBottomSheet({
     required this.documentType,
-    required this.allowGallery,
   });
 
   @override
@@ -859,7 +808,7 @@ class _DocumentPickerBottomSheet extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Handle
+                // Asa del selector
                 Container(
                   width: 40,
                   height: 4,
@@ -901,7 +850,7 @@ class _DocumentPickerBottomSheet extends StatelessWidget {
                     onTap: () => _handleCameraOption(context),
                   ),
                 
-                if (allowGallery && (documentType == DocumentType.image || documentType == DocumentType.any))
+                if (documentType == DocumentType.image || documentType == DocumentType.any)
                   _buildPickerOption(
                     context: context,
                     isDark: isDark,
