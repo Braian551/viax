@@ -189,3 +189,7 @@ requieren la sesión del conductor.
 Cuando la consulta de zonas falla, la aplicación aumenta progresivamente el tiempo entre reintentos hasta cinco minutos. Al recuperarse el servicio, vuelve al intervalo habitual.
 
 Si la renovación de sesión falla al guardar el vehículo o la licencia, la app solicita iniciar sesión de nuevo. Los errores de permisos se muestran por separado.
+
+## Carga de archivos del conductor
+
+La app valida el contenido y el tamaño antes de subir licencias y documentos. Admite JPG, PNG y WEBP de hasta 5 MB y PDF de hasta 10 MB. Al guardar la licencia se muestran los errores de sesión, permisos, formato y almacenamiento.

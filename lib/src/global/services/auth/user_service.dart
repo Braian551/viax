@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:viax/src/core/config/app_config.dart';
+import 'package:viax/src/core/utils/document_upload_file.dart';
 import 'package:viax/src/core/network/network_request_executor.dart';
 import 'package:viax/src/core/realtime/realtime_service.dart';
 
@@ -1529,6 +1530,7 @@ class UserService {
     required String filePath,
   }) async {
     try {
+      final filename = await DocumentUploadFile.filenameFor(filePath);
       final uri = Uri.parse('${AppConfig.conductorServiceUrl}/upload_documents.php');
       final normalizedType = docType == 'licencia_conduccion' ? 'licencia' : docType;
       final response = await authorizedRequest((authHeaders) async {
@@ -1536,17 +1538,44 @@ class UserService {
           ..headers.addAll(authHeaders)
           ..fields['conductor_id'] = userId.toString()
           ..fields['tipo_documento'] = normalizedType;
-        request.files.add(await http.MultipartFile.fromPath('documento', filePath));
+        request.files.add(await http.MultipartFile.fromPath(
+          'documento', filePath, filename: filename,
+        ));
         return http.Response.fromStream(await request.send());
       });
 
-      if (response.statusCode == 200) {
-        return jsonDecode(response.body);
-      } else {
-         return {'success': false, 'message': 'HTTP Error: ${response.statusCode}'};
+      Map<String, dynamic>? body;
+      try {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map<String, dynamic>) body = decoded;
+      } on FormatException {
+        // El servidor puede devolver una respuesta sin JSON.
       }
-    } catch (e) {
-      return {'success': false, 'message': 'Error: $e'};
+      if (response.statusCode == 200 && body?['success'] == true) {
+        return body!;
+      }
+      final message = switch (response.statusCode) {
+        401 => 'Tu sesión venció. Inicia sesión de nuevo para subir el documento.',
+        403 => 'No tienes permiso para subir este documento.',
+        409 => 'Guarda primero los datos del vehículo.',
+        413 => 'El archivo supera el tamaño permitido.',
+        415 => 'Usa una imagen JPG, PNG, WEBP o un PDF válido.',
+        _ => switch (body?['error_code']) {
+          'FILE_MISSING' => 'No se recibió el archivo. Selecciónalo de nuevo.',
+          'FILE_TOO_LARGE' => 'El archivo supera el tamaño permitido.',
+          'UNSUPPORTED_FORMAT' => 'Usa una imagen JPG, PNG, WEBP o un PDF válido.',
+          'STORAGE_UNAVAILABLE' => 'No se pudo almacenar el documento. Inténtalo de nuevo.',
+          _ => 'No pudimos guardar el documento. Inténtalo de nuevo.',
+        },
+      };
+      return {'success': false, 'message': message};
+    } on DocumentFileException catch (e) {
+      return {'success': false, 'message': e.message};
+    } catch (_) {
+      return {
+        'success': false,
+        'message': 'No pudimos subir el documento. Revisa tu conexión e inténtalo de nuevo.',
+      };
     }
   }
 

@@ -669,7 +669,9 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
       // 2. Foto de la licencia
       if (_licensePhoto != null) {
         final result = await UserService.uploadDriverDocument(userId: widget.conductorId, docType: 'licencia_conduccion', filePath: _licensePhoto!.path);
-        if (result['success'] != true) throw Exception('No pudimos subir la foto de la licencia.');
+        if (result['success'] != true) {
+          throw Exception(result['message'] ?? 'No pudimos subir la foto de la licencia.');
+        }
       }
 
       // 3. Documentos del vehículo
