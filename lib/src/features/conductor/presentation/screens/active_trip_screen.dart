@@ -20,6 +20,8 @@ import '../../../../global/services/auth/user_service.dart';
 import '../../../../global/services/local_notification_service.dart';
 import '../widgets/active_trip/active_trip_widgets.dart';
 import '../widgets/common/floating_button.dart';
+import '../widgets/active_trip/navigation_mode_sheet.dart';
+import '../../services/driver_navigation_mode.dart';
 import '../controllers/active_trip_controller.dart';
 import 'package:viax/src/global/services/trip_persistence_service.dart';
 import 'package:viax/src/global/services/global_map_holder.dart';
@@ -73,6 +75,7 @@ class ConductorActiveTripScreen extends StatefulWidget {
 class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     with WidgetsBindingObserver {
   late final ActiveTripController _controller;
+  final ValueNotifier<double> _panelExtent = ValueNotifier(0.32);
   static const double _pickupAutoArrivalMeters = 60.0;
   static const Duration _pickupAutoArrivalCooldown = Duration(seconds: 12);
 
@@ -121,7 +124,6 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     super.didChangeDependencies();
     // Refuerza el estado visible para evitar falsos positivos del FAB flotante
     ActiveTripNavigationService().setOnTripScreen(true);
-    _controller.updateViewportHeight(MediaQuery.sizeOf(context).height);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     if (_lastIsDark != isDark) {
       _lastIsDark = isDark;
@@ -746,6 +748,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     _stopPendingCancelRetry();
     GlobalMapHolder.invalidate(ownerKey: _mapOwnerKey);
     _controller.dispose();
+    _panelExtent.dispose();
     // Limpiar suscripciones WebSocket
     _tripWsStreamSub?.cancel();
     _chatWsStreamSub?.cancel();
@@ -1577,7 +1580,10 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
         backgroundColor: isDark ? const Color(0xFF0A0A0A) : Colors.grey[100],
-        body: Stack(
+        body: LayoutBuilder(builder: (context, constraints) {
+          final mapHeight = constraints.maxHeight;
+          _controller.updateViewportHeight(mapHeight, MediaQuery.viewPaddingOf(context).bottom);
+          return Stack(
           children: [
             // Mapa
             Positioned.fill(child: _buildMap(isDark)),
@@ -1607,21 +1613,21 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                 child: _buildStatusMessage(),
               ),
 
-            // Controles del mapa
-            Positioned(
-              bottom: MediaQuery.of(context).size.height * 0.42,
-              right: 16,
-              child: _buildMapControls(isDark),
-            ),
-
-            // Indicador de velocidad
-            Positioned(
-              bottom: MediaQuery.of(context).size.height * 0.42,
-              left: 16,
-              child: SpeedIndicator(
-                currentSpeed: _controller.currentSpeed,
-                isDark: isDark,
-              ),
+            // Los controles siguen el borde del panel y dejan espacio a Mapbox.
+            ValueListenableBuilder<double>(
+              valueListenable: _panelExtent,
+              builder: (context, extent, _) {
+                final bottom = mapHeight * extent + 44;
+                return Stack(
+                  children: [
+                    Positioned(bottom: bottom, right: 16, child: _buildMapControls(isDark)),
+                    Positioned(
+                      bottom: bottom, left: 16,
+                      child: SpeedIndicator(currentSpeed: _controller.currentSpeed, isDark: isDark),
+                    ),
+                  ],
+                );
+              },
             ),
 
             // Panel inferior
@@ -1641,13 +1647,18 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                   message: _controller.error!,
                   onRetry: () {
                     HapticFeedback.lightImpact();
-                    _controller.loadRoute();
+                    if (_controller.driverLocation == null) {
+                      unawaited(_controller.retryLocation());
+                    } else {
+                      unawaited(_controller.loadRoute());
+                    }
                   },
                   onDismiss: () => setState(() => _controller.error = null),
                 ),
               ),
           ],
-        ),
+          );
+        }),
       ),
     );
   }
@@ -1768,24 +1779,39 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     }
   }
 
+  Future<void> _showNavigationModes() async {
+    await _controller.preferencesReady;
+    if (!mounted) return;
+    final mode = await showModalBottomSheet<DriverNavigationMode>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (_) => NavigationModeSheet(selected: _controller.navigationMode),
+    );
+    if (mode != null && mounted) await _controller.setNavigationMode(mode);
+  }
+
   Widget _buildNavigationCard(bool isDark) {
-    final target = _controller.toPickup
-        ? _controller.pickup
-        : _controller.dropoff;
-
-    double dist = _controller.driverLocation != null
+    final target = _controller.toPickup || _controller.arrivedAtPickup
+        ? _controller.pickup : _controller.dropoff;
+    final dist = _controller.driverLocation != null
         ? _controller.calculateDistance(_controller.driverLocation!, target)
-        : 0;
-
-    String distText = dist < 1000
-        ? '${dist.toInt()} m'
-        : '${(dist / 1000).toStringAsFixed(1)} km';
+        : 0.0;
+    final maneuver = _controller.nextManeuver;
+    final maneuverDistance = _controller.nextManeuverMeters;
+    final displayDistance = maneuverDistance ?? dist;
+    final distText = displayDistance < 1000
+        ? '${displayDistance.toInt()} m'
+        : '${(displayDistance / 1000).toStringAsFixed(1)} km';
 
     return NavigationCard(
       distanceText: distText,
       etaMinutes: _controller.etaMinutes,
       toPickup: _controller.toPickup,
       isDark: isDark,
+      instruction: _controller.arrivedAtPickup ? 'Esperando al pasajero' : maneuver?.instruction,
+      modifier: maneuver?.modifier,
+      hasLocation: _controller.driverLocation != null,
     );
   }
 
@@ -1803,12 +1829,16 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         ),
         const SizedBox(height: 10),
         Tooltip(
-          message: _controller.is3DMode ? 'Cambiar a 2D' : 'Cambiar a 3D',
+          message: 'Vista del mapa',
           child: FloatingButton(
-            icon: _controller.is3DMode ? Icons.view_in_ar : Icons.map_outlined,
-            onTap: _controller.toggle3DMode,
+            icon: switch (_controller.navigationMode) {
+              DriverNavigationMode.twoD => Icons.map_outlined,
+              DriverNavigationMode.navigation => Icons.navigation_outlined,
+              DriverNavigationMode.super3D => Icons.view_in_ar,
+            },
+            onTap: _showNavigationModes,
             isDark: isDark,
-            isActive: _controller.is3DMode,
+            isActive: true,
           ),
         ),
       ],
@@ -1842,6 +1872,10 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     final currentLng = _controller.driverLocation?.coordinates.lng.toDouble();
 
     return TripBottomPanel(
+      onExtentChanged: (extent) {
+        _panelExtent.value = extent;
+        _controller.updatePanelExtent(extent);
+      },
       isDark: isDark,
       toPickup: _controller.toPickup,
       arrivedAtPickup: _controller.arrivedAtPickup,

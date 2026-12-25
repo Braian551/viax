@@ -168,17 +168,28 @@ final estadisticas = conductorProvider.estadisticas;
 
 ## Mapa del viaje activo
 
-El conductor utiliza Mapbox Standard con objetos 3D, terreno y la iluminación
-del tema claro u oscuro. La cámara sigue el rumbo del GPS durante la recogida
-y el viaje, con una perspectiva inclinada en 3D. El control 2D/3D cambia la
-perspectiva y el botón de ubicación recupera el seguimiento después de mover
-o ampliar el mapa. La vista general de la ruta está disponible en el menú del
-viaje. El detalle 3D depende de la cobertura de Mapbox en cada zona.
+El selector ofrece 2D, 2.5D y Super 3D. La vista 2.5D es la predeterminada
+y utiliza una inclinación de 50° sin edificios elevados. Super 3D activa los
+objetos tridimensionales de Mapbox Standard y parte de 60°. La preferencia
+se guarda localmente mediante SharedPreferences y se conserva entre viajes.
 
-La ruta se dibuja en la capa `middle` del estilo Standard. El logotipo y la
-atribución de Mapbox permanecen visibles sobre el panel inferior. Consulta
-la documentación de [estilos de Mapbox](https://docs.mapbox.com/flutter/maps/guides/styles/set-a-style/)
-y de [la cámara](https://docs.mapbox.com/flutter/maps/guides/camera-and-animation/camera/).
+La cámara adapta el zoom a la velocidad y a la distancia de la siguiente
+maniobra de Directions. Al mover el mapa se suspende el seguimiento hasta
+que el conductor pulsa recentrar. Durante la espera la cámara permanece
+centrada en la recogida. El sistema respeta la preferencia de movimiento
+reducido del dispositivo.
+
+El indicador direccional utiliza el componente de ubicación de Mapbox. La
+cámara filtra saltos de GPS y puede aproximarse a la ruta con precisión y
+rumbo suficientes. Las coordenadas del viaje conservan las lecturas originales.
+La ruta se dibuja en la capa `top` para mejorar su visibilidad en Super 3D.
+La disponibilidad de edificios depende de la cobertura de Mapbox.
+
+El logotipo y la atribución permanecen visibles en las esquinas inferiores
+del área libre del mapa. Su posición sigue la altura del panel del viaje.
+Consulta las guías de [estilos](https://docs.mapbox.com/map-styles/guides/standard-styles/),
+[capas](https://docs.mapbox.com/flutter/maps/guides/styles/work-with-layers/) y
+[atribución](https://docs.mapbox.com/help/dive-deeper/attribution/) de Mapbox.
 
 ## Próximas Mejoras
 

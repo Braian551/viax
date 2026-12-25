@@ -67,6 +67,8 @@ class MapboxService {
       }
 
       if (_lastRouteCacheKey != null &&
+          _lastRouteCacheKey!.split('|').take(4).join('|') ==
+              cacheKey.split('|').take(4).join('|') &&
           _lastRouteWaypoints != null &&
           _canReuseLastRoute(
             previous: _lastRouteWaypoints!,
@@ -92,6 +94,7 @@ class MapboxService {
         '$_baseUrl/directions/v5/mapbox/$profile/$coordinates'
         '?alternatives=$alternatives'
         '&steps=$steps'
+        '${steps ? '&language=es' : ''}'
         '&geometries=geojson'
         '&overview=full'
         '&access_token=${AppSecretsService.instance.mapboxToken}',
@@ -873,6 +876,8 @@ class MapboxStep {
   final String instruction;
   final String? name;
   final String? maneuver;
+  final String? modifier;
+  final LatLng? location;
 
   MapboxStep({
     required this.distance,
@@ -880,15 +885,23 @@ class MapboxStep {
     required this.instruction,
     this.name,
     this.maneuver,
+    this.modifier,
+    this.location,
   });
 
   factory MapboxStep.fromJson(Map<String, dynamic> json) {
+    final location = json['maneuver']?['location'];
     return MapboxStep(
       distance: (json['distance'] as num?)?.toDouble() ?? 0.0,
       duration: (json['duration'] as num?)?.toDouble() ?? 0.0,
       instruction: json['maneuver']?['instruction'] ?? '',
       name: json['name'],
       maneuver: json['maneuver']?['type'],
+      modifier: json['maneuver']?['modifier'],
+      location: location is List && location.length >= 2 &&
+              location[0] is num && location[1] is num
+          ? LatLng((location[1] as num).toDouble(), (location[0] as num).toDouble())
+          : null,
     );
   }
 }

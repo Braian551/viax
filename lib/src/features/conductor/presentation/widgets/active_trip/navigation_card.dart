@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:viax/src/theme/app_colors.dart';
 
-/// Tarjeta de navegación con gradiente para mostrar distancia y tiempo.
-/// 
+/// Tarjeta de navegación con distancia, indicación y tiempo.
+///
 /// Diseño estilo DiDi/Uber con información de la siguiente maniobra.
 class NavigationCard extends StatelessWidget {
   final String distanceText;
   final int etaMinutes;
   final bool toPickup;
   final bool isDark;
+  final String? instruction;
+  final String? modifier;
+  final bool hasLocation;
 
   const NavigationCard({
     super.key,
@@ -16,6 +19,9 @@ class NavigationCard extends StatelessWidget {
     required this.etaMinutes,
     required this.toPickup,
     required this.isDark,
+    this.instruction,
+    this.modifier,
+    this.hasLocation = true,
   });
 
   @override
@@ -23,11 +29,7 @@ class NavigationCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.primary, AppColors.blue600],
-        ),
+        color: AppColors.primaryDark,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
@@ -55,8 +57,16 @@ class NavigationCard extends StatelessWidget {
         color: Colors.white.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: const Icon(
-        Icons.straight_rounded,
+      child: Icon(
+        switch (modifier) {
+          'left' || 'slight left' || 'sharp left' => Icons.turn_left_rounded,
+          'right' ||
+          'slight right' ||
+          'sharp right' => Icons.turn_right_rounded,
+          'uturn' => Icons.u_turn_left_rounded,
+          'straight' => Icons.straight_rounded,
+          _ => Icons.place_outlined,
+        },
         color: Colors.white,
         size: 24,
       ),
@@ -69,7 +79,7 @@ class NavigationCard extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          distanceText,
+          hasLocation ? distanceText : 'Sin GPS',
           style: const TextStyle(
             color: Colors.white,
             fontSize: 24,
@@ -78,7 +88,10 @@ class NavigationCard extends StatelessWidget {
           ),
         ),
         Text(
-          toPickup ? 'hacia el punto de recogida' : 'hacia el destino',
+          instruction ??
+              (toPickup ? 'hacia el punto de recogida' : 'hacia el destino'),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: Colors.white.withValues(alpha: 0.85),
             fontSize: 12,

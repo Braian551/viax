@@ -37,6 +37,7 @@ class TripBottomPanel extends StatefulWidget {
   final double? currentLat;
   final double? currentLng;
   final int unreadCount;
+  final ValueChanged<double>? onExtentChanged;
 
   const TripBottomPanel({
     super.key,
@@ -64,6 +65,7 @@ class TripBottomPanel extends StatefulWidget {
     this.currentLat,
     this.currentLng,
     this.unreadCount = 0,
+    this.onExtentChanged,
   });
 
   @override
@@ -81,7 +83,18 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
   bool _isExpanded = false;
 
   @override
+  void initState() {
+    super.initState();
+    _dragController.addListener(_reportExtent);
+  }
+
+  void _reportExtent() {
+    if (_dragController.isAttached) widget.onExtentChanged?.call(_dragController.size);
+  }
+
+  @override
   void dispose() {
+    _dragController.removeListener(_reportExtent);
     _dragController.dispose();
     super.dispose();
   }

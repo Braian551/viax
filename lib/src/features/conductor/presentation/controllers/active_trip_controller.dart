@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart' as geo;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:viax/src/features/conductor/services/driver_navigation_mode.dart';
+import 'package:viax/src/features/conductor/services/driver_navigation_marker.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:viax/src/global/services/mapbox_service.dart';
@@ -24,7 +27,7 @@ class ActiveTripController {
   static bool _mapboxInitialized = false;
   static const Duration _cameraUpdateThrottle = Duration(milliseconds: 1500);
   static const String stableMapStyleUri = MapboxStyles.STANDARD;
-  static const double _navigationPitch = 60;
+  static const String _navigationModeKey = 'driver_navigation_mode';
 
   // IDs de capas del mapa
   static const String _routeSourceId = 'route-source';
@@ -38,8 +41,20 @@ class ActiveTripController {
   bool isDisposed = false;
   bool mapReady = false;
   bool mapError = false;
-  // Inicia en 3D por defecto para mejor experiencia de navegación tipo Waze/Google Maps
-  bool is3DMode = true;
+  DriverNavigationMode navigationMode = DriverNavigationMode.navigation;
+  late final Future<void> _preferenceReady;
+  Future<void> get preferencesReady => _preferenceReady;
+  DriverRouteProgress? _routeProgress;
+  geo.Position? _lastFix;
+  final DriverCameraPositionFilter _cameraFilter = DriverCameraPositionFilter();
+  Point? _cameraCenter;
+  List<MapboxStep>? _routeSteps;
+  double? get nextManeuverMeters => driverLocation == null ? null : _routeProgress?.nextManeuverMeters;
+  MapboxStep? get nextManeuver {
+    final index = _routeProgress?.nextManeuverIndex;
+    final steps = _routeSteps;
+    return driverLocation != null && index != null && steps != null && index < steps.length ? steps[index] : null;
+  }
   bool toPickup = true; // En camino al punto de recogida
   bool arrivedAtPickup = false; // Llegó al punto, esperando iniciar viaje
   bool loadingRoute = false;
@@ -55,7 +70,17 @@ class ActiveTripController {
   bool _followingDriver = true;
   bool _darkMap = false;
   double _viewportHeight = 0;
+  double _panelExtent = 0.32;
+  double _safeBottom = 0;
+  Timer? _ornamentTimer;
+  Timer? _gpsRetryTimer;
+  Timer? _cameraInsetTimer;
+  bool _startingLocation = false;
+  bool _ornamentsUpdating = false;
+  bool _ornamentsDirty = false;
   List<ll.LatLng>? _routeGeometry;
+  int _routeRequestId = 0;
+  Future<void> _routeDrawing = Future<void>.value();
 
   bool get isFollowingDriver => _followingDriver;
 
@@ -107,6 +132,7 @@ class ActiveTripController {
   }) {
     pickup = Point(coordinates: Position(origenLng, origenLat));
     dropoff = Point(coordinates: Position(destinoLng, destinoLat));
+    _preferenceReady = _loadNavigationPreference();
   }
 
   // =========================================================================
@@ -117,6 +143,9 @@ class ActiveTripController {
     isDisposed = true;
     _styleLoadToken++;
     mapReady = false;
+    _ornamentTimer?.cancel();
+    _gpsRetryTimer?.cancel();
+    _cameraInsetTimer?.cancel();
     _stopLocationTracking();
     _cleanupMapResources();
     _cleanupTrackingService();
@@ -158,6 +187,34 @@ class ActiveTripController {
     } catch (_) {}
   }
 
+  Future<void> _loadNavigationPreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (isDisposed) return;
+      navigationMode = DriverNavigationMode.fromKey(prefs.getString(_navigationModeKey));
+      onStateChanged();
+    } catch (e) {
+      debugPrint('No se pudo leer la preferencia de navegación: $e');
+    }
+  }
+
+  /// Conserva la elección entre viajes y reinicios.
+  Future<void> setNavigationMode(DriverNavigationMode mode) async {
+    await _preferenceReady;
+    if (isDisposed || navigationMode == mode) return;
+    navigationMode = mode;
+    onStateChanged();
+    await _configureStandardStyle();
+    if (isDisposed) return;
+    await _applyNavigationCamera();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_navigationModeKey, mode.key);
+    } catch (e) {
+      debugPrint('No se pudo guardar la preferencia de navegación: $e');
+    }
+  }
+
   /// Cambia la iluminación sin recargar las capas de la ruta.
   Future<void> updateStyle(bool isDark) async {
     _darkMap = isDark;
@@ -167,25 +224,65 @@ class ActiveTripController {
 
   Future<void> _configureStandardStyle() async {
     final map = mapboxMap;
-    if (map == null || isDisposed) return;
+    if (map == null || isDisposed || !mapReady) return;
     try {
-      await map.style.setStyleImportConfigProperty('basemap', 'show3dObjects', true);
+      await map.style.setStyleImportConfigProperty(
+        'basemap', 'show3dObjects', navigationMode == DriverNavigationMode.super3D,
+      );
       if (isDisposed || !identical(map, mapboxMap)) return;
+      await map.style.setStyleImportConfigProperty('basemap', 'showPointOfInterestLabels', false);
       await map.style.setStyleImportConfigProperty(
         'basemap', 'lightPreset', _darkMap ? 'night' : 'day',
       );
     } catch (e) {
-      debugPrint('No se pudo configurar la iluminación 3D de Mapbox: $e');
+      debugPrint('No se pudo configurar el estilo de Mapbox: $e');
+      if (navigationMode == DriverNavigationMode.super3D && !isDisposed) {
+        // Mantener la preferencia guardada y ofrecer una vista operativa.
+        navigationMode = DriverNavigationMode.navigation;
+        error = 'Super 3D no está disponible. Se activó la vista 2.5D.';
+        onStateChanged();
+        try {
+          await map.style.setStyleImportConfigProperty('basemap', 'show3dObjects', false);
+        } catch (_) {}
+      }
     }
   }
 
-  /// Ajusta el encuadre a la altura disponible para los controles.
-  void updateViewportHeight(double height) {
-    if (height <= 0 || (_viewportHeight - height).abs() < 1) return;
+  /// Ajusta el mapa y sus atribuciones al área visible del panel.
+  void updateViewportHeight(double height, double safeBottom) {
+    if (height <= 0 || ((_viewportHeight - height).abs() < 1 && _safeBottom == safeBottom)) return;
     _viewportHeight = height;
-    if (mapboxMap != null) unawaited(_configureMapOrnaments());
+    _safeBottom = safeBottom;
+    _scheduleOrnaments();
     if (mapReady && _followingDriver) unawaited(moveCameraToDriver());
   }
+
+  void updatePanelExtent(double extent) {
+    if ((extent - _panelExtent).abs() < 0.001) return;
+    _panelExtent = extent;
+    _scheduleOrnaments();
+    // Reencuadrar al terminar el gesto evita animaciones de cámara superpuestas.
+    _cameraInsetTimer?.cancel();
+    if (_followingDriver) {
+      _cameraInsetTimer = Timer(const Duration(milliseconds: 180), () {
+        if (!isDisposed && _followingDriver) unawaited(_applyNavigationCamera());
+      });
+    }
+  }
+
+  void _scheduleOrnaments() {
+    _ornamentsDirty = true;
+    if (mapboxMap == null || _ornamentTimer != null || _ornamentsUpdating || isDisposed) return;
+    _ornamentTimer = Timer(const Duration(milliseconds: 64), () async {
+      _ornamentTimer = null;
+      _ornamentsDirty = false;
+      _ornamentsUpdating = true;
+      await _configureMapOrnaments();
+      _ornamentsUpdating = false;
+      if (_ornamentsDirty) _scheduleOrnaments();
+    });
+  }
+
 
   void onUserMapGesture() {
     if (!_followingDriver || isDisposed) return;
@@ -204,6 +301,14 @@ class ActiveTripController {
     mapboxMap = map;
     MapPreloadService.mapInstance = map;
     await _configureMapOrnaments();
+    try {
+      await Future.wait([
+        map.compass.updateSettings(CompassSettings(enabled: false)),
+        map.scaleBar.updateSettings(ScaleBarSettings(enabled: false)),
+      ]);
+    } catch (e) {
+      debugPrint('No se pudieron configurar los controles auxiliares: $e');
+    }
   }
 
   Future<void> _ensureMapboxInitialized() async {
@@ -229,19 +334,16 @@ class ActiveTripController {
   Future<void> _configureMapOrnaments() async {
     final map = mapboxMap;
     if (map == null || isDisposed) return;
-
     try {
-      // Mantener visibles el logotipo y la atribución por encima del panel.
-      final bottom = _viewportHeight * 0.58;
+      // Los controles nativos quedan sobre el borde real del panel.
+      final bottom = math.max(_viewportHeight * _panelExtent, _safeBottom) + 8;
       await Future.wait([
-        map.compass.updateSettings(CompassSettings(enabled: false)),
-        map.scaleBar.updateSettings(ScaleBarSettings(enabled: false)),
-        map.logo.updateSettings(
-          LogoSettings(position: OrnamentPosition.BOTTOM_LEFT, marginLeft: 12, marginBottom: bottom),
-        ),
-        map.attribution.updateSettings(
-          AttributionSettings(position: OrnamentPosition.BOTTOM_RIGHT, marginRight: 12, marginBottom: bottom),
-        ),
+        map.logo.updateSettings(LogoSettings(
+          position: OrnamentPosition.BOTTOM_LEFT, marginLeft: 12, marginBottom: bottom,
+        )),
+        map.attribution.updateSettings(AttributionSettings(
+          position: OrnamentPosition.BOTTOM_RIGHT, marginRight: 12, marginBottom: bottom,
+        )),
       ]);
     } catch (e) {
       debugPrint('Error configurando controles del mapa: $e');
@@ -253,6 +355,7 @@ class ActiveTripController {
     final styleToken = ++_styleLoadToken;
 
     mapReady = true;
+    await _preferenceReady;
     await _configureStandardStyle();
     if (isDisposed || styleToken != _styleLoadToken || !mapReady) return;
     await _resetAnnotationManagers();
@@ -309,6 +412,14 @@ class ActiveTripController {
     if (eventData.type == MapLoadErrorType.TILE) {
       error = 'Conexión inestable: algunos tiles no cargaron';
       onStateChanged();
+      return;
+    }
+
+    if (navigationMode == DriverNavigationMode.super3D && mapReady) {
+      navigationMode = DriverNavigationMode.navigation;
+      error = 'Super 3D no está disponible. Se activó la vista 2.5D.';
+      onStateChanged();
+      unawaited(_configureStandardStyle().then((_) => _applyNavigationCamera()));
       return;
     }
 
@@ -477,9 +588,17 @@ class ActiveTripController {
   // GEOLOCALIZACIÓN
   // =========================================================================
 
-  Future<void> startLocationTracking() async {
-    if (isDisposed) return;
+  Future<void> retryLocation() async {
+    if (isDisposed || _startingLocation) return;
+    _gpsRetryTimer?.cancel();
+    _stopLocationTracking();
+    _locationTrackingStarted = true;
+    await startLocationTracking();
+  }
 
+  Future<void> startLocationTracking() async {
+    if (isDisposed || _startingLocation) return;
+    _startingLocation = true;
     try {
       final serviceEnabled = await geo.Geolocator.isLocationServiceEnabled();
       if (isDisposed) return;
@@ -529,30 +648,65 @@ class ActiveTripController {
             ),
           ).listen(
             _onPositionUpdate,
-            onError: (e) => debugPrint('Error en stream: $e'),
+            onError: (Object e) {
+              debugPrint('Se perdió la ubicación del conductor: $e');
+              if (isDisposed) return;
+              _setDefaultLocation('Se perdió la señal GPS. Reintentando.');
+              _gpsRetryTimer?.cancel();
+              _gpsRetryTimer = Timer(const Duration(seconds: 10), retryLocation);
+            },
             cancelOnError: true,
           );
     } catch (e) {
       if (isDisposed) return;
       _setDefaultLocation('No se pudo obtener tu ubicación');
+    } finally {
+      _startingLocation = false;
     }
   }
 
   void _setDefaultLocation(String errorMessage) {
-    driverLocation = Point(coordinates: Position(-74.0817, 4.6097));
+    driverLocation = null;
+    _lastFix = null;
+    _cameraCenter = null;
+    _cameraFilter.reset();
+    currentSpeed = 0;
+    _locationTrackingStarted = false;
     error = errorMessage;
     onStateChanged();
-    loadRoute();
   }
 
   void _updateDriverPosition(geo.Position pos) {
+    if (!pos.latitude.isFinite || !pos.longitude.isFinite ||
+        pos.latitude.abs() > 90 || pos.longitude.abs() > 180) {
+      return;
+    }
+    _lastFix = pos;
+    final cameraPoint = _cameraFilter.update(
+      ll.LatLng(pos.latitude, pos.longitude), pos.accuracy, pos.speed, pos.timestamp,
+    );
+    _cameraCenter = Point(coordinates: Position(cameraPoint.longitude, cameraPoint.latitude));
     driverLocation = Point(coordinates: Position(pos.longitude, pos.latitude));
+    if (error == 'Se perdió la señal GPS. Reintentando.' ||
+        error == 'No se pudo obtener tu ubicación' ||
+        error == 'Activa el GPS para navegación' ||
+        error == 'Permisos de ubicación requeridos') {
+      error = null;
+    }
     currentSpeed = pos.speed.isFinite && pos.speed > 0 ? pos.speed * 3.6 : 0;
     // Conservar el último rumbo válido cuando el vehículo está detenido.
     if (pos.heading.isFinite && pos.heading >= 0 && pos.heading <= 360 &&
         (pos.speed >= 1 || !_hasBearing)) {
-      currentBearing = pos.heading % 360;
+      currentBearing = _hasBearing
+          ? smoothDriverBearing(currentBearing, pos.heading % 360)
+          : pos.heading % 360;
       _hasBearing = true;
+    }
+    final raw = ll.LatLng(pos.latitude, pos.longitude);
+    _routeProgress?.update(raw, pos.accuracy, heading: pos.heading, speed: pos.speed);
+    final snapped = _routeProgress?.snappedPosition;
+    if (snapped != null && cameraPoint == raw) {
+      _cameraCenter = Point(coordinates: Position(snapped.longitude, snapped.latitude));
     }
     onStateChanged();
   }
@@ -571,7 +725,7 @@ class ActiveTripController {
 
     if (now.difference(_lastCameraUpdate) < _cameraUpdateThrottle) return;
 
-    if (_followingDriver && mapboxMap != null && mapReady) {
+    if (_followingDriver && !arrivedAtPickup && mapboxMap != null && mapReady) {
       _lastCameraUpdate = now;
       await _updateFollowingCamera();
     }
@@ -615,15 +769,20 @@ class ActiveTripController {
     if (mapboxMap == null || isDisposed) return;
 
     try {
-      // Configurar el puck de ubicación del conductor
-      // Sin pulsing para evitar artefactos visuales (espacios blancos)
+      final images = await DriverNavigationMarker.images();
+      if (mapboxMap == null || isDisposed) return;
       await mapboxMap!.location.updateSettings(
         LocationComponentSettings(
           enabled: true,
           pulsingEnabled: false, // Desactivado para evitar artefactos
           showAccuracyRing: false,
           puckBearingEnabled: true, // Muestra dirección del conductor
-          puckBearing: PuckBearing.HEADING,
+          puckBearing: PuckBearing.COURSE,
+          locationPuck: LocationPuck(locationPuck2D: DefaultLocationPuck2D(
+            topImage: images.transparent,
+            bearingImage: images.arrow,
+            shadowImage: images.transparent,
+          )),
         ),
       );
       debugPrint('✅ Location puck habilitado');
@@ -636,27 +795,52 @@ class ActiveTripController {
   // CÁMARA
   // =========================================================================
 
-  // El centro de referencia queda por debajo de los controles superiores.
-  MbxEdgeInsets get _navigationPadding => MbxEdgeInsets(
-    top: (_viewportHeight * 0.22).clamp(0.0, 220.0).toDouble(),
-    bottom: (_viewportHeight * 0.04).clamp(0.0, 80.0).toDouble(),
-    left: 0,
-    right: 0,
-  );
+  // Situar al conductor dentro del mapa visible y dejar espacio para la vía.
+  MbxEdgeInsets get _navigationPadding {
+    final height = _viewportHeight;
+    if (height <= 0) return MbxEdgeInsets(top: 0, bottom: 0, left: 0, right: 0);
+    final bottom = (height * _panelExtent + 44).clamp(0.0, height * 0.68).toDouble();
+    final visibleBottom = height - bottom;
+    final visibleTop = math.min(height * 0.22, visibleBottom * 0.65);
+    final center = visibleTop + (visibleBottom - visibleTop) * 0.72;
+    final top = (2 * center - visibleBottom).clamp(0.0, visibleBottom - 1).toDouble();
+    return MbxEdgeInsets(top: top, bottom: bottom, left: 0, right: 0);
+  }
 
   CameraOptions _navigationCamera(Point center) => CameraOptions(
     center: center,
     padding: _navigationPadding,
-    zoom: is3DMode ? 17.5 : 16.5,
-    pitch: is3DMode ? _navigationPitch : 0,
-    bearing: is3DMode ? currentBearing : 0,
+    zoom: navigationMode.navigationZoom(currentSpeed, nextManeuverMeters),
+    pitch: navigationMode.navigationPitch(nextManeuverMeters),
+    bearing: navigationMode == DriverNavigationMode.twoD ? 0 : currentBearing,
   );
+
+  Future<void> _applyNavigationCamera() async {
+    final map = mapboxMap;
+    if (map == null || !mapReady || isDisposed) return;
+    try {
+      final options = _followingDriver
+          ? _navigationCamera(arrivedAtPickup ? pickup : _cameraCenter ?? driverLocation ?? pickup)
+          : CameraOptions(
+              pitch: navigationMode.pitch,
+              bearing: navigationMode == DriverNavigationMode.twoD ? 0 : currentBearing,
+            );
+      final reducedMotion = WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
+      if (reducedMotion) {
+        await map.setCamera(options);
+      } else {
+        await map.easeTo(options, MapAnimationOptions(duration: 600, startDelay: 0));
+      }
+    } catch (e) {
+      debugPrint('Error cambiando la perspectiva: $e');
+    }
+  }
 
   Future<void> _quickFocusOnDriver() async {
     final map = mapboxMap;
     if (map == null || isDisposed || !_followingDriver) return;
     try {
-      await map.setCamera(_navigationCamera(driverLocation ?? pickup));
+      await map.setCamera(_navigationCamera(arrivedAtPickup ? pickup : _cameraCenter ?? driverLocation ?? pickup));
     } catch (e) {
       debugPrint('Error en enfoque rápido: $e');
     }
@@ -664,13 +848,17 @@ class ActiveTripController {
 
   Future<void> _updateFollowingCamera() async {
     final map = mapboxMap;
-    final center = driverLocation;
+    final center = _cameraCenter ?? driverLocation;
     if (map == null || center == null || isDisposed || !mapReady || !_followingDriver) return;
     try {
-      await map.easeTo(
-        _navigationCamera(center),
-        MapAnimationOptions(duration: 700, startDelay: 0),
-      );
+      if (WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations) {
+        await map.setCamera(_navigationCamera(_cameraCenter ?? center));
+      } else {
+        await map.easeTo(
+          _navigationCamera(center),
+          MapAnimationOptions(duration: 700, startDelay: 0),
+        );
+      }
     } catch (e) {
       debugPrint('Error actualizando la cámara de navegación: $e');
     }
@@ -690,7 +878,7 @@ class ActiveTripController {
     }
 
     try {
-      final target = toPickup ? pickup : dropoff;
+      final target = toPickup || arrivedAtPickup ? pickup : dropoff;
 
       final bounds = _calculateBounds(driverLocation!, target);
       final camera = await mapboxMap!.cameraForCoordinateBounds(
@@ -698,7 +886,7 @@ class ActiveTripController {
         MbxEdgeInsets(
           top: (_viewportHeight * 0.25).clamp(0.0, 200.0).toDouble(),
           left: 32,
-          bottom: (_viewportHeight * 0.38).clamp(0.0, 350.0).toDouble(),
+          bottom: (_viewportHeight * _panelExtent + 44).clamp(0.0, _viewportHeight * 0.65).toDouble(),
           right: 32,
         ),
         0,
@@ -765,11 +953,12 @@ class ActiveTripController {
   Future<void> loadRoute() async {
     if (driverLocation == null || isDisposed) return;
 
+    final requestId = ++_routeRequestId;
     loadingRoute = true;
     error = null;
     onStateChanged();
 
-    final target = toPickup ? pickup : dropoff;
+    final target = toPickup || arrivedAtPickup ? pickup : dropoff;
     final waypoints = [
       ll.LatLng(
         driverLocation!.coordinates.lat.toDouble(),
@@ -782,8 +971,8 @@ class ActiveTripController {
     ];
 
     try {
-      final route = await MapboxService.getRoute(waypoints: waypoints);
-      if (isDisposed) return;
+      final route = await MapboxService.getRoute(waypoints: waypoints, steps: true);
+      if (isDisposed || requestId != _routeRequestId) return;
 
       if (route == null) {
         loadingRoute = false;
@@ -795,19 +984,34 @@ class ActiveTripController {
       distanceKm = route.distanceKm;
       etaMinutes = route.durationMinutes.ceil();
       _routeGeometry = route.geometry;
+      _routeSteps = route.steps;
+      _routeProgress = DriverRouteProgress(
+        route.geometry, (route.steps ?? const <MapboxStep>[]).map((step) => step.location).toList(),
+      );
+      final fix = _lastFix;
+      if (fix != null) {
+        _routeProgress!.update(ll.LatLng(fix.latitude, fix.longitude), fix.accuracy,
+            heading: fix.heading, speed: fix.speed);
+      }
       loadingRoute = false;
       onStateChanged();
 
       await _drawRoute(route.geometry);
     } catch (e) {
-      if (isDisposed) return;
+      if (isDisposed || requestId != _routeRequestId) return;
       loadingRoute = false;
       error = 'Error al calcular la ruta';
       onStateChanged();
     }
   }
 
-  Future<void> _drawRoute(List<ll.LatLng> geometry) async {
+  Future<void> _drawRoute(List<ll.LatLng> geometry) {
+    final drawing = _routeDrawing.then((_) => _drawRouteLayers(geometry));
+    _routeDrawing = drawing;
+    return drawing;
+  }
+
+  Future<void> _drawRouteLayers(List<ll.LatLng> geometry) async {
     if (mapboxMap == null || isDisposed || !mapReady) return;
 
     try {
@@ -842,7 +1046,7 @@ class ActiveTripController {
         LineLayer(
           id: _routeOutlineLayerId,
           sourceId: _routeSourceId,
-          slot: 'middle',
+          slot: 'top',
           lineColor: 0xFF1565C0,
           lineEmissiveStrength: 1,
           lineWidth: 8.0,
@@ -857,7 +1061,7 @@ class ActiveTripController {
         LineLayer(
           id: _routeLayerId,
           sourceId: _routeSourceId,
-          slot: 'middle',
+          slot: 'top',
           lineColor: 0xFF2196F3,
           lineEmissiveStrength: 1,
           lineWidth: 5.0,
@@ -888,32 +1092,6 @@ class ActiveTripController {
   // ACCIONES PÚBLICAS
   // =========================================================================
 
-  Future<void> toggle3DMode() async {
-    if (_isCameraAnimating) return;
-    final previousMode = is3DMode;
-    is3DMode = !is3DMode;
-    onStateChanged();
-
-    final map = mapboxMap;
-    if (map == null || !mapReady || isDisposed) return;
-    try {
-      // En vista libre se conserva el centro y el zoom elegidos por el usuario.
-      final options = _followingDriver && driverLocation != null
-          ? _navigationCamera(driverLocation!)
-          : CameraOptions(
-              pitch: is3DMode ? _navigationPitch : 0,
-              bearing: is3DMode ? currentBearing : 0,
-            );
-      await _runCameraAnimation(() => map.easeTo(
-        options, MapAnimationOptions(duration: 700, startDelay: 0),
-      ));
-    } catch (e) {
-      debugPrint('Error cambiando la perspectiva: $e');
-      is3DMode = previousMode;
-      if (!isDisposed) onStateChanged();
-    }
-  }
-
   Future<void> centerOnDriver() async {
     final map = mapboxMap;
     final center = driverLocation;
@@ -934,12 +1112,15 @@ class ActiveTripController {
     if (!toPickup || isDisposed) return;
 
     // Cambiar estado: llegó al punto, espera al cliente
+    _routeRequestId++;
+    loadingRoute = false;
     toPickup = false;
     arrivedAtPickup = true;
     onStateChanged();
 
     // Eliminar el marcador del punto de recogida
     await _removePickupMarker();
+    if (_followingDriver) await _applyNavigationCamera();
   }
 
   /// Inicia el viaje una vez que el cliente se subió.
@@ -953,7 +1134,7 @@ class ActiveTripController {
 
     // Recalcular ruta hacia el destino
     await loadRoute();
-    await centerOnDriver();
+    if (_followingDriver) await moveCameraToDriver();
 
     // INICIAR PERSISTENCIA LOCAL
     _startTime = DateTime.now();
