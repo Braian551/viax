@@ -47,8 +47,8 @@ class _RequestActionPanelState extends State<RequestActionPanel>
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
 
-  // La vista compacta deja espacio al mapa desde que llega la solicitud.
-  bool _panelCollapsed = true;
+  // La solicitud muestra sus detalles al abrirse.
+  bool _panelCollapsed = false;
   double _dragStartPosition = 0;
   double _currentDragOffset = 0;
   static const double _maxDragOffset = 100;
