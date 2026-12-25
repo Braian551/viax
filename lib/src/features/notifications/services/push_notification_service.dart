@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../../../../firebase_options.dart';
 import '../../../global/services/auth/user_service.dart';
 import '../../../global/services/local_notification_service.dart';
+import '../../../global/services/app_user_settings_service.dart';
 import 'notification_service.dart';
 
 @pragma('vm:entry-point')
@@ -115,6 +116,12 @@ class PushNotificationService {
   static Timer? _retryTimer;
   static String? _lastRegisteredToken;
   static int? _lastRegisteredUserId;
+  static String? _lastUnregisteredToken;
+  static int? _lastUnregisteredUserId;
+  static int _registrationGeneration = 0;
+  static int _retryAttempts = 0;
+  static Timer? _unregisterRetryTimer;
+  static int _unregisterRetryAttempts = 0;
 
   static Stream<RemoteMessage> get onMessage => _onMessageController.stream;
   static Stream<RemoteMessage> get onNotificationTap =>
@@ -175,9 +182,25 @@ class PushNotificationService {
     }
 
     _messaging.onTokenRefresh.listen((token) async {
-      final userId = _currentUserId;
-      if (userId != null && userId > 0) {
-        await _registerTokenWithRetry(userId: userId, token: token);
+      try {
+        final generation = _registrationGeneration;
+        final session = await UserService.getActiveSession();
+        final rawId = session?['id'];
+        final userId = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
+        if (userId == null || userId <= 0) return;
+        if (!await AppUserSettingsService.isNotificationsEnabled()) {
+          await unregisterCurrentDevice(userId: userId, token: token);
+          return;
+        }
+        if (generation != _registrationGeneration) return;
+        final activeGeneration = _activateRegistration(userId);
+        await _registerTokenWithRetry(
+          userId: userId,
+          token: token,
+          generation: activeGeneration,
+        );
+      } catch (_) {
+        debugPrint('No se pudo sincronizar el token push actualizado.');
       }
     });
 
@@ -195,44 +218,88 @@ class PushNotificationService {
       return;
     }
 
+    if (!await AppUserSettingsService.isNotificationsEnabled()) {
+      await unregisterCurrentDevice(userId: userId);
+      return;
+    }
+
     await registerCurrentDeviceForUser(userId);
   }
 
+  static Future<String?> _getAvailableToken() async {
+    final isApple = !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.iOS ||
+            defaultTargetPlatform == TargetPlatform.macOS);
+    try {
+      // Firebase requiere el token APNs antes de solicitar el token FCM en Apple.
+      if (isApple && await _messaging.getAPNSToken() == null) return null;
+      return await _messaging.getToken();
+    } on FirebaseException catch (e) {
+      if (e.code == 'apns-token-not-set') return null;
+      rethrow;
+    }
+  }
+
   static Future<void> registerCurrentDeviceForUser(int userId) async {
-    _currentUserId = userId;
+    if (userId <= 0) return;
+    final previousGeneration = _registrationGeneration;
+    if (!await AppUserSettingsService.isNotificationsEnabled() ||
+        previousGeneration != _registrationGeneration) {
+      return;
+    }
+    final generation = _activateRegistration(userId);
 
     if (_isSyncingToken) {
+      _scheduleRetry(userId);
       return;
     }
 
     _isSyncingToken = true;
     try {
-      final token = await _messaging.getToken();
+      final token = await _getAvailableToken();
+      if (generation != _registrationGeneration || _currentUserId != userId) return;
       if (token == null || token.isEmpty) {
-        debugPrint('⚠️ [PushNotificationService] No se pudo obtener token FCM');
         _scheduleRetry(userId);
         return;
       }
 
-      await _registerTokenWithRetry(userId: userId, token: token);
-    } catch (e) {
-      debugPrint('⚠️ [PushNotificationService] Error obteniendo token FCM: $e');
+      await _registerTokenWithRetry(
+        userId: userId,
+        token: token,
+        generation: generation,
+      );
+    } catch (_) {
+      debugPrint('No se pudo obtener el token FCM.');
       _scheduleRetry(userId);
     } finally {
       _isSyncingToken = false;
     }
   }
 
+  static int _activateRegistration(int userId) {
+    _unregisterRetryTimer?.cancel();
+    _unregisterRetryTimer = null;
+    _unregisterRetryAttempts = 0;
+    if (_currentUserId != userId) {
+      _registrationGeneration++;
+      _currentUserId = userId;
+    }
+    return _registrationGeneration;
+  }
+
   static Future<void> _registerTokenWithRetry({
     required int userId,
     required String token,
+    required int generation,
   }) async {
+    if (generation != _registrationGeneration || _currentUserId != userId) return;
     if (_lastRegisteredUserId == userId && _lastRegisteredToken == token) {
       return;
     }
 
     Map<String, dynamic>? lastResult;
     for (var attempt = 1; attempt <= 3; attempt++) {
+      if (generation != _registrationGeneration || _currentUserId != userId) return;
       final result = await NotificationService.registerPushToken(
         userId: userId,
         token: token,
@@ -241,6 +308,13 @@ class PushNotificationService {
       );
 
       if (result['success'] == true) {
+        if (generation != _registrationGeneration || _currentUserId != userId) {
+          if (_currentUserId != userId) await _unregisterTokenForUser(userId, token);
+          return;
+        }
+        _lastUnregisteredUserId = null;
+        _lastUnregisteredToken = null;
+        _retryAttempts = 0;
         _lastRegisteredUserId = userId;
         _lastRegisteredToken = token;
         _retryTimer?.cancel();
@@ -265,32 +339,90 @@ class PushNotificationService {
   }
 
   static void _scheduleRetry(int userId) {
+    if (_currentUserId != userId) return;
     _retryTimer?.cancel();
-    _retryTimer = Timer(const Duration(seconds: 20), () {
+    const delays = [20, 40, 80, 160, 300];
+    final index = _retryAttempts < delays.length ? _retryAttempts : delays.length - 1;
+    _retryAttempts++;
+    _retryTimer = Timer(Duration(seconds: delays[index]), () {
       registerCurrentDeviceForUser(userId);
     });
   }
 
-  static Future<void> unregisterCurrentDevice({int? userId}) async {
+  static Future<void> unregisterCurrentDevice({int? userId, String? token}) async {
+    final resolvedUserId = userId ?? _currentUserId ?? _lastRegisteredUserId;
+    if (resolvedUserId == null || resolvedUserId <= 0) return;
+
     _retryTimer?.cancel();
     _retryTimer = null;
+    _retryAttempts = 0;
+    final generation = ++_registrationGeneration;
+    _unregisterRetryTimer?.cancel();
+    if (_currentUserId == resolvedUserId) _currentUserId = null;
 
-    final token = await _messaging.getToken();
-    final resolvedUserId = userId ?? _currentUserId;
-
-    if (resolvedUserId == null || resolvedUserId <= 0 || token == null) {
-      return;
+    try {
+      final registeredToken = _lastRegisteredUserId == resolvedUserId
+          ? _lastRegisteredToken
+          : null;
+      final availableToken = token ?? registeredToken ?? await _getAvailableToken();
+      if (generation != _registrationGeneration) return;
+      if (availableToken == null || availableToken.isEmpty) {
+        _scheduleUnregisterRetry(resolvedUserId);
+        return;
+      }
+      final success = await _unregisterTokenForUser(resolvedUserId, availableToken);
+      if (generation != _registrationGeneration) {
+        if (success && _currentUserId == resolvedUserId) {
+          await registerCurrentDeviceForUser(resolvedUserId);
+        }
+        return;
+      }
+      if (!success) _scheduleUnregisterRetry(resolvedUserId);
+    } catch (_) {
+      debugPrint('No se pudo desactivar el token push de este dispositivo.');
+      if (generation == _registrationGeneration) _scheduleUnregisterRetry(resolvedUserId);
     }
+  }
 
-    await NotificationService.unregisterPushToken(
-      userId: resolvedUserId,
+  static void _scheduleUnregisterRetry(int userId) {
+    _unregisterRetryTimer?.cancel();
+    const delays = [20, 40, 80, 160, 300];
+    final index = _unregisterRetryAttempts < delays.length
+        ? _unregisterRetryAttempts
+        : delays.length - 1;
+    _unregisterRetryAttempts++;
+    _unregisterRetryTimer = Timer(Duration(seconds: delays[index]), () async {
+      try {
+        final session = await UserService.getActiveSession();
+        final rawId = session?['id'];
+        final activeId = rawId is int ? rawId : int.tryParse(rawId?.toString() ?? '');
+        if (activeId == userId && !await AppUserSettingsService.isNotificationsEnabled()) {
+          await unregisterCurrentDevice(userId: userId);
+        }
+      } catch (_) {
+        debugPrint('No se pudo reintentar la desactivación del token push.');
+      }
+    });
+  }
+
+  static Future<bool> _unregisterTokenForUser(int userId, String token) async {
+    if (_lastUnregisteredUserId == userId && _lastUnregisteredToken == token) return true;
+    final result = await NotificationService.unregisterPushToken(
+      userId: userId,
       token: token,
     );
-
-    if (_lastRegisteredUserId == resolvedUserId && _lastRegisteredToken == token) {
+    if (result['success'] != true) {
+      debugPrint('No se pudo desactivar el token push en el servidor.');
+      return false;
+    }
+    _lastUnregisteredUserId = userId;
+    _lastUnregisteredToken = token;
+    if (_lastRegisteredUserId == userId && _lastRegisteredToken == token) {
       _lastRegisteredUserId = null;
       _lastRegisteredToken = null;
     }
+    _unregisterRetryAttempts = 0;
+    return true;
   }
 
   static String _platformName() {

@@ -194,3 +194,10 @@ LIMIT 20;
   - revisar logs del endpoint de negocio que dispara el evento;
   - validar IDs de usuario destino y estado de viaje.
   - revisar `/var/www/viax/backend/logs/notification_push_worker.log` para campañas programadas.
+
+
+## Comportamiento móvil cuando APNs aún no entrega un token
+
+En iOS y macOS la app espera el token APNs antes de solicitar el token FCM. Si el usuario desactiva notificaciones sin un token disponible, la app conserva la preferencia y reintenta la desactivación con intervalos crecientes mientras la sesión siga activa. Al volver a activar notificaciones se cancela ese reintento.
+
+La recepción push en dispositivos Apple requiere la configuración de APNs y Firebase correspondiente. En simuladores o dispositivos sin token disponible, el registro puede permanecer pendiente.

@@ -24,6 +24,7 @@ class DemandZoneService {
   static double? _currentLongitude;
   static int _consecutiveEmptyResponses = 0;
   static int _consecutiveFailures = 0;
+  static bool _endpointUnavailable = false;
   static int _refreshGeneration = 0;
   static DateTime? _retryNotBefore;
   static bool _locationDirty = false;
@@ -70,6 +71,7 @@ class DemandZoneService {
           response.statusCode == 404
               ? 'El servicio de zonas de demanda no está disponible (404).'
               : 'Error del servidor: ${response.statusCode}',
+          httpStatusCode: response.statusCode,
         );
       }
     } catch (e) {
@@ -200,6 +202,7 @@ class DemandZoneService {
     _lastFetchAt = null;
     _consecutiveEmptyResponses = 0;
     _consecutiveFailures = 0;
+    _endpointUnavailable = false;
     _retryNotBefore = null;
     _locationDirty = false;
     _serverSuggestedRefreshSeconds = refreshIntervalSeconds;
@@ -238,6 +241,7 @@ class DemandZoneService {
       if (!_isRefreshing || generation != _refreshGeneration) return;
 
       if (response.success) {
+        _endpointUnavailable = false;
         _consecutiveFailures = 0;
         _retryNotBefore = null;
         _serverSuggestedRefreshSeconds = response.refreshIntervalSeconds.clamp(
@@ -251,8 +255,18 @@ class DemandZoneService {
           _consecutiveEmptyResponses = 0;
         }
         onZonesUpdated(response.zones);
+      } else if (response.httpStatusCode == 404) {
+        // Una ruta ausente se vuelve a comprobar más tarde, incluso si cambia la ubicación.
+        _retryNotBefore = DateTime.now().add(const Duration(minutes: 15));
+        _cachedZones = [];
+        _lastUpdate = null;
+        if (!_endpointUnavailable) {
+          _endpointUnavailable = true;
+          onZonesUpdated([]);
+          onError?.call(response.message ?? 'Servicio de zonas no disponible.');
+        }
       } else {
-        // Evitar solicitudes repetidas cuando la ruta no está disponible.
+        _endpointUnavailable = false;
         _consecutiveFailures++;
         final exponent = math.min(_consecutiveFailures - 1, 4);
         final delay = math.min(300, refreshIntervalSeconds * (1 << exponent));

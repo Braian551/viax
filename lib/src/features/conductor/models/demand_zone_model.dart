@@ -167,6 +167,7 @@ class DemandZonesResponse {
   final List<DemandZone> zones;
   final DateTime? serverTime;
   final int refreshIntervalSeconds;
+  final int? httpStatusCode;
 
   const DemandZonesResponse({
     required this.success,
@@ -174,6 +175,7 @@ class DemandZonesResponse {
     required this.zones,
     this.serverTime,
     this.refreshIntervalSeconds = 30,
+    this.httpStatusCode,
   });
 
   factory DemandZonesResponse.fromJson(Map<String, dynamic> json) {
@@ -191,7 +193,12 @@ class DemandZonesResponse {
     );
   }
 
-  factory DemandZonesResponse.error(String message) {
-    return DemandZonesResponse(success: false, message: message, zones: []);
+  factory DemandZonesResponse.error(String message, {int? httpStatusCode}) {
+    return DemandZonesResponse(
+      success: false,
+      message: message,
+      zones: [],
+      httpStatusCode: httpStatusCode,
+    );
   }
 }
