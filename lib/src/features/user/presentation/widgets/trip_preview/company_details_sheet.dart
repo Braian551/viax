@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import '../../../../../theme/app_colors.dart';
 import '../../../domain/models/company_vehicle_models.dart';
 import '../../../data/services/company_vehicle_service.dart';
 import 'package:viax/src/features/company/presentation/widgets/company_logo.dart';
 
-/// Sheet para mostrar información detallada de una empresa
-/// Rediseño consistente con DraggableDriverPanel / TripBottomPanel
+/// Panel desplazable con la información detallada de una empresa.
 class CompanyDetailsSheet extends StatefulWidget {
   const CompanyDetailsSheet({
     super.key,
@@ -21,33 +21,22 @@ class CompanyDetailsSheet extends StatefulWidget {
   State<CompanyDetailsSheet> createState() => _CompanyDetailsSheetState();
 }
 
-class _CompanyDetailsSheetState extends State<CompanyDetailsSheet>
-    with SingleTickerProviderStateMixin {
+class _CompanyDetailsSheetState extends State<CompanyDetailsSheet> {
   CompanyDetails? _details;
   bool _isLoading = true;
   String? _error;
-  late AnimationController _animController;
 
   @override
   void initState() {
     super.initState();
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 600),
-    );
     _loadDetails();
-  }
-
-  @override
-  void dispose() {
-    _animController.dispose();
-    super.dispose();
   }
 
   Future<void> _loadDetails() async {
     try {
-      final details =
-          await CompanyVehicleService.getCompanyDetails(widget.empresaId);
+      final details = await CompanyVehicleService.getCompanyDetails(
+        widget.empresaId,
+      );
       if (mounted) {
         setState(() {
           _details = details;
@@ -56,7 +45,6 @@ class _CompanyDetailsSheetState extends State<CompanyDetailsSheet>
             _error = 'No se pudo cargar la información';
           }
         });
-        _animController.forward();
       }
     } catch (e) {
       if (mounted) {
@@ -68,6 +56,18 @@ class _CompanyDetailsSheetState extends State<CompanyDetailsSheet>
     }
   }
 
+  Color get _text =>
+      widget.isDark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
+
+  Color get _secondary =>
+      widget.isDark ? AppColors.darkTextSecondary : const Color(0xFF595959);
+
+  Color get _surface =>
+      widget.isDark ? AppColors.darkSurface : AppColors.lightBackground;
+
+  Color get _border =>
+      widget.isDark ? AppColors.darkDivider : AppColors.lightDivider;
+
   @override
   Widget build(BuildContext context) {
     return DraggableScrollableSheet(
@@ -77,31 +77,32 @@ class _CompanyDetailsSheetState extends State<CompanyDetailsSheet>
       snap: true,
       snapSizes: const [0.5, 0.8, 0.95],
       builder: (context, scrollController) {
-        return Container(
-          decoration: BoxDecoration(
-            color: widget.isDark
-                ? const Color(0xFF1C1C1E).withValues(alpha: 0.98)
-                : Colors.white,
-            borderRadius:
-                const BorderRadius.vertical(top: Radius.circular(24)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.15),
-                blurRadius: 20,
-                offset: const Offset(0, -5),
-              ),
-            ],
-          ),
-          child: Column(
+        return Material(
+          color: widget.isDark
+              ? AppColors.darkBackground
+              : AppColors.lightSurface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          clipBehavior: Clip.antiAlias,
+          child: ListView(
+            controller: scrollController,
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: ClampingScrollPhysics(),
+            ),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              0,
+              20,
+              24 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
+              // El tirador forma parte del área desplazable para poder arrastrarlo.
               _buildDragHandle(),
-              Expanded(
-                child: _isLoading
-                    ? _buildLoading()
-                    : _error != null
-                        ? _buildError()
-                        : _buildContent(scrollController),
-              ),
+              if (_isLoading)
+                _buildLoading()
+              else if (_error != null)
+                _buildError()
+              else if (_details != null)
+                _buildContent(_details!),
             ],
           ),
         );
@@ -109,21 +110,19 @@ class _CompanyDetailsSheetState extends State<CompanyDetailsSheet>
     );
   }
 
-  // ── Handle ──────────────────────────────────────────────────────────
-
   Widget _buildDragHandle() {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => HapticFeedback.lightImpact(),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        width: double.infinity,
+    return Semantics(
+      label: 'Panel de empresa',
+      child: Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 24),
         child: Center(
           child: Container(
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: widget.isDark ? Colors.white24 : Colors.grey[400],
+              color: widget.isDark
+                  ? AppColors.darkTextHint
+                  : const Color(0xFFBDBDBD),
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -132,252 +131,215 @@ class _CompanyDetailsSheetState extends State<CompanyDetailsSheet>
     );
   }
 
-  // ── Loading ─────────────────────────────────────────────────────────
-
   Widget _buildLoading() {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 32,
-            height: 32,
-            child: CircularProgressIndicator(
-              valueColor: AlwaysStoppedAnimation<Color>(AppColors.primary),
+    return SizedBox(
+      height: 180,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(
+              color: AppColors.primary,
               strokeWidth: 2.5,
             ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Cargando información...',
-            style: TextStyle(
-              color: widget.isDark ? Colors.white54 : Colors.grey[500],
-              fontSize: 14,
+            const SizedBox(height: 16),
+            Text(
+              'Cargando información...',
+              style: TextStyle(color: _secondary),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
-
-  // ── Error ───────────────────────────────────────────────────────────
 
   Widget _buildError() {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: AppColors.error.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
+    return SizedBox(
+      height: 200,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.cloud_off_rounded,
+              size: 36,
+              color: AppColors.error,
             ),
-            child: Icon(Icons.cloud_off_rounded, size: 36, color: AppColors.error),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            _error!,
-            style: TextStyle(
-              color: widget.isDark ? Colors.white70 : Colors.grey[700],
-              fontSize: 15,
-              fontWeight: FontWeight.w500,
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: _text, fontWeight: FontWeight.w500),
             ),
-          ),
-          const SizedBox(height: 12),
-          TextButton.icon(
-            onPressed: () {
-              setState(() {
-                _isLoading = true;
-                _error = null;
-              });
-              _loadDetails();
-            },
-            icon: const Icon(Icons.refresh_rounded, size: 18),
-            label: const Text('Reintentar'),
-            style: TextButton.styleFrom(
-              foregroundColor: AppColors.primary,
+            TextButton.icon(
+              onPressed: () {
+                setState(() {
+                  _isLoading = true;
+                  _error = null;
+                });
+                _loadDetails();
+              },
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('Reintentar'),
+              style: TextButton.styleFrom(foregroundColor: AppColors.primary),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  // ── Content ─────────────────────────────────────────────────────────
+  Widget _buildContent(CompanyDetails details) {
+    final description = details.descripcion?.trim();
+    final hasContact = [
+      details.municipio,
+      details.departamento,
+      details.telefono,
+      details.email,
+      details.website,
+    ].any((value) => value != null && value.trim().isNotEmpty);
 
-  Widget _buildContent(ScrollController scrollController) {
-    final details = _details!;
-
-    return FadeTransition(
-      opacity: CurvedAnimation(
-        parent: _animController,
-        curve: Curves.easeOut,
-      ),
-      child: ListView(
-        controller: scrollController,
-        physics: const ClampingScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 40),
-        children: [
-          // ── Header: Avatar + Name ──
-          _buildHeader(details),
-
-          const SizedBox(height: 20),
-
-          // ── Divider ──
-          _buildGradientDivider(),
-
-          const SizedBox(height: 20),
-
-          // ── Stats Row ──
-          _buildStatsRow(details),
-
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _buildHeader(details),
+        const SizedBox(height: 20),
+        _buildStats(details),
+        if (details.tiposVehiculo.isNotEmpty) ...[
           const SizedBox(height: 24),
-
-          // ── Flota ──
-          if (details.tiposVehiculo.isNotEmpty) ...[
-            _buildSectionTitle('Flota disponible'),
-            const SizedBox(height: 12),
-            _buildFleetChips(details),
-            const SizedBox(height: 24),
-          ],
-
-          // ── Acerca de ──
-          if (details.descripcion != null &&
-              details.descripcion!.isNotEmpty) ...[
-            _buildSectionTitle('Acerca de'),
-            const SizedBox(height: 10),
-            _buildAboutCard(details),
-            const SizedBox(height: 24),
-          ],
-
-          // ── Contacto ──
-          if (details.telefono != null ||
-              details.email != null ||
-              details.municipio != null) ...[
-            _buildSectionTitle('Contacto'),
-            const SizedBox(height: 12),
-            _buildContactSection(details),
+          _buildSectionTitle('Flota disponible'),
+          const SizedBox(height: 12),
+          _buildFleetChips(details),
+        ],
+        if ((description != null && description.isNotEmpty) ||
+            details.anioFundacion != null) ...[
+          const SizedBox(height: 24),
+          _buildSectionTitle('Acerca de'),
+          const SizedBox(height: 10),
+          if (description != null && description.isNotEmpty)
+            Text(
+              description,
+              style:
+                  Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: _secondary,
+                    fontSize: 14,
+                    height: 1.5,
+                  ) ??
+                  TextStyle(color: _secondary, fontSize: 14, height: 1.5),
+            ),
+          if (details.anioFundacion != null) ...[
+            if (description != null && description.isNotEmpty)
+              const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(Icons.calendar_today_rounded, size: 15, color: _secondary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Fundada en ${details.anioFundacion}',
+                    style: TextStyle(color: _secondary, fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
           ],
         ],
-      ),
+        if (hasContact) ...[
+          const SizedBox(height: 24),
+          _buildSectionTitle('Contacto'),
+          const SizedBox(height: 12),
+          _buildContactSection(details),
+        ],
+      ],
     );
   }
-
-  // ── Header ──────────────────────────────────────────────────────────
 
   Widget _buildHeader(CompanyDetails details) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        // Logo con borde gradiente (estilo avatar driver)
         Container(
-          width: 72,
-          height: 72,
+          width: 68,
+          height: 68,
+          padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(20),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                AppColors.primary.withValues(alpha: 0.8),
-                AppColors.primary,
-              ],
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.primary.withValues(alpha: 0.25),
-                blurRadius: 16,
-                offset: const Offset(0, 6),
-              ),
-            ],
+            color: _surface,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: _border),
           ),
-          padding: const EdgeInsets.all(3),
-          child: Container(
-            decoration: BoxDecoration(
-              color: widget.isDark ? const Color(0xFF1E1E1E) : Colors.white,
-              borderRadius: BorderRadius.circular(17),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(17),
-              child: CompanyLogo(
-                logoKey: details.logoUrl,
-                nombreEmpresa: details.nombre,
-                size: 66,
-                fontSize: 24,
-              ),
-            ),
+          child: CompanyLogo(
+            logoKey: details.logoUrl,
+            nombreEmpresa: details.nombre,
+            size: 60,
+            fontSize: 24,
+            backgroundColor: _surface,
           ),
         ),
-
-        const SizedBox(width: 16),
-
+        const SizedBox(width: 14),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Nombre + verificado
-              Row(
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 6,
+                runSpacing: 4,
                 children: [
-                  Flexible(
-                    child: Text(
-                      details.nombre,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 22,
-                        color: widget.isDark ? Colors.white : Colors.black87,
-                        letterSpacing: -0.3,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                  Text(
+                    details.nombre,
+                    style:
+                        Theme.of(context).textTheme.titleLarge?.copyWith(
+                          color: _text,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                        ) ??
+                        TextStyle(
+                          color: _text,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w700,
+                        ),
                   ),
-                  if (details.verificada) ...[
-                    const SizedBox(width: 8),
-                    Icon(Icons.verified_rounded,
-                        color: AppColors.primary, size: 22),
-                  ],
+                  if (details.verificada)
+                    const Tooltip(
+                      message: 'Empresa verificada',
+                      child: Icon(
+                        Icons.verified_rounded,
+                        color: AppColors.primary,
+                        size: 21,
+                      ),
+                    ),
                 ],
               ),
-
-              const SizedBox(height: 6),
-
-              // Rating badge (estilo accent como DraggableDriverPanel)
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.star_rounded,
-                        color: AppColors.accent, size: 16),
-                    const SizedBox(width: 4),
-                    Text(
-                      details.calificacionPromedio?.toStringAsFixed(1) ??
-                          'N/A',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.accent,
-                      ),
+              const SizedBox(height: 4),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 5,
+                runSpacing: 3,
+                children: [
+                  Icon(
+                    details.calificacionPromedio == null
+                        ? Icons.star_outline_rounded
+                        : Icons.star_rounded,
+                    color: details.calificacionPromedio == null
+                        ? _secondary
+                        : const Color(0xFFFFB300),
+                    size: 18,
+                  ),
+                  Text(
+                    details.calificacionPromedio?.toStringAsFixed(1) ??
+                        'Sin calificación',
+                    style: TextStyle(
+                      color: _text,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
                     ),
-                    if (details.totalCalificaciones > 0) ...[
-                      Text(
-                        ' · ${details.totalCalificaciones} reseñas',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: widget.isDark
-                              ? Colors.white54
-                              : Colors.grey[600],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+                  ),
+                  if (details.totalCalificaciones > 0)
+                    Text(
+                      '· ${details.totalCalificaciones} reseñas',
+                      style: TextStyle(color: _secondary, fontSize: 13),
+                    ),
+                ],
               ),
             ],
           ),
@@ -386,138 +348,133 @@ class _CompanyDetailsSheetState extends State<CompanyDetailsSheet>
     );
   }
 
-  // ── Gradient Divider ────────────────────────────────────────────────
-
-  Widget _buildGradientDivider() {
-    return Container(
-      height: 1,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            Colors.transparent,
-            widget.isDark ? Colors.white24 : Colors.grey[300]!,
-            Colors.transparent,
-          ],
-        ),
+  Widget _buildStats(CompanyDetails details) {
+    final items = [
+      (Icons.route_rounded, details.viajesCompletados.toString(), 'Viajes'),
+      (
+        Icons.people_alt_rounded,
+        details.totalConductores.toString(),
+        'Conductores',
       ),
+      (
+        Icons.star_rounded,
+        details.calificacionPromedio?.toStringAsFixed(1) ?? '—',
+        'Calificación',
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final vertical =
+            constraints.maxWidth < 310 ||
+            MediaQuery.textScalerOf(context).scale(14) > 19;
+        return Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: _surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: _border),
+          ),
+          child: Flex(
+            direction: vertical ? Axis.vertical : Axis.horizontal,
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0)
+                  vertical
+                      ? Divider(height: 16, color: _border)
+                      : SizedBox(
+                          height: 48,
+                          child: VerticalDivider(width: 1, color: _border),
+                        ),
+                if (vertical)
+                  _buildStatItem(items[i].$1, items[i].$2, items[i].$3, true)
+                else
+                  Expanded(
+                    child: _buildStatItem(
+                      items[i].$1,
+                      items[i].$2,
+                      items[i].$3,
+                      false,
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 
-  // ── Stats ───────────────────────────────────────────────────────────
-
-  Widget _buildStatsRow(CompanyDetails details) {
-    return Row(
+  Widget _buildStatItem(
+    IconData icon,
+    String value,
+    String label,
+    bool vertical,
+  ) {
+    final content = Column(
+      crossAxisAlignment: vertical
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.center,
       children: [
-        Expanded(
-          child: _buildStatCard(
-            icon: Icons.route_rounded,
-            value: '${details.viajesCompletados}',
-            label: 'Viajes',
-            color: AppColors.primary,
+        Text(
+          value,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: _text,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
           ),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _buildStatCard(
-            icon: Icons.people_alt_rounded,
-            value: '${details.totalConductores}',
-            label: 'Conductores',
-            color: AppColors.blue600,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _buildStatCard(
-            icon: Icons.star_rounded,
-            value: details.calificacionPromedio?.toStringAsFixed(1) ?? '-',
-            label: 'Rating',
-            color: AppColors.warning,
-          ),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(color: _secondary, fontSize: 12),
         ),
       ],
     );
-  }
-
-  Widget _buildStatCard({
-    required IconData icon,
-    required String value,
-    required String label,
-    required Color color,
-  }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: color, size: 22),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 20,
-              color: widget.isDark ? Colors.white : Colors.grey[800],
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w500,
-              color: widget.isDark ? Colors.white54 : Colors.grey[500],
-            ),
-          ),
-        ],
-      ),
+    final symbol = Icon(
+      icon,
+      color: icon == Icons.star_rounded
+          ? const Color(0xFFFFB300)
+          : AppColors.primary,
+      size: 22,
     );
+    if (vertical) {
+      return Row(
+        children: [
+          symbol,
+          const SizedBox(width: 10),
+          Expanded(child: content),
+        ],
+      );
+    }
+    return Column(children: [symbol, const SizedBox(height: 6), content]);
   }
-
-  // ── Section Title ───────────────────────────────────────────────────
 
   Widget _buildSectionTitle(String title) {
-    return Row(
-      children: [
-        Container(
-          width: 3,
-          height: 16,
-          decoration: BoxDecoration(
-            color: AppColors.primary,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 15,
+    return Text(
+      title,
+      style:
+          Theme.of(context).textTheme.titleMedium?.copyWith(
+            color: _text,
+            fontSize: 18,
             fontWeight: FontWeight.w700,
-            color: widget.isDark ? Colors.white : Colors.black87,
-            letterSpacing: -0.2,
-          ),
-        ),
-      ],
+          ) ??
+          TextStyle(color: _text, fontSize: 18, fontWeight: FontWeight.w700),
     );
   }
-
-  // ── Fleet Chips ─────────────────────────────────────────────────────
 
   Widget _buildFleetChips(CompanyDetails details) {
     return Wrap(
-      spacing: 10,
-      runSpacing: 10,
+      spacing: 8,
+      runSpacing: 8,
       children: details.tiposVehiculo.map((tipo) {
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: AppColors.primary.withValues(alpha: 0.08),
+            color: _surface,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: AppColors.primary.withValues(alpha: 0.15),
-            ),
+            border: Border.all(color: _border),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -527,13 +484,15 @@ class _CompanyDetailsSheetState extends State<CompanyDetailsSheet>
                 size: 18,
                 color: AppColors.primary,
               ),
-              const SizedBox(width: 8),
-              Text(
-                tipo.nombre,
-                style: TextStyle(
-                  color: widget.isDark ? Colors.white : AppColors.primaryDark,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 13,
+              const SizedBox(width: 7),
+              Flexible(
+                child: Text(
+                  tipo.nombre,
+                  style: TextStyle(
+                    color: _text,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -543,159 +502,91 @@ class _CompanyDetailsSheetState extends State<CompanyDetailsSheet>
     );
   }
 
-  // ── About Card ──────────────────────────────────────────────────────
-
-  Widget _buildAboutCard(CompanyDetails details) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: widget.isDark
-            ? Colors.white.withValues(alpha: 0.05)
-            : Colors.grey[50],
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: widget.isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.grey.withValues(alpha: 0.1),
+  Widget _buildContactSection(CompanyDetails details) {
+    final location = [
+      if (details.municipio != null && details.municipio!.trim().isNotEmpty)
+        details.municipio!.trim(),
+      if (details.departamento != null &&
+          details.departamento!.trim().isNotEmpty)
+        details.departamento!.trim(),
+    ].join(', ');
+    final rows = [
+      if (location.isNotEmpty)
+        _contactRow(
+          Icons.location_on_outlined,
+          'Ubicación',
+          location,
+          _mapsUri(location),
         ),
+      if (details.telefono != null && details.telefono!.trim().isNotEmpty)
+        _contactRow(
+          Icons.phone_outlined,
+          'Teléfono',
+          details.telefono!.trim(),
+          Uri(scheme: 'tel', path: details.telefono!.trim()),
+        ),
+      if (details.email != null && details.email!.trim().isNotEmpty)
+        _contactRow(
+          Icons.mail_outline_rounded,
+          'Correo',
+          details.email!.trim(),
+          Uri(scheme: 'mailto', path: details.email!.trim()),
+        ),
+      if (details.website != null && details.website!.trim().isNotEmpty)
+        _contactRow(
+          Icons.language_rounded,
+          'Sitio web',
+          details.website!.trim(),
+          _websiteUri(details.website!.trim()),
+        ),
+    ];
+
+    return Container(
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: _border),
       ),
+      clipBehavior: Clip.antiAlias,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            details.descripcion!,
-            style: TextStyle(
-              color: widget.isDark ? Colors.white70 : Colors.grey[700],
-              fontSize: 14,
-              height: 1.6,
-            ),
-          ),
-          if (details.anioFundacion != null) ...[
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Icon(
-                  Icons.calendar_today_rounded,
-                  size: 14,
-                  color: widget.isDark ? Colors.white38 : Colors.grey[400],
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  'Fundada en ${details.anioFundacion}',
-                  style: TextStyle(
-                    color: widget.isDark ? Colors.white38 : Colors.grey[500],
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) Divider(height: 1, color: _border),
+            rows[i],
           ],
         ],
       ),
     );
   }
 
-  // ── Contact Section ─────────────────────────────────────────────────
-
-  Widget _buildContactSection(CompanyDetails details) {
-    return Column(
-      children: [
-        if (details.municipio != null)
-          _buildContactRow(
-            icon: Icons.location_on_rounded,
-            label: 'Ubicación',
-            value:
-                '${details.municipio}${details.departamento != null ? ", ${details.departamento}" : ""}',
-            color: AppColors.primary,
-          ),
-        if (details.telefono != null) ...[
-          const SizedBox(height: 10),
-          _buildContactRow(
-            icon: Icons.phone_rounded,
-            label: 'Teléfono',
-            value: details.telefono!,
-            color: AppColors.success,
-          ),
-        ],
-        if (details.email != null) ...[
-          const SizedBox(height: 10),
-          _buildContactRow(
-            icon: Icons.email_rounded,
-            label: 'Email',
-            value: details.email!,
-            color: AppColors.warning,
-          ),
-        ],
-        if (details.website != null && details.website!.isNotEmpty) ...[
-          const SizedBox(height: 10),
-          _buildContactRow(
-            icon: Icons.language_rounded,
-            label: 'Sitio web',
-            value: details.website!,
-            color: AppColors.accent,
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildContactRow({
-    required IconData icon,
-    required String label,
-    required String value,
-    required Color color,
-  }) {
+  Widget _contactRow(IconData icon, String label, String value, Uri? uri) {
     return Material(
-      color: widget.isDark
-          ? Colors.white.withValues(alpha: 0.05)
-          : Colors.white,
-      borderRadius: BorderRadius.circular(14),
+      color: _surface,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => HapticFeedback.lightImpact(),
-        splashColor: color.withValues(alpha: 0.1),
-        highlightColor: color.withValues(alpha: 0.05),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: widget.isDark
-                  ? Colors.white.withValues(alpha: 0.08)
-                  : Colors.grey.withValues(alpha: 0.1),
-            ),
-          ),
+        onTap: uri == null ? null : () => _openContact(uri),
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: WidgetStatePropertyAll(
+          widget.isDark ? AppColors.darkCard : AppColors.lightDivider,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: color, size: 20),
-              ),
-              const SizedBox(width: 14),
+              Icon(icon, color: AppColors.primary, size: 21),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       label,
-                      style: TextStyle(
-                        color: widget.isDark
-                            ? Colors.white38
-                            : Colors.grey[500],
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: TextStyle(color: _secondary, fontSize: 12),
                     ),
                     const SizedBox(height: 2),
                     Text(
                       value,
                       style: TextStyle(
-                        color: widget.isDark ? Colors.white : Colors.grey[800],
+                        color: _text,
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                       ),
@@ -703,11 +594,8 @@ class _CompanyDetailsSheetState extends State<CompanyDetailsSheet>
                   ],
                 ),
               ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: widget.isDark ? Colors.white24 : Colors.grey[300],
-              ),
+              if (uri != null)
+                Icon(Icons.chevron_right_rounded, color: _secondary, size: 20),
             ],
           ),
         ),
@@ -715,17 +603,43 @@ class _CompanyDetailsSheetState extends State<CompanyDetailsSheet>
     );
   }
 
-  // ── Helpers ─────────────────────────────────────────────────────────
+  Uri _mapsUri(String location) => Uri.https(
+    'www.google.com',
+    '/maps/search/',
+    {'api': '1', 'query': location},
+  );
+
+  Uri? _websiteUri(String value) {
+    final uri = Uri.tryParse(value.contains('://') ? value : 'https://$value');
+    if (uri == null ||
+        !['http', 'https'].contains(uri.scheme) ||
+        uri.host.isEmpty) {
+      return null;
+    }
+    return uri;
+  }
+
+  Future<void> _openContact(Uri uri) async {
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {
+      // El sistema puede no disponer de una aplicación para este enlace.
+    }
+    if (!mounted) return;
+    GlobalOverlayMessage.showSnackBar(
+      const SnackBar(content: Text('No se pudo abrir el contacto')),
+    );
+  }
 
   IconData _getVehicleIcon(String name) {
     final lower = name.toLowerCase();
     if (lower.contains('moto') && !lower.contains('carro')) {
       return Icons.two_wheeler_rounded;
     }
+    if (lower.contains('taxi')) return Icons.local_taxi_rounded;
     if (lower.contains('auto') || lower.contains('carro')) {
       return Icons.directions_car_rounded;
     }
-    if (lower.contains('taxi')) return Icons.local_taxi_rounded;
     return Icons.directions_transit_rounded;
   }
 }

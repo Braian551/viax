@@ -10,6 +10,7 @@ class CompanyLogo extends StatelessWidget {
   final double size;
   final double fontSize;
   final bool enableCacheBusting;
+  final Color? backgroundColor;
 
   const CompanyLogo({
     super.key,
@@ -18,6 +19,7 @@ class CompanyLogo extends StatelessWidget {
     this.size = 48,
     this.fontSize = 18,
     this.enableCacheBusting = true,
+    this.backgroundColor,
   });
 
   @override
@@ -33,7 +35,7 @@ class CompanyLogo extends StatelessWidget {
   String _buildLogoUrl(String key) {
     String finalKey = key;
 
-    // Si viene con el formato antiguo de r2_proxy, extraemos la key real
+    // Si viene con el formato antiguo de r2_proxy, extraemos la clave real
     if (key.contains('r2_proxy.php') && key.contains('key=')) {
       try {
         final uri = Uri.parse(key);
@@ -46,14 +48,14 @@ class CompanyLogo extends StatelessWidget {
       }
     }
 
-    // Si ya es una URL válida y no es legacy (localhost/192.168), retornarla
+    // Si ya es una URL válida y no es local (localhost/192.168), retornarla
     if (finalKey.startsWith('http') && 
         !finalKey.contains('192.168.') && 
         !finalKey.contains('localhost')) {
       return _appendCacheBuster(finalKey);
     }
     
-    // Si es URL legacy, extraer solo el path
+    // Si es una URL local antigua, extraer solo la ruta
     if (finalKey.startsWith('http')) {
       final uri = Uri.tryParse(finalKey);
       if (uri != null && uri.path.isNotEmpty) {
@@ -67,7 +69,7 @@ class CompanyLogo extends StatelessWidget {
       }
     }
     
-    // Remover slash inicial si existe
+    // Quitar la barra inicial si existe
     final cleanKey = finalKey.startsWith('/') ? finalKey.substring(1) : finalKey;
     
     // Construir URL a través de r2_proxy.php
@@ -93,13 +95,13 @@ class CompanyLogo extends StatelessWidget {
     params['cb'] = _sessionCacheBuster;
     return uri.replace(queryParameters: params).toString();
   }
-  // Re-implementing with ClipOval for better error handling
+  // Recortar la imagen en círculo para mostrar el reemplazo si falla
   Widget _buildImageWithFallback(String url) {
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.1),
+        color: backgroundColor ?? AppColors.primary.withValues(alpha: 0.1),
         shape: BoxShape.circle,
       ),
       child: ClipOval(
@@ -119,7 +121,7 @@ class CompanyLogo extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.1),
+        color: backgroundColor ?? AppColors.primary.withValues(alpha: 0.1),
         shape: BoxShape.circle,
       ),
       child: _buildPlaceholderContent(),
