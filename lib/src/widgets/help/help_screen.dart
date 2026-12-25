@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -234,7 +235,7 @@ class _HelpScreenState extends State<HelpScreen>
 
   void _openChat() {
     if (widget.userId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         SnackBar(
           content: const Text('Inicia sesión para usar el chat'),
           backgroundColor: AppColors.error,
@@ -254,7 +255,7 @@ class _HelpScreenState extends State<HelpScreen>
 
   void _handleCallback() {
     if (widget.userId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         SnackBar(
           content: const Text('Inicia sesión para solicitar callback'),
           backgroundColor: AppColors.error,
@@ -348,7 +349,7 @@ class _HelpScreenState extends State<HelpScreen>
                   onPressed: () async {
                     final phone = phoneController.text.trim();
                     if (phone.isEmpty) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      GlobalOverlayMessage.showSnackBar(
                         SnackBar(
                           content: const Text('Ingresa tu número de teléfono'),
                           backgroundColor: AppColors.error,
@@ -369,7 +370,7 @@ class _HelpScreenState extends State<HelpScreen>
 
                     if (context.mounted) {
                       Navigator.pop(context);
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      GlobalOverlayMessage.showSnackBar(
                         SnackBar(
                           content: Text(success
                               ? 'Solicitud enviada. Te contactaremos pronto.'

@@ -1,4 +1,5 @@
-﻿import 'dart:ui';
+﻿import 'package:viax/src/shared/widgets/global_overlay_message.dart';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../models/conductor_profile_model.dart';
 
@@ -1163,7 +1164,7 @@ class SuccessNotification {
     required String message,
     Duration duration = const Duration(seconds: 3),
   }) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Row(
           children: [
@@ -1215,7 +1216,7 @@ class ErrorNotification {
     required String message,
     Duration duration = const Duration(seconds: 3),
   }) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Row(
           children: [

@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:viax/src/features/user/data/models/saved_user_place.dart';
 import 'package:viax/src/features/user/presentation/screens/saved_place_name_screen.dart';
@@ -208,7 +209,7 @@ class _SavedAddressesScreenState extends State<SavedAddressesScreen> {
 
   void _showMessage(String message, {bool isError = false}) {
     final colorScheme = Theme.of(context).colorScheme;
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Text(message),
         behavior: SnackBarBehavior.floating,

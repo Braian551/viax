@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/global/services/biometric_auth_service.dart';
@@ -80,8 +81,6 @@ class SensitiveActionGuard {
   }
 
   static void _message(BuildContext context, String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    GlobalOverlayMessage.showSnackBar(SnackBar(content: Text(message)));
   }
 }

@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../theme/app_colors.dart';
@@ -82,7 +83,7 @@ class _FavoriteDriverButtonState extends State<FavoriteDriverButton>
         widget.onChanged?.call();
         
         // Mostrar feedback
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: Row(
               children: [
@@ -108,7 +109,7 @@ class _FavoriteDriverButtonState extends State<FavoriteDriverButton>
     } catch (e) {
       if (mounted) {
         setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: Text('Error: $e'),
             backgroundColor: AppColors.error,

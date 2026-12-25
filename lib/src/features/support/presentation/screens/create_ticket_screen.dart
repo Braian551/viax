@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:viax/src/theme/app_colors.dart';
 import 'package:viax/src/features/support/services/support_service.dart';
@@ -52,7 +53,7 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
 
   Future<void> _submitTicket() async {
     if (!_formKey.currentState!.validate() || _selectedCategory == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         SnackBar(
           content: const Text('Por favor completa todos los campos'),
           backgroundColor: AppColors.error,
@@ -77,7 +78,7 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
       setState(() => _isSubmitting = false);
       
       if (result != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: Text('Ticket ${result['numero_ticket']} creado'),
             backgroundColor: AppColors.success,
@@ -87,7 +88,7 @@ class _CreateTicketScreenState extends State<CreateTicketScreen> {
         );
         Navigator.pop(context, true);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: const Text('Error al crear el ticket'),
             backgroundColor: AppColors.error,

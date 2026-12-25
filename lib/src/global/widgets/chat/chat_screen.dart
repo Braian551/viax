@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../theme/app_colors.dart';
@@ -350,7 +351,7 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: Text('Error al enviar: $e'),
             backgroundColor: AppColors.error,
@@ -531,7 +532,7 @@ class _ChatScreenState extends State<ChatScreen> {
               ? null
               : () {
             // TODO: Implementar llamada
-            ScaffoldMessenger.of(context).showSnackBar(
+            GlobalOverlayMessage.showSnackBar(
               const SnackBar(content: Text('Llamando...')),
             );
           },

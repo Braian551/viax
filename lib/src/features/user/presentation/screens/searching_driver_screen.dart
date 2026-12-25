@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
@@ -191,9 +192,7 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       case 'error':
         final message = (event.message ?? '').trim();
         if (message.isEmpty) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(message)));
+        GlobalOverlayMessage.showSnackBar(SnackBar(content: Text(message)));
         break;
     }
   }

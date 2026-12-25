@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:viax/src/features/auth/presentation/screens/access_methods_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:viax/src/routes/route_names.dart';
@@ -25,7 +26,7 @@ class _CompanySecurityScreenState extends State<CompanySecurityScreen> {
     final parsedUserId = _parseUserId(widget.userId);
     if (parsedUserId == null || parsedUserId <= 0) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(
           content: Text('No se pudo identificar tu usuario.'),
           backgroundColor: AppColors.error,

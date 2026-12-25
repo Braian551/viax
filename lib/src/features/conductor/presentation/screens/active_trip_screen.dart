@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -101,10 +102,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   static const double _pickupAutoArrivalMeters = 60.0;
   static const Duration _pickupAutoArrivalCooldown = Duration(seconds: 12);
 
-  // Estado para mensajes flotantes
-  String? _statusMessage;
-  Color? _statusColor;
-  Timer? _statusTimer;
+  // Estado de seguimiento del viaje
   Timer? _pollingTimer; // Timer para polling
   DateTime? _tripStartTime; // Para calcular duración real
   DateTime _lastBackendUpdate = DateTime.now(); // Rate limiting para backend
@@ -1362,18 +1360,21 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   }
 
   void _showStatus(String message, Color color) {
-    _statusTimer?.cancel();
-    setState(() {
-      _statusMessage = message;
-      _statusColor = color;
-    });
+    if (!mounted) return;
     HapticFeedback.mediumImpact();
-    // Ocultar automáticamente después de 4 segundos
-    _statusTimer = Timer(const Duration(seconds: 4), () {
-      if (mounted) {
-        setState(() => _statusMessage = null);
-      }
-    });
+    GlobalOverlayMessage.showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.notifications_active_rounded, color: Colors.white),
+            const SizedBox(width: 12),
+            Expanded(child: Text(message)),
+          ],
+        ),
+        backgroundColor: color,
+        duration: const Duration(seconds: 4),
+      ),
+    );
   }
 
   /// Abrir pantalla de chat con el cliente
@@ -1656,24 +1657,6 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                       _buildMapControls(isDark, driving: _drivingMode),
                     ],
                   ),
-                  if (_statusMessage != null)
-                    SizeTransition(
-                      sizeFactor: ReverseAnimation(_drivingCurve),
-                      alignment: Alignment.topCenter,
-                      child: FadeTransition(
-                        opacity: ReverseAnimation(_drivingCurve),
-                        child: IgnorePointer(
-                          ignoring: _drivingMode,
-                          child: ExcludeSemantics(
-                            excluding: _drivingMode,
-                            child: Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: _buildStatusMessage(),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                   const SizedBox(height: 10),
                   Align(
                     alignment: Alignment.centerLeft,
@@ -2097,49 +2080,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     );
   }
 
-  Widget _buildStatusMessage() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      decoration: BoxDecoration(
-        color: _statusColor ?? AppColors.primary,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: (_statusColor ?? AppColors.primary).withValues(alpha: 0.4),
-            blurRadius: 16,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.2),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.notifications_active_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              _statusMessage!,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 15,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+
 }
 
 // =============================================================================

@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -189,7 +190,7 @@ class _ConductorSearchingPassengersScreenState
 
   void _showError(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Text(message),
         backgroundColor: Colors.red,

@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:viax/src/shared/widgets/global_overlay_message.dart';
+import 'package:flutter/material.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
@@ -648,8 +649,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       builder: (context, child) {
         return BiometricSessionGate(
           navigatorKey: ActiveTripNavigationService.navigatorKey,
-          child: GlobalConnectivityBanner(
-            child: ActiveTripOverlay(child: child ?? const SizedBox.shrink()),
+          child: GlobalOverlayMessageHost(
+            child: GlobalConnectivityBanner(
+              child: ActiveTripOverlay(child: child ?? const SizedBox.shrink()),
+            ),
           ),
         );
       },

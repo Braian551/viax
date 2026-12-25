@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/material.dart';
@@ -290,7 +291,7 @@ class _CompanyPricingSheetState extends State<CompanyPricingSheet> {
         if (data['success'] == true) {
           shouldResetState = false; // Don't reset state if we are closing
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
+            GlobalOverlayMessage.showSnackBar(
               SnackBar(
                 content: const Row(
                   children: [
@@ -324,7 +325,7 @@ class _CompanyPricingSheetState extends State<CompanyPricingSheet> {
   }
 
   void _showError(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(content: Text(msg), backgroundColor: AppColors.error),
     );
   }

@@ -1,4 +1,5 @@
 ﻿
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:provider/provider.dart';
@@ -86,7 +87,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
         setState(() {
           _conductorUser = updatedSession;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           const SnackBar(
             content: Text('Perfil actualizado'),
             backgroundColor: AppColors.success,
@@ -1107,7 +1108,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
                 if (!mounted) return;
                 
                 if (result) {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  GlobalOverlayMessage.showSnackBar(
                     const SnackBar(
                       content: Text('¡Perfil enviado para verificación!'),
                       backgroundColor: AppColors.success,
@@ -1115,7 +1116,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
                   );
                   await provider.loadProfile(widget.conductorId);
                 } else {
-                  ScaffoldMessenger.of(context).showSnackBar(
+                  GlobalOverlayMessage.showSnackBar(
                     SnackBar(
                       content: Text(provider.errorMessage ?? 'Error'),
                       backgroundColor: AppColors.error,
@@ -1213,7 +1214,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
                       );
                     } catch (_) {
                       if (mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
+                        GlobalOverlayMessage.showSnackBar(
                           const SnackBar(content: Text('No se pudo cerrar la sesión. Intenta nuevamente.')),
                         );
                       }
@@ -1274,7 +1275,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
 
   void _showComingSoon(String feature) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Text('$feature próximamente'),
         behavior: SnackBarBehavior.floating,

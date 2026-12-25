@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:viax/src/widgets/shared/app_version.dart';
@@ -27,7 +28,7 @@ class _CompanyProfileTabState extends State<CompanyProfileTab> {
   Future<void> _openTerms() async {
     final opened = await LegalLinksService.openTerms(role: LegalRole.empresa);
     if (!opened && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(
           content: Text('No se pudo abrir Términos y Condiciones'),
         ),
@@ -38,7 +39,7 @@ class _CompanyProfileTabState extends State<CompanyProfileTab> {
   Future<void> _openPrivacy() async {
     final opened = await LegalLinksService.openPrivacy(role: LegalRole.empresa);
     if (!opened && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(
           content: Text('No se pudo abrir Política de Privacidad'),
         ),
@@ -76,7 +77,7 @@ class _CompanyProfileTabState extends State<CompanyProfileTab> {
     final email = widget.user['email']?.toString();
 
     if (userId == null || email == null || email.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(content: Text('No fue posible identificar esta cuenta.')),
       );
       return;

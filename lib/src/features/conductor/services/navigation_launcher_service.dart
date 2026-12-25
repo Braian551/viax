@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:viax/src/widgets/navigation_app_icon.dart';
@@ -168,7 +169,7 @@ class _NavigationPickerSheet extends StatelessWidget {
                           originLng: originLng,
                         );
                     if (!success && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      GlobalOverlayMessage.showSnackBar(
                         const SnackBar(
                           content: Text('No se pudo abrir Google Maps'),
                           behavior: SnackBarBehavior.floating,
@@ -192,7 +193,7 @@ class _NavigationPickerSheet extends StatelessWidget {
                       destinationLng: destinationLng,
                     );
                     if (!success && context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      GlobalOverlayMessage.showSnackBar(
                         const SnackBar(
                           content: Text('No se pudo abrir Waze'),
                           behavior: SnackBarBehavior.floating,

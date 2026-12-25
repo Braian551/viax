@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -342,7 +343,7 @@ class _LocationSearchSheetState extends State<LocationSearchSheet> {
 
   void _showFluvialDestinationRejected() {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: const Text(
           'Ese destino no parece estar cerca de una ruta fluvial disponible. Selecciona un punto sobre el rio o cerca del corredor fluvial.',

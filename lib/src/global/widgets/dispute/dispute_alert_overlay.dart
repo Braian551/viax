@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:audioplayers/audioplayers.dart';
@@ -71,7 +72,7 @@ class _DisputeAlertOverlayState extends State<DisputeAlertOverlay>
     
     // Solo el conductor puede resolver la disputa
     if (!widget.disputa.soyConductor) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(
           content: Text('Solo el conductor puede confirmar el pago recibido'),
           backgroundColor: Colors.orange,
@@ -94,7 +95,7 @@ class _DisputeAlertOverlayState extends State<DisputeAlertOverlay>
     } else {
       setState(() => _isResolving = false);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           const SnackBar(
             content: Text('Error al resolver disputa. Intenta de nuevo.'),
             backgroundColor: Colors.red,

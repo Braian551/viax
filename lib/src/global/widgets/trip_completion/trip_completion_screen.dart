@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../theme/app_colors.dart';
@@ -194,7 +195,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
         if (mounted) widget.onComplete();
       } else if (!success && mounted) {
         // Mostrar error del servidor
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: Text(result['message'] ?? 'Error al enviar calificación'),
             backgroundColor: AppColors.error,
@@ -204,7 +205,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
     } catch (e) {
       debugPrint('Error submitting rating: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: const Text('Error al enviar calificación'),
             backgroundColor: AppColors.error,
@@ -1324,7 +1325,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
   }
 
   void _showErrorSnackbar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Row(
           children: [
@@ -1341,7 +1342,7 @@ class _TripCompletionScreenState extends State<TripCompletionScreen>
   }
 
   void _showSuccessSnackbar(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Row(
           children: [

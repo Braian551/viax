@@ -1,4 +1,5 @@
 ﻿// lib/src/widgets/dialogs/admin_dialog_helper.dart
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:viax/src/theme/app_colors.dart';
@@ -575,7 +576,7 @@ class _AdminRejectionDialog extends StatelessWidget {
                     child: ElevatedButton(
                       onPressed: () {
                         if (motivoController.text.trim().isEmpty) {
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          GlobalOverlayMessage.showSnackBar(
                             SnackBar(
                               content: const Text('Debes indicar el motivo del rechazo'),
                               backgroundColor: primaryColor,

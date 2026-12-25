@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as Math;
@@ -1711,7 +1712,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
       if (success) {
         _onTripCancelled();
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           const SnackBar(
             content: Text('No se pudo cancelar la solicitud en este momento'),
             backgroundColor: AppColors.error,
@@ -1734,7 +1735,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
     if (result['success'] == true) {
       _onTripCancelled();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         SnackBar(
           content: Text(result['message'] ?? 'Error al cancelar'),
           backgroundColor: AppColors.error,
@@ -1798,7 +1799,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         SnackBar(
           content: Text('No se pudo compartir la ubicación: $e'),
           backgroundColor: AppColors.error,
@@ -1936,9 +1937,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
   void _openChat() {
     final conductorId = _conductor?['id'] as int?;
     if (conductorId == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Chat no disponible')));
+      GlobalOverlayMessage.showSnackBar(const SnackBar(content: Text('Chat no disponible')));
       return;
     }
 

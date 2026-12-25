@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../theme/app_colors.dart';
@@ -98,7 +99,7 @@ class _ActiveTripAlertDialogState extends State<_ActiveTripAlertDialog> {
             );
             if (mounted) {
               setState(() => _isLoading = false);
-              ScaffoldMessenger.of(widget.parentContext).showSnackBar(
+              GlobalOverlayMessage.showSnackBar(
                 const SnackBar(
                   content: Text('No pudimos abrir el viaje activo. Intenta de nuevo.'),
                 ),

@@ -19,6 +19,7 @@
 - No expongas secretos, credenciales ni contenido de archivos de entorno reales.
 - No despliegues ni modifiques producción sin autorización explícita.
 - Para cambios web solicitados, puedes desplegar únicamente `sitioweb/` mediante GitHub Actions. Esta autorización no incluye el backend ni el móvil.
+- Las notificaciones internas temporales se superponen a la pantalla activa y entran desde arriba, respetando el área segura. Usa `GlobalOverlayMessage`.
 - No se permiten degradados en las interfaces de la app. Usa colores sólidos del tema o de la marca para botones, fondos, iconos y demás componentes.
 - Al sustituir transparencias por colores sólidos, conserva la identidad visual existente.
   Para acciones generales usa el azul VIAX `AppColors.primary` (#2196F3).
