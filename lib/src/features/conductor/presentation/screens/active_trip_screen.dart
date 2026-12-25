@@ -80,12 +80,14 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   AnimationController? _drivingTransitionInstance;
   CurvedAnimation? _drivingCurveInstance;
 
+  static const _drivingAnimationDuration = Duration(milliseconds: 380);
+
   // La carga diferida también cubre estados existentes tras una recarga en caliente.
   AnimationController get _drivingTransition =>
       _drivingTransitionInstance ??= AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 300),
-      )..addListener(_syncDrivingFraming);
+        duration: _drivingAnimationDuration,
+      );
 
   CurvedAnimation get _drivingCurve =>
       _drivingCurveInstance ??= CurvedAnimation(
@@ -769,9 +771,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     _stopPendingCancelRetry();
     GlobalMapHolder.invalidate(ownerKey: _mapOwnerKey);
     _drivingCurveInstance?.dispose();
-    _drivingTransitionInstance
-      ?..removeListener(_syncDrivingFraming)
-      ..dispose();
+    _drivingTransitionInstance?.dispose();
     _controller.dispose();
     // Limpiar suscripciones WebSocket
     _tripWsStreamSub?.cancel();
@@ -1623,98 +1623,65 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  // Los elementos compartidos mantienen su posición durante el cambio.
                   SizeTransition(
                     sizeFactor: ReverseAnimation(_drivingCurve),
-                    axisAlignment: -1,
+                    alignment: Alignment.topCenter,
                     child: FadeTransition(
                       opacity: ReverseAnimation(_drivingCurve),
                       child: IgnorePointer(
                         ignoring: _drivingMode,
                         child: ExcludeSemantics(
                           excluding: _drivingMode,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _buildTopControls(isDark),
-                              const SizedBox(height: 12),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4),
-                                child: _buildNavigationCard(isDark),
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  SpeedIndicator(
-                                    currentSpeed: _controller.currentSpeed,
-                                    isDark: isDark,
-                                  ),
-                                  const Spacer(),
-                                  _buildMapControls(isDark),
-                                ],
-                              ),
-                              if (_statusMessage != null) ...[
-                                const SizedBox(height: 8),
-                                _buildStatusMessage(),
-                              ],
-                              const SizedBox(height: 10),
-                            ],
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 12),
+                            child: _buildTopControls(isDark),
                           ),
                         ),
                       ),
                     ),
                   ),
-                  SizeTransition(
-                    sizeFactor: _drivingCurve,
-                    alignment: Alignment.topCenter,
-                    child: FadeTransition(
-                      opacity: _drivingCurve,
-                      child: IgnorePointer(
-                        ignoring: !_drivingMode,
-                        child: ExcludeSemantics(
-                          excluding: !_drivingMode,
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 10),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                                  child: _buildNavigationCard(isDark, driving: true),
-                                ),
-                                const SizedBox(height: 12),
-                                Row(
-                                  children: [
-                                    SpeedIndicator(
-                                      currentSpeed: _controller.currentSpeed,
-                                      isDark: isDark,
-                                    ),
-                                    const Spacer(),
-                                    _buildRecenterButton(isDark),
-                                    const SizedBox(width: 10),
-                                    Badge(
-                                      isLabelVisible: _unreadCount > 0,
-                                      label: Text(_unreadCount > 99 ? '99+' : '$_unreadCount'),
-                                      child: Tooltip(
-                                        message: 'Mensajes',
-                                        child: FloatingButton(
-                                          icon: Icons.message_rounded,
-                                          onTap: _openChat,
-                                          isDark: isDark,
-                                          isActive: true,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: AnimatedSwitcher(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero : const Duration(milliseconds: 180),
+                      child: KeyedSubtree(
+                        key: ValueKey(_drivingMode),
+                        child: _buildNavigationCard(isDark, driving: _drivingMode),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      SpeedIndicator(
+                        currentSpeed: _controller.currentSpeed,
+                        isDark: isDark,
+                      ),
+                      const Spacer(),
+                      _buildMapControls(isDark, driving: _drivingMode),
+                    ],
+                  ),
+                  if (_statusMessage != null)
+                    SizeTransition(
+                      sizeFactor: ReverseAnimation(_drivingCurve),
+                      alignment: Alignment.topCenter,
+                      child: FadeTransition(
+                        opacity: ReverseAnimation(_drivingCurve),
+                        child: IgnorePointer(
+                          ignoring: _drivingMode,
+                          child: ExcludeSemantics(
+                            excluding: _drivingMode,
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: _buildStatusMessage(),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  const SizedBox(height: 10),
                   Align(
                     alignment: Alignment.centerLeft,
                     child: Tooltip(
@@ -1762,7 +1729,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                   child: SlideTransition(
                     position: Tween<Offset>(
                       begin: Offset.zero,
-                      end: const Offset(0, 1),
+                      end: Offset(0, _normalPanelExtent),
                     ).animate(_drivingCurve),
                     child: FadeTransition(
                       opacity: ReverseAnimation(_drivingCurve),
@@ -1817,24 +1784,29 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       unawaited(_controller.centerOnDriver());
     }
     final target = _drivingMode ? 1.0 : 0.0;
-    if (MediaQuery.disableAnimationsOf(context)) {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    if (_mapHeight > 0) {
+      // El mapa anima el encuadre una sola vez por cambio de modo.
+      final compactExtent = ((TripPrimaryActionButton.verticalExtent + _bottomInset) /
+              _mapHeight)
+          .clamp(0.0, _normalPanelExtent)
+          .toDouble();
+      // Una inversión rápida conserva la duración proporcional del movimiento.
+      final remainingDuration = Duration(
+        milliseconds: (_drivingAnimationDuration.inMilliseconds *
+                (target - _drivingTransition.value).abs())
+            .round(),
+      );
+      _controller.animatePanelExtent(
+        _drivingMode ? compactExtent : _normalPanelExtent,
+        duration: reducedMotion ? Duration.zero : remainingDuration,
+      );
+    }
+    if (reducedMotion) {
       _drivingTransition.value = target;
     } else {
       _drivingTransition.animateTo(target, curve: Curves.linear);
     }
-  }
-
-  void _syncDrivingFraming() {
-    if (_mapHeight <= 0) return;
-    // El mapa reserva espacio para la acción visible durante la transición.
-    final compactExtent = ((TripPrimaryActionButton.verticalExtent + _bottomInset) /
-            _mapHeight)
-        .clamp(0.0, _normalPanelExtent)
-        .toDouble();
-    final progress = _drivingCurve.value;
-    _controller.updatePanelExtent(
-      _normalPanelExtent + (compactExtent - _normalPanelExtent) * progress,
-    );
   }
 
   Widget _buildDrivingAction() {
@@ -2040,25 +2012,44 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     );
   }
 
-  Widget _buildMapControls(bool isDark) {
+  Widget _buildMapControls(bool isDark, {required bool driving}) {
+    final action = driving
+        ? Badge(
+            isLabelVisible: _unreadCount > 0,
+            label: Text(_unreadCount > 99 ? '99+' : '$_unreadCount'),
+            child: Tooltip(
+              message: 'Mensajes',
+              child: FloatingButton(
+                icon: Icons.message_rounded,
+                onTap: _openChat,
+                isDark: isDark,
+                isActive: true,
+              ),
+            ),
+          )
+        : Tooltip(
+            message: 'Vista del mapa',
+            child: FloatingButton(
+              icon: switch (_controller.navigationMode) {
+                DriverNavigationMode.twoD => Icons.map_outlined,
+                DriverNavigationMode.navigation => Icons.navigation_outlined,
+                DriverNavigationMode.super3D => Icons.view_in_ar,
+              },
+              onTap: _showNavigationModes,
+              isDark: isDark,
+              isActive: true,
+              accentWhenInactive: true,
+            ),
+          );
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         _buildRecenterButton(isDark),
         const SizedBox(width: 10),
-        Tooltip(
-          message: 'Vista del mapa',
-          child: FloatingButton(
-            icon: switch (_controller.navigationMode) {
-              DriverNavigationMode.twoD => Icons.map_outlined,
-              DriverNavigationMode.navigation => Icons.navigation_outlined,
-              DriverNavigationMode.super3D => Icons.view_in_ar,
-            },
-            onTap: _showNavigationModes,
-            isDark: isDark,
-            isActive: true,
-            accentWhenInactive: true,
-          ),
+        AnimatedSwitcher(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero : const Duration(milliseconds: 180),
+          child: KeyedSubtree(key: ValueKey(driving), child: action),
         ),
       ],
     );

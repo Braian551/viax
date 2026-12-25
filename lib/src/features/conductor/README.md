@@ -331,3 +331,6 @@ el contador de mensajes sin leer. La tarjeta muestra la distancia restante sobre
 la ruta y el tiempo estimado proporcional al recorrido pendiente. Si hay una
 maniobra disponible, indica su distancia en el texto. Durante la espera muestra
 el estado del pasajero. La acción principal del viaje permanece disponible.
+El cambio de modo mantiene estables los controles compartidos y anima el
+encuadre del mapa junto con la transición de la interfaz. Se respeta la
+preferencia del sistema para reducir animaciones.

@@ -93,6 +93,7 @@ class ActiveTripController {
   Timer? _ornamentTimer;
   Timer? _gpsRetryTimer;
   Timer? _cameraInsetTimer;
+  Timer? _panelTransitionTimer;
   bool _startingLocation = false;
   bool _ornamentsUpdating = false;
   bool _ornamentsDirty = false;
@@ -163,6 +164,7 @@ class ActiveTripController {
     _ornamentTimer?.cancel();
     _gpsRetryTimer?.cancel();
     _cameraInsetTimer?.cancel();
+    _panelTransitionTimer?.cancel();
     _stopLocationTracking();
     _cleanupMapResources();
     _cleanupTrackingService();
@@ -275,8 +277,50 @@ class ActiveTripController {
     if (mapReady && _followingDriver) unawaited(moveCameraToDriver());
   }
 
+  /// Anima el encuadre del mapa al cambiar entre la vista normal y conducción.
+  void animatePanelExtent(double extent, {required Duration duration}) {
+    _panelTransitionTimer?.cancel();
+    _panelTransitionTimer = null;
+    _cameraInsetTimer?.cancel();
+    _cameraInsetTimer = null;
+    _panelExtent = extent;
+    _scheduleOrnaments();
+    final map = mapboxMap;
+    final center = arrivedAtPickup ? pickup : _cameraCenter ?? driverLocation;
+    if (isDisposed || !_followingDriver || !mapReady || map == null || center == null) {
+      return;
+    }
+    if (duration == Duration.zero) {
+      unawaited(_updatePanelCamera(map, center));
+      return;
+    }
+    // Evitar que una actualización GPS interrumpa la animación nativa.
+    _panelTransitionTimer = Timer(duration, () {
+      _panelTransitionTimer = null;
+      final latestCenter = arrivedAtPickup ? pickup : _cameraCenter ?? driverLocation;
+      if (!isDisposed && _followingDriver && mapReady &&
+          identical(map, mapboxMap) && latestCenter != null) {
+        unawaited(_updatePanelCamera(map, latestCenter));
+      }
+    });
+    unawaited(_easePanelCamera(map, center, duration));
+  }
+
+  Future<void> _easePanelCamera(MapboxMap map, Point center, Duration duration) async {
+    try {
+      await map.easeTo(
+        CameraOptions(center: center, padding: _navigationPadding),
+        MapAnimationOptions(duration: duration.inMilliseconds, startDelay: 0),
+      );
+    } catch (e) {
+      debugPrint('No se pudo animar el encuadre del panel: $e');
+    }
+  }
+
   void updatePanelExtent(double extent) {
     if ((extent - _panelExtent).abs() < 0.001) return;
+    _panelTransitionTimer?.cancel();
+    _panelTransitionTimer = null;
     _panelExtent = extent;
     _scheduleOrnaments();
     // Actualizar el encuadre a intervalos breves mientras se desliza el panel.
@@ -767,6 +811,7 @@ class ActiveTripController {
   }
 
   Future<void> _updateFollowingCamera() async {
+    if (_panelTransitionTimer != null) return;
     final map = mapboxMap;
     final center = _cameraCenter ?? driverLocation;
     if (map == null || center == null || isDisposed || !mapReady || !_followingDriver) return;
