@@ -832,8 +832,9 @@ class ActiveTripController {
           modelTranslation: [0.0, 0.0, 0.5],
           modelElevationReference: ModelElevationReference.GROUND,
           modelCastShadows: true,
-          modelReceiveShadows: true,
-          modelEmissiveStrength: 0.0,
+          // Mantener los colores del indicador bajo la luz nocturna de Mapbox.
+          modelReceiveShadows: false,
+          modelEmissiveStrength: 1.0,
         )),
       ));
     } catch (e) {

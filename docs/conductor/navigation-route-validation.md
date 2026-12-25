@@ -15,6 +15,10 @@ semánticos con mayor luminosidad nocturna. El cambio de tema actualiza las capa
 existentes durante el viaje, incluidos los tramos de tráfico ya dibujados.
 Las capas de línea usan `line-emissive-strength: 1` para conservar sus colores
 con la iluminación nocturna de Mapbox Standard.
+El indicador 3D solicita emisión 1 y desactiva la recepción de sombras para
+mantener visibles su cara azul y su contorno. En la versión actual del
+complemento, Android aplica estos valores e iOS conserva los valores nativos
+del indicador.
 
 El renderizado de Mapbox requiere revisión en dispositivo. La validación
 visual y las pruebas de ejecución quedan a cargo del desarrollador, que realiza
