@@ -134,8 +134,10 @@ def build_glb():
         views.append(dict(buffer=0, byteOffset=offset, byteLength=len(data)-offset, target=target))
         entry = dict(bufferView=len(views)-1, componentType=component, count=len(values), type=kind)
         if bounds:
-            entry["min"] = [min(v[j] for v in values) for j in range(len(values[0]))]
-            entry["max"] = [max(v[j] for v in values) for j in range(len(values[0]))]
+            # Los límites deben corresponder a los valores float32 escritos en el GLB.
+            stored = list(struct.iter_unpack("<" + fmt, data[offset:]))
+            entry["min"] = [min(v[j] for v in stored) for j in range(len(stored[0]))]
+            entry["max"] = [max(v[j] for v in stored) for j in range(len(stored[0]))]
         accessors.append(entry)
         return len(accessors)-1
 

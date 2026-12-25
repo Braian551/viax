@@ -29,6 +29,13 @@ class NavigationPuckTest(unittest.TestCase):
             attrs = primitive["attributes"]
             self.assertEqual(doc["accessors"][attrs["POSITION"]]["count"],
                              doc["accessors"][attrs["NORMAL"]]["count"])
+            position = doc["accessors"][attrs["POSITION"]]
+            view = doc["bufferViews"][position["bufferView"]]
+            start = 28 + length + view["byteOffset"]
+            vertices = list(struct.iter_unpack("<fff", data[start:start+view["byteLength"]]))
+            for axis in range(3):
+                self.assertEqual(position["min"][axis], min(v[axis] for v in vertices))
+                self.assertEqual(position["max"][axis], max(v[axis] for v in vertices))
         self.assertIn("TEXCOORD_0", doc["meshes"][0]["primitives"][2]["attributes"])
         self.assertEqual(doc["images"][0]["mimeType"], "image/png")
         self.assertEqual(doc["materials"][2]["pbrMetallicRoughness"]["baseColorTexture"]["index"], 0)
