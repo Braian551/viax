@@ -19,6 +19,8 @@ class ConductorSearchingMap extends StatefulWidget {
     required this.isDark,
     required this.bottomInset,
     required this.topInset,
+    required this.panelRevision,
+    required this.routeUnavailable,
   });
 
   final MapController mapController;
@@ -30,6 +32,8 @@ class ConductorSearchingMap extends StatefulWidget {
   /// Altura del panel que cubre la parte inferior del mapa.
   final double Function() bottomInset;
   final double topInset;
+  final int panelRevision;
+  final bool routeUnavailable;
 
   @override
   State<ConductorSearchingMap> createState() => _ConductorSearchingMapState();
@@ -42,7 +46,9 @@ class _ConductorSearchingMapState extends State<ConductorSearchingMap> {
   @override
   void didUpdateWidget(covariant ConductorSearchingMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.routeToClient != oldWidget.routeToClient ||
+    if (widget.panelRevision != oldWidget.panelRevision ||
+        widget.routeUnavailable != oldWidget.routeUnavailable ||
+        widget.routeToClient != oldWidget.routeToClient ||
         widget.request?.id != oldWidget.request?.id ||
         (oldWidget.currentLocation == null && widget.currentLocation != null)) {
       _scheduleFit();
@@ -81,10 +87,12 @@ class _ConductorSearchingMapState extends State<ConductorSearchingMap> {
         CameraFit.bounds(
           bounds: LatLngBounds.fromPoints(points),
           padding: EdgeInsets.fromLTRB(36, top, 36, bottom),
-          maxZoom: 16,
+          maxZoom: 20,
         ),
       );
     });
+    // onMapReady puede ejecutarse al final de un fotograma sin otro pendiente.
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   double _driverRotation() {
@@ -117,7 +125,7 @@ class _ConductorSearchingMapState extends State<ConductorSearchingMap> {
   @override
   Widget build(BuildContext context) {
     final location = widget.currentLocation;
-    if (location == null) {
+    if (location == null && widget.request == null) {
       return const Center(
         child: CircularProgressIndicator(color: AppColors.primary),
       );
@@ -131,7 +139,7 @@ class _ConductorSearchingMapState extends State<ConductorSearchingMap> {
             key: mapKey,
             mapController: widget.mapController,
             options: MapOptions(
-              initialCenter: location,
+              initialCenter: location ?? widget.request!.origen,
               initialZoom: 15,
               onMapReady: () => _onMapReady(onMapReady),
               interactionOptions: const InteractionOptions(
@@ -159,38 +167,26 @@ class _ConductorSearchingMapState extends State<ConductorSearchingMap> {
                     ),
                   ],
                 ),
-              MarkerLayer(
-                markers: [
-                  if (widget.request != null)
-                    _buildPickupMarker(widget.request!.origen),
-                  // El marcador direccional representa al conductor en su posición GPS.
-                  Marker(
-                    point: location,
-                    width: 64,
-                    height: 64,
-                    child: Center(
-                      child: Container(
-                        width: 48,
-                        height: 48,
-                        decoration: const BoxDecoration(
-                          color: AppColors.primary,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(color: Color(0x402196F3), blurRadius: 12),
-                          ],
-                        ),
-                        child: Transform.rotate(
-                          angle: _driverRotation(),
-                          child: const Icon(
-                            Icons.navigation_rounded,
-                            color: Colors.white,
-                            size: 25,
-                          ),
-                        ),
-                      ),
+              // Mientras se calcula la ruta, identifica la conexión en línea recta.
+              if (geometry.length < 2 &&
+                  location != null &&
+                  widget.request != null)
+                PolylineLayer(
+                  polylines: [
+                    Polyline(
+                      points: [location, widget.request!.origen],
+                      strokeWidth: 3,
+                      color: AppColors.primary,
+                      pattern: StrokePattern.dashed(segments: const [8, 6]),
                     ),
-                  ),
-                ],
+                  ],
+                ),
+              _SearchRouteMarkers(
+                location: location,
+                pickup: widget.request == null
+                    ? null
+                    : _buildPickupMarker(widget.request!.origen),
+                driverRotation: _driverRotation(),
               ),
             ],
           ),
@@ -247,6 +243,104 @@ class _ConductorSearchingMapState extends State<ConductorSearchingMap> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Mantiene visibles ambos puntos cuando sus marcadores se superponen.
+class _SearchRouteMarkers extends StatelessWidget {
+  const _SearchRouteMarkers({
+    required this.location,
+    required this.pickup,
+    required this.driverRotation,
+  });
+
+  final LatLng? location;
+  final Marker? pickup;
+  final double driverRotation;
+
+  @override
+  Widget build(BuildContext context) {
+    final camera = MapCamera.of(context);
+    final driver = location;
+    final origin = pickup;
+    final nearby =
+        driver != null &&
+        origin != null &&
+        (camera.latLngToScreenOffset(driver) -
+                    camera.latLngToScreenOffset(origin.point))
+                .distance <
+            50;
+
+    return MarkerLayer(
+      markers: [
+        if (origin != null && !nearby) origin,
+        if (driver != null)
+          Marker(
+            point: driver,
+            width: nearby ? 100 : 64,
+            height: nearby ? 100 : 64,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: const BoxDecoration(
+                    color: AppColors.primary,
+                    shape: BoxShape.circle,
+                    boxShadow: [
+                      BoxShadow(color: Color(0x402196F3), blurRadius: 12),
+                    ],
+                  ),
+                  child: Transform.rotate(
+                    angle: driverRotation,
+                    child: const Icon(
+                      Icons.navigation_rounded,
+                      color: Colors.white,
+                      size: 25,
+                    ),
+                  ),
+                ),
+                if (nearby) ...[
+                  Positioned(
+                    top: 18,
+                    right: 21,
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: const BoxDecoration(
+                        color: AppColors.warning,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.location_on_rounded,
+                        color: Colors.white,
+                        size: 15,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    bottom: 5,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black54,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Text(
+                        'Origen cerca',
+                        style: TextStyle(color: Colors.white, fontSize: 10),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

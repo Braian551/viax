@@ -19,6 +19,7 @@ class RequestActionPanel extends StatefulWidget {
     required this.onReject,
     required this.onTimeout,
     required this.isDark,
+    this.onLayoutChanged,
   });
 
   final TripRequestView request;
@@ -28,6 +29,7 @@ class RequestActionPanel extends StatefulWidget {
   final VoidCallback onReject;
   final VoidCallback onTimeout;
   final bool isDark;
+  final VoidCallback? onLayoutChanged;
 
   @override
   State<RequestActionPanel> createState() => _RequestActionPanelState();
@@ -45,14 +47,14 @@ class _RequestActionPanelState extends State<RequestActionPanel>
   late AnimationController _pulseController;
   late Animation<double> _pulseAnimation;
 
-  bool _panelExpanded = false;
-  bool _panelCollapsed = false;
+  // La vista compacta deja espacio al mapa desde que llega la solicitud.
+  bool _panelCollapsed = true;
   double _dragStartPosition = 0;
   double _currentDragOffset = 0;
   static const double _maxDragOffset = 100;
   static const double _collapsedOffset = 350; // Oculta la mayor parte del panel
   static const double _minOpacity = 0.85;
-  // Para el indicador de drag
+  // Estado del gesto de arrastre
   bool _isDragging = false;
 
   @override
@@ -202,7 +204,7 @@ class _RequestActionPanelState extends State<RequestActionPanel>
                   },
                   onVerticalDragUpdate: (details) {
                     setState(() {
-                      // Permitir drag más amplio
+                      // Permite arrastrar el panel antes de ajustar su posición.
                       _currentDragOffset =
                           (details.localPosition.dy - _dragStartPosition).clamp(
                             -_maxDragOffset,
@@ -211,52 +213,23 @@ class _RequestActionPanelState extends State<RequestActionPanel>
                     });
                   },
                   onVerticalDragEnd: (details) {
-                    final v = details.primaryVelocity;
-                    setState(() => _isDragging = false);
-                    if (v != null) {
-                      if (v < -400 || _currentDragOffset < -60) {
-                        // Deslizar hacia arriba - expandir
-                        setState(() {
-                          _panelExpanded = true;
-                          _panelCollapsed = false;
-                          _currentDragOffset = 0;
-                        });
-                      } else if (v > 400 || _currentDragOffset > 100) {
-                        // Deslizar hacia abajo - colapsar
-                        setState(() {
-                          _panelExpanded = false;
-                          _panelCollapsed = true;
-                          _currentDragOffset = 0; // Fix: Offset 0 para mostrar la info compacta
-                        });
-                      } else {
-                        // Regresar a estado normal
-                        setState(() {
-                          _currentDragOffset = _panelCollapsed ? 0 : 0;
-                        });
-                      }
-                    } else {
-                      setState(
-                        () => _currentDragOffset = _panelCollapsed ? 0 : 0,
-                      );
+                    final velocity = details.primaryVelocity ?? 0;
+                    final offset = _currentDragOffset;
+                    setState(() {
+                      _isDragging = false;
+                      _currentDragOffset = 0;
+                    });
+                    if (velocity < -400 || offset < -60) {
+                      _setPanelCollapsed(false);
+                    } else if (velocity > 400 || offset > 100) {
+                      _setPanelCollapsed(true);
                     }
                   },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 240),
                     curve: Curves.easeOutCubic,
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: isDark
-                            ? [
-                                AppColors.darkCard.withValues(alpha: 0.85),
-                                AppColors.darkCard.withValues(alpha: 0.98),
-                              ]
-                            : [
-                                Colors.white.withValues(alpha: 0.85),
-                                Colors.white.withValues(alpha: 0.98),
-                              ],
-                      ),
+                      color: isDark ? AppColors.darkCard : Colors.white,
                       borderRadius: const BorderRadius.vertical(
                         top: Radius.circular(36),
                       ),
@@ -295,7 +268,7 @@ class _RequestActionPanelState extends State<RequestActionPanel>
                               opacity: 1,
                               child: Column(
                                 children: [
-                                  // Mostrar precio solo si está expandido o parcialmente visible
+                                  // La tarjeta detallada se muestra al expandir el panel.
                                   if (!_panelCollapsed)
                                     _buildPriceCard(
                                       isDark,
@@ -310,25 +283,23 @@ class _RequestActionPanelState extends State<RequestActionPanel>
                                       etaMinutos,
                                     ),
 
-                                  const SizedBox(height: 18),
                                   if (!_panelCollapsed) ...[
-                                    _buildRouteSummary(isDark),
                                     const SizedBox(height: 18),
+                                    _buildRouteSummary(isDark),
+                                    Align(
+                                      alignment: Alignment.centerRight,
+                                      child: TextButton(
+                                        onPressed: () => _setPanelCollapsed(true),
+                                        child: const Text('Ver menos'),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
                                     _buildActions(isDark),
                                   ],
                                 ],
                               ),
                             ),
-                            AnimatedCrossFade(
-                              duration: const Duration(milliseconds: 300),
-                              crossFadeState: _panelExpanded
-                                  ? CrossFadeState.showSecond
-                                  : CrossFadeState.showFirst,
-                              firstChild: const SizedBox.shrink(),
-                              secondChild: Column(
-                                children: const [SizedBox(height: 32)],
-                              ),
-                            ),
+
                           ],
                         ),
                       ),
@@ -360,12 +331,7 @@ class _RequestActionPanelState extends State<RequestActionPanel>
               height: 52,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: RadialGradient(
-                  colors: [
-                    timerColor.withValues(alpha: 0.15),
-                    Colors.transparent,
-                  ],
-                ),
+                color: timerColor.withValues(alpha: 0.15),
                 border: Border.all(
                   color: timerColor.withValues(alpha: 0.4),
                   width: 2,
@@ -419,19 +385,7 @@ class _RequestActionPanelState extends State<RequestActionPanel>
               width: 45,
               height: 5,
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: isDark
-                      ? [
-                          Colors.white.withValues(alpha: 0.2),
-                          Colors.white.withValues(alpha: 0.4),
-                          Colors.white.withValues(alpha: 0.2),
-                        ]
-                      : [
-                          Colors.grey.withValues(alpha: 0.3),
-                          Colors.grey.withValues(alpha: 0.5),
-                          Colors.grey.withValues(alpha: 0.3),
-                        ],
-                ),
+                color: isDark ? Colors.white24 : Colors.grey.shade300,
                 borderRadius: BorderRadius.circular(3),
               ),
             ),
@@ -441,12 +395,7 @@ class _RequestActionPanelState extends State<RequestActionPanel>
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [
-                AppColors.primary.withValues(alpha: 0.25),
-                AppColors.primary.withValues(alpha: 0.15),
-              ],
-            ),
+            color: const Color(0xFFE3F2FD),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(
               color: AppColors.primary.withValues(alpha: 0.4),
@@ -564,16 +513,7 @@ class _RequestActionPanelState extends State<RequestActionPanel>
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            AppColors.primary.withValues(alpha: 0.18),
-            AppColors.blue700.withValues(alpha: 0.12),
-            AppColors.primary.withValues(alpha: 0.08),
-          ],
-          stops: const [0.0, 0.5, 1.0],
-        ),
+        color: isDark ? AppColors.darkCard : const Color(0xFFE3F2FD),
         borderRadius: BorderRadius.circular(24),
         border: Border.all(
           color: AppColors.primary.withValues(alpha: 0.35),
@@ -638,13 +578,7 @@ class _RequestActionPanelState extends State<RequestActionPanel>
           Container(
             height: 1,
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  Colors.transparent,
-                  AppColors.primary.withValues(alpha: 0.3),
-                  Colors.transparent,
-                ],
-              ),
+              color: AppColors.primary.withValues(alpha: 0.3),
             ),
           ),
           const SizedBox(height: 14),
@@ -755,13 +689,7 @@ class _RequestActionPanelState extends State<RequestActionPanel>
           width: 60,
           height: 60,
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: isDark
-                  ? [const Color(0xFF3A3A3A), const Color(0xFF2A2A2A)]
-                  : [Colors.grey[200]!, Colors.grey[300]!],
-            ),
+            color: isDark ? const Color(0xFF3A3A3A) : Colors.grey.shade200,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(
               color: isDark
@@ -806,11 +734,7 @@ class _RequestActionPanelState extends State<RequestActionPanel>
             child: Container(
               height: 60,
               decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [AppColors.primary, AppColors.blue700],
-                ),
+                color: AppColors.primary,
                 borderRadius: BorderRadius.circular(18),
                 boxShadow: [
                   BoxShadow(
@@ -967,18 +891,21 @@ class _RequestActionPanelState extends State<RequestActionPanel>
   }
 
   /// Método para expandir el panel cuando está colapsado
-  void _expandPanel() {
+  void _setPanelCollapsed(bool collapsed) {
+    if (_panelCollapsed == collapsed) return;
     setState(() {
-      _panelExpanded = false;
-      _panelCollapsed = false;
+      _panelCollapsed = collapsed;
       _currentDragOffset = 0;
     });
+    widget.onLayoutChanged?.call();
   }
+
+  void _expandPanel() => _setPanelCollapsed(false);
 
   Widget _buildCompactInfo(bool isDark, double distancia, int eta) {
     return Column(
       children: [
-        // Info compacta con precio y tiempo - TOCABLE para expandir
+        // La fila compacta permite abrir los detalles del viaje.
         GestureDetector(
           onTap: _expandPanel,
           child: Container(
@@ -1009,7 +936,7 @@ class _RequestActionPanelState extends State<RequestActionPanel>
                 Container(
                   height: 20,
                   width: 1,
-                  color: Colors.grey.withOpacity(0.3),
+                  color: Colors.grey.withValues(alpha: 0.3),
                 ),
                 _infoChip(
                   icon: Icons.navigation_rounded,
@@ -1035,7 +962,7 @@ class _RequestActionPanelState extends State<RequestActionPanel>
           ),
         ),
         const SizedBox(height: 14),
-        // Botones de acción siempre visibles
+        // Las acciones permanecen visibles en la vista compacta.
         _buildActions(isDark),
       ],
     );

@@ -8,6 +8,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../../global/services/mapbox_service.dart';
+import '../../../../global/services/route_preview_cache.dart';
 import '../../../../global/services/sound_service.dart';
 import '../../../../theme/app_colors.dart';
 import '../../services/trip_request_search_service.dart';
@@ -52,6 +53,8 @@ class _ConductorSearchingPassengersScreenState
   bool _requestProcessed = false;
   bool _isFetchingRoute = false;
   bool _preloadAttempted = false;
+  bool _routeUnavailable = false;
+  int _panelRevision = 0;
 
   @override
   void initState() {
@@ -84,7 +87,6 @@ class _ConductorSearchingPassengersScreenState
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
         _showError('Por favor activa el GPS en tu dispositivo');
-        _fallbackLocation();
         return;
       }
 
@@ -96,7 +98,6 @@ class _ConductorSearchingPassengersScreenState
       if (permission == LocationPermission.deniedForever ||
           permission == LocationPermission.denied) {
         _showError('Permisos de ubicación denegados. Habilítalos en configuración.');
-        _fallbackLocation();
         return;
       }
 
@@ -125,8 +126,7 @@ class _ConductorSearchingPassengersScreenState
         );
       });
     } catch (e) {
-      _showError('Error obteniendo ubicación. Usando ubicación de prueba.');
-      _fallbackLocation();
+      _showError('No se pudo obtener tu ubicación. Revisa el GPS.');
     }
   }
 
@@ -139,15 +139,13 @@ class _ConductorSearchingPassengersScreenState
     _fetchRouteToClient();
   }
 
-  void _fallbackLocation() {
-    if (!mounted) return;
-    setState(() {
-      _currentLocation = const LatLng(4.6097, -74.0817);
-    });
-  }
-
   Future<void> _fetchRouteToClient() async {
-    if (_isFetchingRoute || _routeToClient != null || _selectedRequest == null) return;
+    if (_isFetchingRoute ||
+        _routeToClient != null ||
+        _routeUnavailable ||
+        _selectedRequest == null) {
+      return;
+    }
     final preload = !_preloadAttempted ? widget.preloadedRouteFuture : null;
     if (preload == null && _currentLocation == null) return;
 
@@ -160,7 +158,7 @@ class _ConductorSearchingPassengersScreenState
         try {
           cachedRoute = await preload;
         } catch (_) {
-          // Si falla la precarga se solicita la ruta desde la ubicación actual.
+          // Si falla la precarga se intenta la consulta de respaldo.
         }
         if (!mounted || _selectedRequest == null) return;
         if (cachedRoute != null && cachedRoute.geometry.length > 1) {
@@ -169,19 +167,33 @@ class _ConductorSearchingPassengersScreenState
         }
       }
       if (_currentLocation == null || _selectedRequest == null) return;
-      final route = await MapboxService.getRoute(
-        waypoints: [
-          _currentLocation!,
-          _selectedRequest!.origen,
-        ],
+      // Comparte la consulta de ruta y usa el respaldo disponible si falla la precarga.
+      final route = await RoutePreviewCache.instance.getOrFetchRoute(
+        waypoints: [_currentLocation!, _selectedRequest!.origen],
       );
       if (!mounted || _selectedRequest == null) return;
-      setState(() => _routeToClient = route);
+      setState(() {
+        _routeToClient = route != null && route.geometry.length > 1 ? route : null;
+        _routeUnavailable = _routeToClient == null;
+      });
     } catch (e) {
       debugPrint('Error obteniendo ruta al cliente: $e');
+      if (mounted && _selectedRequest != null) {
+        setState(() => _routeUnavailable = true);
+      }
     } finally {
       _isFetchingRoute = false;
     }
+  }
+
+  void _retryRoute() {
+    if (_isFetchingRoute) return;
+    setState(() => _routeUnavailable = false);
+    _fetchRouteToClient();
+  }
+
+  void _onPanelLayoutChanged() {
+    if (mounted) setState(() => _panelRevision++);
   }
 
   double _mapPanelHeight() {
@@ -358,6 +370,9 @@ class _ConductorSearchingPassengersScreenState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final showRouteStatus = _selectedRequest != null &&
+        _currentLocation != null &&
+        _routeToClient == null;
 
     return Scaffold(
       backgroundColor: isDark ? AppColors.darkBackground : AppColors.lightBackground,
@@ -372,11 +387,41 @@ class _ConductorSearchingPassengersScreenState
             routeToClient: _routeToClient,
             isDark: isDark,
             bottomInset: _mapPanelHeight,
-            topInset: MediaQuery.paddingOf(context).top + kToolbarHeight + 16,
+            topInset: MediaQuery.paddingOf(context).top +
+                kToolbarHeight + (showRouteStatus ? 64 : 16),
+            panelRevision: _panelRevision,
+            routeUnavailable: _routeUnavailable,
           ),
+          if (showRouteStatus)
+            Positioned(
+              top: MediaQuery.paddingOf(context).top + kToolbarHeight + 6,
+              left: 16,
+              right: 16,
+              child: Material(
+                color: isDark ? AppColors.darkCard : Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                elevation: 2,
+                child: Row(
+                  children: [
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        _routeUnavailable
+                            ? 'Ruta no disponible · Línea recta'
+                            : 'Calculando ruta · Línea recta',
+                        style: TextStyle(color: isDark ? Colors.white : Colors.black87, fontSize: 12),
+                      ),
+                    ),
+                    if (_routeUnavailable)
+                      TextButton(onPressed: _retryRoute, child: const Text('Reintentar')),
+                  ],
+                ),
+              ),
+            ),
           if (_selectedRequest != null)
             RequestActionPanel(
               key: _requestPanelKey,
+              onLayoutChanged: _onPanelLayoutChanged,
               request: _selectedRequest!,
               routeToClient: _routeToClient,
               currentLocation: _currentLocation,

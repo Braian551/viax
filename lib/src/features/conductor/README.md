@@ -377,3 +377,9 @@ El encabezado muestra el tipo de vehículo registrado y su ícono. La opción de
 menú utiliza el mismo ícono y nombre. Al inicializarse se consultan los datos
 del conductor para completar el tipo aunque la sesión ya incluya una foto.
 Si no hay un tipo registrado, el encabezado indica que está sin asignar.
+
+El mapa ajusta su encuadre cuando la ruta está lista y cuando cambia la altura
+del panel. La solicitud abre con el panel compacto y permite consultar los
+detalles. Si no se obtiene la ruta, se indica la línea recta aproximada y se
+ofrece reintentar. Los marcadores cercanos se agrupan visualmente para mantener
+visible el origen.
