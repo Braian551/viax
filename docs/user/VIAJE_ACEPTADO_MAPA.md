@@ -6,3 +6,4 @@ La vista del cliente muestra el estado del viaje, el punto de encuentro y los da
 - El azul VIAX identifica las acciones y los datos de ubicación. El verde identifica el estado de llegada y el punto de encuentro.
 - El panel agrupa el vehículo y las estimaciones de llegada y distancia. Las acciones de llamada y chat conservan sus funciones.
 - En pantallas estrechas o con texto ampliado, las filas se adaptan para mantener la información legible.
+- El indicador de orientación del cliente recupera su cono azul degradado para mostrar el rumbo sobre el mapa.

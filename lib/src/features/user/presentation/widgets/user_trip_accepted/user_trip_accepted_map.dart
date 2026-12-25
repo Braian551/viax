@@ -197,7 +197,7 @@ class _ClientMarker extends StatelessWidget {
           child: Stack(
             alignment: Alignment.center,
             children: [
-              // La orientación se distingue con una superficie azul sólida.
+              // El cono se desvanece para indicar hacia dónde mira el cliente.
               Positioned(
                 top: 0,
                 child: Transform.rotate(
@@ -205,10 +205,20 @@ class _ClientMarker extends StatelessWidget {
                   alignment: Alignment.bottomCenter,
                   child: ClipPath(
                     clipper: _BeamClipper(),
-                    child: const SizedBox(
-                      width: 38,
-                      height: 26,
-                      child: ColoredBox(color: Color(0xFFBBDEFB)),
+                    child: Container(
+                      width: 50,
+                      height: 35,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.bottomCenter,
+                          end: Alignment.topCenter,
+                          colors: [
+                            AppColors.primary.withValues(alpha: 0.5),
+                            AppColors.primary.withValues(alpha: 0.15),
+                            AppColors.primary.withValues(alpha: 0.0),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
