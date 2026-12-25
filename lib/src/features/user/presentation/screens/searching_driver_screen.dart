@@ -782,7 +782,12 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       case SearchFlowState.searchingDriver:
         return state.noDriverTerminal
             ? const _StaticStatusIcon(icon: Icons.search_off_rounded, color: AppColors.primary)
-            : MatchingActivityIndicator(candidates: state.experience?.viewersCount);
+            : MatchingActivityIndicator(
+                candidates: state.experience?.viewersCount,
+                photo: state.experience?.activeViewers == 1
+                    ? state.experience?.matchingDriverPhoto
+                    : null,
+              );
     }
   }
 

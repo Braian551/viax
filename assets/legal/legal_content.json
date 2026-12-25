@@ -518,7 +518,7 @@
     "privacy": {
       "title": "Política de Privacidad - Conductor",
       "intro": "Esta política detalla cómo tratamos la información personal y de ubicación de los conductores registrados en la plataforma Viax.",
-      "meta": "Última actualización: 24 de diciembre de 2026",
+      "meta": "Última actualización: 25 de diciembre de 2026",
       "sections": [
         {
           "id": "company_identification",
@@ -540,6 +540,7 @@
           "bullets": [
             "VIAX TECHNOLOGY S.A.S., identificada con NIT 902040253-1, es el Responsable del Tratamiento de los datos personales recolectados a través de la aplicación y el sitio web.",
             "Utilizamos tus datos únicamente con tu consentimiento previo y para las finalidades necesarias para la prestación del servicio.",
+            "Foto durante la búsqueda: si lo autorizas en tu perfil, mostraremos tu foto al pasajero mientras revisas su solicitud. Puedes retirar esta autorización desde tu perfil en cualquier momento.",
             "La conservación de datos se limita al período estrictamente necesario según la finalidad del tratamiento o el plazo exigido por la normativa vigente."
           ]
         },
@@ -719,7 +720,7 @@
           ]
         }
       ],
-      "version": "v1.1.1-2026-04-20"
+      "version": "v1.1.2-2026-12-25"
     }
   },
   "empresa": {

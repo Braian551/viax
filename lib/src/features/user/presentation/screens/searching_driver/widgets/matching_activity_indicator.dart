@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:viax/src/global/services/auth/user_service.dart';
 
 /// Las animaciones decorativas respetan ambas opciones de movimiento reducido.
 bool matchingReduceMotion(BuildContext context) =>
@@ -28,8 +29,9 @@ Widget _matchingTransition(Widget child, Animation<double> animation) {
 /// Avatares anónimos de conductores que abrieron la tarjeta.
 class MatchingActivityIndicator extends StatefulWidget {
   final int? candidates;
+  final String? photo;
 
-  const MatchingActivityIndicator({super.key, this.candidates});
+  const MatchingActivityIndicator({super.key, this.candidates, this.photo});
 
   @override
   State<MatchingActivityIndicator> createState() =>
@@ -122,7 +124,7 @@ class _MatchingActivityIndicatorState extends State<MatchingActivityIndicator>
                               transitionBuilder: _matchingTransition,
                               child: i < visible
                                   ? Container(
-                                      key: ValueKey('avatar-$i'),
+                                      key: ValueKey('avatar-$i-${i == 0 ? widget.photo : null}'),
                                       width: 40,
                                       height: 40,
                                       decoration: BoxDecoration(
@@ -133,10 +135,23 @@ class _MatchingActivityIndicatorState extends State<MatchingActivityIndicator>
                                           width: 2,
                                         ),
                                       ),
-                                      child: Icon(
-                                        Icons.person_rounded,
-                                        color: colors.onPrimaryContainer,
-                                        size: 22,
+                                      padding: const EdgeInsets.all(2),
+                                      child: ClipOval(
+                                        child: i == 0 && widget.photo != null
+                                            ? Image.network(
+                                                UserService.getR2ImageUrl(widget.photo),
+                                                fit: BoxFit.cover,
+                                                errorBuilder: (context, error, stack) => Icon(
+                                                  Icons.person_rounded,
+                                                  color: colors.onPrimaryContainer,
+                                                  size: 22,
+                                                ),
+                                              )
+                                            : Icon(
+                                                Icons.person_rounded,
+                                                color: colors.onPrimaryContainer,
+                                                size: 22,
+                                              ),
                                       ),
                                     )
                                   : SizedBox(

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 /// Resumen agregado de la búsqueda confirmado por el servidor.
 @immutable
 class SearchExperience {
+  final String? matchingDriverPhoto;
   final bool authorizationRequired;
   final int version;
   final int round;
@@ -28,6 +29,7 @@ class SearchExperience {
   final int expiresAt;
 
   const SearchExperience({
+    this.matchingDriverPhoto,
     this.authorizationRequired = false,
     required this.version,
     required this.round,
@@ -64,6 +66,10 @@ class SearchExperience {
     if (version == null || start == null || end == null) return null;
     final serverTime = integer(value['server_time']);
     return SearchExperience(
+      matchingDriverPhoto: value['matching_driver_photo'] is String &&
+              (value['matching_driver_photo'] as String).trim().isNotEmpty
+          ? (value['matching_driver_photo'] as String).trim()
+          : null,
       authorizationRequired: value['authorization_required'] == true,
       version: version,
       round: integer(value['round']) ?? 0,
@@ -98,5 +104,5 @@ class SearchExperience {
   String get fingerprint =>
       '$version|$phase|$candidateCount|$offersSent|$offersViewed|$viewersCount|$activeViewers|'
       '$activeOffers|$rejectedOffers|$expiredOffers|$lastOutcomeAt|$estimatedAssignmentAt|'
-      '$estimationConfidence|$priorityLevel|$nextEscalationAt|$authorizationRequired|$radiusKm';
+      '$estimationConfidence|$priorityLevel|$nextEscalationAt|$authorizationRequired|$radiusKm|$matchingDriverPhoto';
 }

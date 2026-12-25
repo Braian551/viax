@@ -13,6 +13,7 @@ import 'package:viax/src/routes/route_names.dart';
 import '../../../profile/presentation/screens/edit_profile_screen.dart';
 import 'package:viax/src/features/company/presentation/widgets/company_logo.dart';
 import 'package:viax/src/core/utils/colombian_plate_utils.dart';
+import '../widgets/search_photo_consent_tile.dart';
 
 class ConductorProfileScreen extends StatefulWidget {
   final int conductorId;
@@ -136,6 +137,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
                       else
                         _buildVerificationContent(profile, isDark),
 
+                      const SearchPhotoConsentTile(),
                       const SizedBox(height: 24),
                     ],
                   ),
