@@ -64,6 +64,7 @@ class MapboxService {
           '[RoutePreview] cache_hit=direct ms=${stopwatch.elapsedMilliseconds} points=${directHit.route.geometry.length}',
         );
         _rememberRouteContext(cacheKey, waypoints);
+        _logTraffic(profile, steps, 'cache', directHit.route);
         return directHit.route;
       }
 
@@ -81,6 +82,7 @@ class MapboxService {
             '[RoutePreview] cache_hit=movement_threshold threshold_m=$_routeReuseThresholdMeters ms=${stopwatch.elapsedMilliseconds} points=${nearbyEntry.route.geometry.length}',
           );
           _rememberRouteContext(_lastRouteCacheKey!, waypoints);
+          _logTraffic(profile, steps, 'cache', nearbyEntry.route);
           return nearbyEntry.route;
         }
       }
@@ -117,7 +119,7 @@ class MapboxService {
         );
         if (rawRoute == null) {
           debugPrint(
-            '[RoutePreview] api_empty ms=${stopwatch.elapsedMilliseconds}',
+            '[RoutePreview] api_empty profile=$profile status=${result.statusCode} ms=${stopwatch.elapsedMilliseconds}',
           );
           return null;
         }
@@ -132,24 +134,62 @@ class MapboxService {
           '[RoutePreview] cache_miss source=mapbox duration_ms=${stopwatch.elapsedMilliseconds} polyline_points=${rawRoute.geometry.length}',
         );
 
+        _logTraffic(profile, steps, 'api', rawRoute,
+            response: result.json, status: result.statusCode);
         return rawRoute;
       } else {
         debugPrint(
-          '[RoutePreview] api_error ms=${stopwatch.elapsedMilliseconds} reason=${result.error?.userMessage}',
+          '[RoutePreview] api_error profile=$profile status=${result.statusCode} ms=${stopwatch.elapsedMilliseconds}',
         );
-        print('Error en Mapbox Directions: ${result.error?.userMessage}');
       }
 
       return null;
     } catch (e) {
       debugPrint(
-        '[RoutePreview] exception ms=${stopwatch.elapsedMilliseconds} error=$e',
+        '[RoutePreview] exception profile=$profile ms=${stopwatch.elapsedMilliseconds} type=${e.runtimeType}',
       );
-      print('Error obteniendo ruta de Mapbox: $e');
       return null;
     } finally {
       stopwatch.stop();
     }
+  }
+
+  // Diagnóstico de tráfico sin coordenadas, URL ni credenciales.
+  static void _logTraffic(
+    String profile,
+    bool steps,
+    String source,
+    MapboxRoute route, {
+    Map<String, dynamic>? response,
+    int? status,
+  }) {
+    if (!kDebugMode || (!steps && profile != 'driving-traffic')) return;
+    final counts = <String, int>{};
+    for (final category in route.congestion ?? const <String>[]) {
+      final key = const {'low', 'moderate', 'heavy', 'severe'}.contains(category)
+          ? category : 'unknown';
+      counts.update(key, (count) => count + 1, ifAbsent: () => 1);
+    }
+    int? rawCount;
+    final routes = response?['routes'];
+    if (routes is List && routes.isNotEmpty && routes.first is Map) {
+      final legs = (routes.first as Map)['legs'];
+      if (legs is List) {
+        rawCount = 0;
+        for (final leg in legs.whereType<Map>()) {
+          final annotation = leg['annotation'];
+          final congestion = annotation is Map ? annotation['congestion'] : null;
+          if (congestion is List) rawCount = rawCount! + congestion.length;
+        }
+      }
+    }
+    debugPrint(
+      '[MapboxTraffic] profile=$profile source=$source status=$status '
+      'segments=${route.geometry.length > 1 ? route.geometry.length - 1 : 0} '
+      'raw=$rawCount parsed=${route.congestion?.length ?? 0} '
+      'numeric=${route.congestionNumeric?.where((v) => v != null).length ?? 0} '
+      'categories=$counts',
+    );
   }
 
   static void _rememberRouteContext(String key, List<LatLng> waypoints) {

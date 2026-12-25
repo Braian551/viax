@@ -42,6 +42,12 @@ Mapbox publica cobertura de tráfico para Colombia. Esa cobertura no garantiza c
 
 La validación debe incluir calles estrechas, avenidas, pendientes, glorietas y autopistas. Cuando faltan carriles, límites o nombres fiables se ocultan. La categoría `unknown` no confirma circulación normal.
 
+## Diagnóstico de tráfico
+
+En modo de depuración, `[MapboxTraffic]` indica el perfil solicitado, si la respuesta vino de la API o de caché, el estado HTTP cuando corresponde, el número de segmentos y las categorías recibidas. `raw` cuenta las anotaciones originales y `parsed` las aceptadas por la app. Si difieren, las anotaciones no coinciden con la geometría y se omiten. El perfil `driving` de respaldo no proporciona congestión. El registro no incluye coordenadas ni credenciales.
+
+El 25 de diciembre de 2026 se consultaron dos rutas públicas de prueba en Medellín. Ambas respondieron HTTP 200 con anotaciones. Una devolvió 218 segmentos `low` y 34 `unknown`. La otra devolvió 291 `low` y 67 `unknown`. Ninguna devolvió `moderate`, `heavy` o `severe`. Estas consultas no corresponden necesariamente al viaje de la captura. Para comprobar ese viaje, revisar `[MapboxTraffic]` al calcular su ruta. El azul de `unknown` no confirma que la vía esté libre.
+
 ## Proveedores y condiciones
 
 Mapbox Maps y Directions comparten la geometría de navegación. Google Places (New) se utiliza en la búsqueda existente. El servidor solicita campos concretos para predicciones y detalles y recibe el token de sesión del cliente. Google Routes se utiliza en servicios de estimación del backend con máscaras de campos de duración y distancia. La navegación del conductor no dibuja geometría de Google sobre Mapbox.
