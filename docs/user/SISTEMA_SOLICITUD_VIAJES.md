@@ -297,6 +297,6 @@ La etiqueta de tarifa y los iconos del resumen usan el azul de marca. Las etique
 ### Espacio en la cabecera de búsqueda
 
 La flecha para salir y la insignia de duración y distancia mantienen una
-separación de 12 píxeles lógicos. En pantallas estrechas se libera espacio
+separación mínima de 32 píxeles lógicos. En pantallas estrechas se libera espacio
 lateral y las métricas pueden ocupar dos líneas. En anchos muy pequeños,
 la insignia se coloca debajo de la flecha.

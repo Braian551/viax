@@ -1145,18 +1145,20 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
 
                               // Reservar espacio a ambos lados centra la insignia
                               // cuando cabe. En pantallas estrechas se libera el lado derecho.
+                              const buttonPillGap = 32.0;
+                              const backButtonWidth = 48.0;
                               final centered =
-                                  constraints.maxWidth >= 340 &&
+                                  constraints.maxWidth >= 380 &&
                                   MediaQuery.textScalerOf(context).scale(14) <=
                                       18;
-                              if (constraints.maxWidth < 260) {
+                              if (constraints.maxWidth < 280) {
                                 return Column(
                                   children: [
                                     Align(
                                       alignment: Alignment.centerLeft,
                                       child: backButton,
                                     ),
-                                    const SizedBox(height: 12),
+                                    const SizedBox(height: buttonPillGap),
                                     routePill,
                                   ],
                                 );
@@ -1164,9 +1166,12 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                               return Row(
                                 children: [
                                   backButton,
-                                  const SizedBox(width: 12),
+                                  const SizedBox(width: buttonPillGap),
                                   Expanded(child: Center(child: routePill)),
-                                  if (centered) const SizedBox(width: 60),
+                                  if (centered)
+                                    const SizedBox(
+                                      width: backButtonWidth + buttonPillGap,
+                                    ),
                                 ],
                               );
                             },
