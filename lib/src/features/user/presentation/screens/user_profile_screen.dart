@@ -355,18 +355,21 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16),
                                 ),
-                                backgroundColor: AppColors.error.withValues(alpha: 0.1),
+                                backgroundColor: Colors.red.shade700,
                               ),
                               child: _isLoggingOut
                                   ? const SizedBox(
                                       height: 20,
                                       width: 20,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
                                     )
                                   : Text(
                                       'Cerrar Sesión',
                                       style: TextStyle(
-                                        color: AppColors.error,
+                                        color: Colors.white,
                                         fontSize: 16,
                                         fontWeight: FontWeight.w600,
                                       ),

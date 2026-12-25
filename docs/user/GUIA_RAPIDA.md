@@ -80,6 +80,7 @@ Verifica:
 - ✏️ Editar información personal
 - 📊 Ver tus estadísticas (viajes, rating)
 - 🎯 Acceder a todas las secciones
+- Cerrar sesión con el botón rojo de texto blanco al final del perfil
 
 ---
 
