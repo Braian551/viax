@@ -75,8 +75,14 @@ class ConductorActiveTripScreen extends StatefulWidget {
 }
 
 class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final ActiveTripController _controller;
+  late final AnimationController _drivingTransition;
+  late final CurvedAnimation _drivingCurve;
+  bool _drivingMode = false;
+  double _normalPanelExtent = 0.38;
+  double _mapHeight = 0;
+  double _bottomInset = 0;
   static const double _pickupAutoArrivalMeters = 60.0;
   static const Duration _pickupAutoArrivalCooldown = Duration(seconds: 12);
 
@@ -138,6 +144,15 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   @override
   void initState() {
     super.initState();
+    _drivingTransition = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 300),
+    );
+    _drivingCurve = CurvedAnimation(
+      parent: _drivingTransition,
+      curve: Curves.easeInOutCubic,
+    );
+    _drivingTransition.addListener(_syncDrivingFraming);
     _mapOwnerKey =
         'conductor_trip_map_${widget.solicitudId ?? widget.viajeId ?? widget.conductorId}';
     WidgetsBinding.instance.addObserver(this);
@@ -749,6 +764,9 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     _stopPendingFinishRetry();
     _stopPendingCancelRetry();
     GlobalMapHolder.invalidate(ownerKey: _mapOwnerKey);
+    _drivingTransition.removeListener(_syncDrivingFraming);
+    _drivingCurve.dispose();
+    _drivingTransition.dispose();
     _controller.dispose();
     // Limpiar suscripciones WebSocket
     _tripWsStreamSub?.cancel();
@@ -1583,13 +1601,15 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         backgroundColor: isDark ? const Color(0xFF0A0A0A) : Colors.grey[100],
         body: LayoutBuilder(builder: (context, constraints) {
           final mapHeight = constraints.maxHeight;
+          _mapHeight = mapHeight;
+          _bottomInset = MediaQuery.paddingOf(context).bottom;
           _controller.updateViewportHeight(mapHeight, MediaQuery.viewPaddingOf(context).bottom);
           return Stack(
           children: [
             // Mapa
             Positioned.fill(child: _buildMap(isDark)),
 
-            // Los controles quedan fuera del borde inferior reservado para Mapbox.
+            // La vista de conducción conserva el interruptor y la acción del viaje.
             Positioned(
               top: statusBarHeight + 8,
               left: 12,
@@ -1598,24 +1618,67 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildTopControls(isDark),
-                  const SizedBox(height: 12),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: _buildNavigationCard(isDark),
+                  SizeTransition(
+                    sizeFactor: ReverseAnimation(_drivingCurve),
+                    axisAlignment: -1,
+                    child: FadeTransition(
+                      opacity: ReverseAnimation(_drivingCurve),
+                      child: IgnorePointer(
+                        ignoring: _drivingMode,
+                        child: ExcludeSemantics(
+                          excluding: _drivingMode,
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildTopControls(isDark),
+                              const SizedBox(height: 12),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                child: _buildNavigationCard(isDark),
+                              ),
+                              const SizedBox(height: 12),
+                              Row(
+                                children: [
+                                  SpeedIndicator(
+                                    currentSpeed: _controller.currentSpeed,
+                                    isDark: isDark,
+                                  ),
+                                  const Spacer(),
+                                  _buildMapControls(isDark),
+                                ],
+                              ),
+                              if (_statusMessage != null) ...[
+                                const SizedBox(height: 8),
+                                _buildStatusMessage(),
+                              ],
+                              const SizedBox(height: 10),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      SpeedIndicator(currentSpeed: _controller.currentSpeed, isDark: isDark),
-                      const Spacer(),
-                      _buildMapControls(isDark),
-                    ],
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Tooltip(
+                      message: _drivingMode
+                          ? 'Mostrar controles'
+                          : 'Activar modo de conducción',
+                      child: Semantics(
+                        toggled: _drivingMode,
+                        child: FloatingButton(
+                          icon: _drivingMode
+                              ? Icons.visibility_rounded
+                              : Icons.drive_eta_rounded,
+                          onTap: _toggleDrivingMode,
+                          isDark: isDark,
+                          isActive: _drivingMode,
+                          accentWhenInactive: true,
+                        ),
+                      ),
+                    ),
                   ),
-                  if (_statusMessage != null) ...[
-                    const SizedBox(height: 8),
-                    _buildStatusMessage(),
-                  ],
                   if (_controller.error != null) ...[
                     const SizedBox(height: 8),
                     ErrorBanner(
@@ -1635,8 +1698,50 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
               ),
             ),
 
-            // Panel inferior
-            _buildBottomPanel(isDark),
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: _drivingMode,
+                child: ExcludeSemantics(
+                  excluding: _drivingMode,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: Offset.zero,
+                      end: const Offset(0, 1),
+                    ).animate(_drivingCurve),
+                    child: FadeTransition(
+                      opacity: ReverseAnimation(_drivingCurve),
+                      child: _buildBottomPanel(isDark),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                ignoring: !_drivingMode,
+                child: ExcludeSemantics(
+                  excluding: !_drivingMode,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                      begin: const Offset(0, 1),
+                      end: Offset.zero,
+                    ).animate(_drivingCurve),
+                    child: FadeTransition(
+                      opacity: _drivingCurve,
+                      child: SafeArea(
+                        top: false,
+                        left: false,
+                        right: false,
+                        child: _buildDrivingAction(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
 
             // Loading overlay
             if (_controller.loadingRoute)
@@ -1646,6 +1751,44 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
           );
         }),
       ),
+    );
+  }
+
+  void _toggleDrivingMode() {
+    HapticFeedback.lightImpact();
+    setState(() => _drivingMode = !_drivingMode);
+    if (_drivingMode && !_controller.isFollowingDriver) {
+      unawaited(_controller.centerOnDriver());
+    }
+    final target = _drivingMode ? 1.0 : 0.0;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _drivingTransition.value = target;
+    } else {
+      _drivingTransition.animateTo(target, curve: Curves.linear);
+    }
+  }
+
+  void _syncDrivingFraming() {
+    if (_mapHeight <= 0) return;
+    // El mapa reserva espacio para la acción visible durante la transición.
+    final compactExtent = ((TripPrimaryActionButton.verticalExtent + _bottomInset) /
+            _mapHeight)
+        .clamp(0.0, _normalPanelExtent)
+        .toDouble();
+    final progress = _drivingCurve.value;
+    _controller.updatePanelExtent(
+      _normalPanelExtent + (compactExtent - _normalPanelExtent) * progress,
+    );
+  }
+
+  Widget _buildDrivingAction() {
+    return TripPrimaryActionButton(
+      toPickup: _controller.toPickup,
+      arrivedAtPickup: _controller.arrivedAtPickup,
+      isLoading: _isProcessingAction || _controller.loadingRoute,
+      onArrivedPickup: _onArrivedPickup,
+      onStartTrip: _onStartTrip,
+      onFinishTrip: _onFinishTrip,
     );
   }
 
@@ -1862,7 +2005,10 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
 
     return TripBottomPanel(
       onExtentChanged: (extent) {
-        _controller.updatePanelExtent(extent);
+        if (!_drivingMode && _drivingTransition.isDismissed) {
+          _normalPanelExtent = extent;
+          _controller.updatePanelExtent(extent);
+        }
       },
       isDark: isDark,
       toPickup: _controller.toPickup,

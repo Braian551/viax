@@ -11,3 +11,4 @@ export 'error_banner.dart';
 export 'loading_overlay.dart';
 export 'map_fallback.dart';
 export 'trip_bottom_panel.dart';
+export 'trip_primary_action_button.dart';

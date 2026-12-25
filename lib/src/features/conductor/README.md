@@ -176,6 +176,11 @@ está en la recogida. La acción principal permanece accesible al consultar el
 resumen y el tirador también permite ampliarlo o contraerlo. En la vista compacta, la acción queda
 justo debajo de los botones de navegación.
 
+El modo de conducción se activa con el botón situado debajo del velocímetro.
+Oculta los controles y conserva la acción principal del estado actual. El botón
+de visibilidad recupera la vista completa. La transición respeta la preferencia
+de movimiento reducido y ajusta el espacio reservado del mapa.
+
 ## Mapa del viaje activo
 
 Los controles para seguir al conductor y cambiar la vista del mapa tienen

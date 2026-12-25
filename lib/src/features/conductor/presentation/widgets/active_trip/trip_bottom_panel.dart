@@ -7,6 +7,7 @@ import 'package:viax/src/features/conductor/services/document_upload_service.dar
 import 'package:viax/src/widgets/navigation_app_icon.dart';
 
 import '../common/pulsing_dot.dart';
+import 'trip_primary_action_button.dart';
 
 /// Panel inferior deslizable para viaje activo.
 ///
@@ -661,74 +662,13 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
   }
 
   Widget _buildActionButton() {
-    // Determinar texto, acción y estilo según el estado actual
-    String buttonText;
-    VoidCallback buttonAction;
-    IconData buttonIcon;
-
-    if (widget.toPickup) {
-      // Estado 1: En camino al punto de recogida
-      buttonText = 'Llegué al punto';
-      buttonAction = widget.onArrivedPickup;
-      buttonIcon = Icons.check_circle_rounded;
-    } else if (widget.arrivedAtPickup) {
-      // Estado 2: Llegó al punto, esperando al cliente
-      buttonText = 'Comenzar viaje';
-      buttonAction = widget.onStartTrip;
-      buttonIcon = Icons.play_arrow_rounded;
-    } else {
-      // Estado 3: Viaje en curso, hacia el destino
-      buttonText = 'Finalizar viaje';
-      buttonAction = widget.onFinishTrip;
-      buttonIcon = Icons.flag_rounded;
-    }
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-      child: SizedBox(
-        width: double.infinity,
-        height: 54,
-        child: ElevatedButton(
-          onPressed: widget.isLoading
-              ? null
-              : () {
-                  HapticFeedback.mediumImpact();
-                  buttonAction();
-                },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primary,
-            foregroundColor: Colors.white,
-            disabledBackgroundColor: const Color(0xFF56616F),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            elevation: 4,
-          ),
-          child: widget.isLoading
-              ? const SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                    color: Colors.white,
-                    strokeWidth: 2.5,
-                  ),
-                )
-              : Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(buttonIcon, size: 22),
-                    const SizedBox(width: 8),
-                    Text(
-                      buttonText,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-        ),
-      ),
+    return TripPrimaryActionButton(
+      toPickup: widget.toPickup,
+      arrivedAtPickup: widget.arrivedAtPickup,
+      isLoading: widget.isLoading,
+      onArrivedPickup: widget.onArrivedPickup,
+      onStartTrip: widget.onStartTrip,
+      onFinishTrip: widget.onFinishTrip,
     );
   }
 }
