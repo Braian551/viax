@@ -13,7 +13,7 @@ description: "Guía operaciones Git de desarrollo en VIAX, incluidos repositorio
 
 ## Cierre y publicación
 
-Trabaja en `main` para móvil y reglas del repositorio principal, y en `mac` para backend. Publica en `origin/main` y `origin/mac` respectivamente. Crea otra rama solo si el usuario la solicita explícitamente. Al terminar cambios solicitados, crea un commit solo con los archivos propios y súbelo a la rama indicada, salvo instrucción contraria del usuario, según [AGENTS.md](../../../AGENTS.md). Revisa las referencias remotas antes de subir. Si el remoto incluye trabajo ajeno pendiente de publicación, no lo publiques sin verificar su alcance. Un push no autoriza despliegues.
+En macOS, trabaja exclusivamente en `main` para móvil y reglas del repositorio principal, y en `mac` para backend. Publica en `origin/main` y `origin/mac` respectivamente. Está prohibido crear o usar otras ramas de trabajo para estos componentes. Al terminar cambios solicitados, crea un commit solo con los archivos propios y súbelo a la rama indicada, salvo instrucción contraria del usuario, según [AGENTS.md](../../../AGENTS.md). Revisa las referencias remotas antes de subir. Si el remoto incluye trabajo ajeno pendiente de publicación, no lo publiques sin verificar su alcance. Un push no autoriza despliegues.
 
 En el reporte final, identifica cada publicación con estos datos:
 
@@ -24,7 +24,7 @@ En el reporte final, identifica cada publicación con estos datos:
 
 ## Integración
 
-1. Usa `main` para móvil y `mac` para backend. Si la carpeta actual tiene cambios ajenos, utiliza un árbol de trabajo sobre la rama existente. Crea otra rama solo por petición explícita del usuario.
+1. Usa exclusivamente `main` para móvil y `mac` para backend. Si la carpeta actual tiene cambios ajenos o está en otra rama, utiliza un árbol de trabajo sobre la rama existente. No crees ramas ni fuerces el cambio de rama de una carpeta activa.
 2. Actualiza referencias con `git fetch` y revisa las diferencias antes de integrar. Si el árbol tiene cambios ajenos, usa un árbol de trabajo separado sobre la rama existente cuando sea necesario.
 3. Revisa los contratos entre componentes antes de integrar cambios relacionados. Resuelve conflictos revisando ambos lados.
 4. Elimina ramas redundantes únicamente después de comprobar que sus commits están integrados y que ningún árbol de trabajo las utiliza. Conserva ramas sin integrar y las usadas por árboles de trabajo activos. Al cerrar cada tarea, compara las ramas locales y remotas con `main` o `mac` según el repositorio y aplica la limpieza autorizada en [AGENTS.md](../../../AGENTS.md). Antes de borrar una rama remota, confirma que su referencia sigue integrada y sin trabajo activo.

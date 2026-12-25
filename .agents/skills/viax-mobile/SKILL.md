@@ -27,7 +27,7 @@ Trabaja en §lib/§, §test/§, §integration_test/§ y configuración móvil re
 
 ## Git y publicación
 
-- Publica los cambios móviles en `origin/main`. Evita crear ramas adicionales para cada cambio.
+- En macOS, realiza todos los cambios móviles en `main` y publícalos en `origin/main`. Está prohibido crear o usar ramas de trabajo para móvil. Si la carpeta actual está en otra rama o tiene cambios ajenos, usa un árbol de trabajo sobre `main` existente.
 - Revisa el estado y las referencias remotas antes de confirmar y subir. Conserva los cambios ajenos y sigue [viax-git](../viax-git/SKILL.md).
 - La publicación en Git no autoriza desplegar a producción.
 

@@ -7,7 +7,7 @@ description: "Implementa o revisa el backend PHP de VIAX, sus endpoints, autenti
 
 ## Alcance
 
-Trabaja en §backend/§ y su documentación relacionada. Antes de editar, comprueba la rama §mac§ y el estado del repositorio. Respeta §backend/AGENTS.md§ y conserva cambios existentes.
+Trabaja en §backend/§ y su documentación relacionada. Antes de editar, comprueba la rama §mac§ y el estado del repositorio. Usa exclusivamente §mac§ y publica en §origin/mac§. Está prohibido crear o usar otras ramas de trabajo para backend. Respeta §backend/AGENTS.md§ y conserva cambios existentes.
 
 ## Skills compañeras
 

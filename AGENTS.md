@@ -3,10 +3,10 @@
 ## Git
 
 - Publica los cambios móviles y las reglas del repositorio principal en `origin/main`, la rama de producción del móvil. Para el backend publica únicamente en `origin/mac` de su repositorio independiente.
-- Trabaja siempre en `main` para móvil y reglas del repositorio principal, y en `mac` para backend. No crees ramas de trabajo salvo que el usuario solicite explícitamente otra rama. Si hay cambios ajenos en la carpeta actual, usa un árbol de trabajo sobre la rama existente.
+- En macOS, todos los cambios de móvil y de las reglas del repositorio principal se realizan exclusivamente en `main`. Está prohibido crear o usar ramas de trabajo para móvil. Si la carpeta actual está en otra rama o contiene cambios ajenos, usa un árbol de trabajo sobre `main` existente y conserva la carpeta actual.
 - Al terminar cada cambio solicitado, crea un commit con los archivos propios y súbelo a la rama correspondiente, salvo que el usuario indique lo contrario.
 - Revisa el estado y las referencias remotas antes de subir. Conserva los cambios ajenos y evita los pushes forzados.
-- Para `backend/`, usa la rama `mac` de su repositorio independiente.
+- Para `backend/`, usa exclusivamente la rama existente `mac` de su repositorio independiente. Está prohibido crear o usar otras ramas de trabajo para backend.
 - Publica la web en `origin/main` del repositorio independiente `sitioweb/`.
 - Subir a `main` o `mac` no autoriza un despliegue a producción.
 - Al cerrar cada tarea, revisa las ramas locales y remotas y elimina las redundantes integradas en `main` o `mac`, según el repositorio. Esta limpieza queda autorizada para ramas sin trabajo activo. Conserva las ramas con commits únicos y las usadas por árboles de trabajo activos.
