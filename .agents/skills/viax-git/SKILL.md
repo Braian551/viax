@@ -13,7 +13,7 @@ description: "Guía operaciones Git de desarrollo en VIAX, incluidos repositorio
 
 ## Cierre y publicación
 
-Usa `origin/main` para móvil y reglas del repositorio principal, y `origin/mac` para backend. No crees ramas adicionales por defecto. Al terminar cambios solicitados, crea un commit solo con los archivos propios y súbelo a la rama indicada, salvo instrucción contraria del usuario, según [AGENTS.md](../../../AGENTS.md). Revisa las referencias remotas antes de subir. Si el remoto incluye trabajo ajeno pendiente de publicación, no lo publiques sin verificar su alcance. Un push no autoriza despliegues.
+Trabaja en `main` para móvil y reglas del repositorio principal, y en `mac` para backend. Publica en `origin/main` y `origin/mac` respectivamente. Crea otra rama solo si el usuario la solicita explícitamente. Al terminar cambios solicitados, crea un commit solo con los archivos propios y súbelo a la rama indicada, salvo instrucción contraria del usuario, según [AGENTS.md](../../../AGENTS.md). Revisa las referencias remotas antes de subir. Si el remoto incluye trabajo ajeno pendiente de publicación, no lo publiques sin verificar su alcance. Un push no autoriza despliegues.
 
 En el reporte final, identifica cada publicación con estos datos:
 
@@ -24,9 +24,9 @@ En el reporte final, identifica cada publicación con estos datos:
 
 ## Integración
 
-1. Usa `main` para móvil y `mac` para backend. Crea ramas adicionales solo si el usuario lo solicita o existe una necesidad técnica explícita.
+1. Usa `main` para móvil y `mac` para backend. Si la carpeta actual tiene cambios ajenos, utiliza un árbol de trabajo sobre la rama existente. Crea otra rama solo por petición explícita del usuario.
 2. Actualiza referencias con `git fetch` y revisa las diferencias antes de integrar. Si el árbol tiene cambios ajenos, usa un árbol de trabajo separado sobre la rama existente cuando sea necesario.
 3. Revisa los contratos entre componentes antes de integrar cambios relacionados. Resuelve conflictos revisando ambos lados.
-4. Elimina ramas redundantes únicamente después de comprobar que sus commits están integrados y que ningún árbol de trabajo las utiliza. Conserva ramas sin integrar. Antes de borrar una rama remota, verifica que sea redundante y que su eliminación esté autorizada.
+4. Elimina ramas redundantes únicamente después de comprobar que sus commits están integrados y que ningún árbol de trabajo las utiliza. Conserva ramas sin integrar y las usadas por árboles de trabajo activos. Al limpiar ramas, compara con `main` o `mac` según el repositorio. Antes de borrar una rama remota, verifica que sea redundante y que su eliminación esté autorizada.
 
 En macOS y Windows el desarrollador realiza las compilaciones. Git se utiliza en desarrollo. Para producción consulta [viax-infrastructure](../viax-infrastructure/SKILL.md).

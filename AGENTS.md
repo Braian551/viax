@@ -3,7 +3,7 @@
 ## Git
 
 - Publica los cambios móviles y las reglas del repositorio principal en `origin/main`, la rama de producción del móvil. Para el backend publica únicamente en `origin/mac` de su repositorio independiente.
-- No crees ramas de trabajo por defecto. Usa las ramas indicadas y crea otra solo cuando el usuario lo solicite o exista una necesidad técnica explícita.
+- Trabaja siempre en `main` para móvil y reglas del repositorio principal, y en `mac` para backend. No crees ramas de trabajo salvo que el usuario solicite explícitamente otra rama. Si hay cambios ajenos en la carpeta actual, usa un árbol de trabajo sobre la rama existente.
 - Al terminar cada cambio solicitado, crea un commit con los archivos propios y súbelo a la rama correspondiente, salvo que el usuario indique lo contrario.
 - Revisa el estado y las referencias remotas antes de subir. Conserva los cambios ajenos y evita los pushes forzados.
 - Para `backend/`, usa la rama `mac` de su repositorio independiente.
