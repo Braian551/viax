@@ -77,6 +77,8 @@ Todos los endpoints están en `http://10.0.2.2/viax/backend/conductor/`
 **Parámetros**: `conductor_id`, `fecha_inicio`, `fecha_fin`
 **Respuesta**: Ganancias por período con desglose diario
 
+La consulta requiere la sesión del conductor. La aplicación envía el token de acceso y, ante un 401, intenta renovar la sesión y repetir la consulta una vez. El servidor verifica que el conductor autenticado corresponda al identificador solicitado.
+
 #### POST /actualizar_disponibilidad.php
 **Body**: `{ conductor_id, disponible, latitud?, longitud? }`
 **Respuesta**: Confirmación de actualización

@@ -249,22 +249,17 @@ class ConductorService {
       if (fechaInicio != null) uri += '&fecha_inicio=$fechaInicio';
       if (fechaFin != null) uri += '&fecha_fin=$fechaFin';
 
-      final result = await _network.getJson(
-        url: Uri.parse(uri),
-        headers: {'Accept': 'application/json'},
-        timeout: AppConfig.connectionTimeout,
+      final response = await UserService.authorizedRequest(
+        (authHeaders) => http.get(
+          Uri.parse(uri),
+          headers: {'Accept': 'application/json', ...authHeaders},
+        ).timeout(AppConfig.connectionTimeout),
       );
-
-      if (!result.success || result.json == null) {
+      if (response.statusCode != 200) {
         return {'success': false, 'ganancias': {}};
       }
-
-      final data = result.json!;
-      if (data['success'] == true) {
-        return data;
-      }
-
-      return {'success': false, 'ganancias': {}};
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      return data['success'] == true ? data : {'success': false, 'ganancias': {}};
     } catch (e) {
       print('Error obteniendo ganancias: $e');
       return {'success': false, 'ganancias': {}};

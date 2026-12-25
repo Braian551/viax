@@ -1,6 +1,7 @@
 ﻿import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../../core/config/app_config.dart';
+import '../../../global/services/auth/user_service.dart';
 
 /// Modelo para las ganancias
 class EarningsModel {
@@ -97,7 +98,7 @@ class ConductorEarningsService {
     DateTime? fechaFin,
   }) async {
     try {
-      // Format dates
+      // Las fechas se envían en formato de calendario.
       final inicio = fechaInicio?.toIso8601String().split('T')[0] ?? 
                      DateTime.now().toIso8601String().split('T')[0];
       final fin = fechaFin?.toIso8601String().split('T')[0] ?? 
@@ -107,23 +108,16 @@ class ConductorEarningsService {
         '$_baseUrl/conductor/get_ganancias.php?conductor_id=$conductorId&fecha_inicio=$inicio&fecha_fin=$fin',
       );
 
-      print('Fetching earnings: $url');
-
-      final response = await http.get(
-        url,
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-      ).timeout(
-        const Duration(seconds: 15),
-        onTimeout: () {
-          throw Exception('Tiempo de espera agotado');
-        },
+      // La sesión puede renovarse y la consulta se reintenta una sola vez si vence.
+      final response = await UserService.authorizedRequest(
+        (authHeaders) => http.get(
+          url,
+          headers: {
+            'Accept': 'application/json',
+            ...authHeaders,
+          },
+        ).timeout(const Duration(seconds: 15)),
       );
-
-      print('Earnings response status: ${response.statusCode}');
-      print('Earnings response body: ${response.body}');
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
@@ -156,7 +150,9 @@ class ConductorEarningsService {
             promedioPorViaje: 0,
             desgloseDiario: [],
           ),
-          'message': 'Error del servidor: ${response.statusCode}',
+          'message': response.statusCode == 401
+              ? 'Tu sesión venció. Inicia sesión para consultar tus comisiones.'
+              : 'No pudimos consultar tus comisiones. Inténtalo de nuevo.',
         };
       }
     } catch (e) {

@@ -243,21 +243,23 @@ class ConductorRemoteDataSourceImpl implements ConductorRemoteDataSource {
   @override
   Future<Map<String, dynamic>> getEarnings(int conductorId, String periodo) async {
     try {
-      final response = await client.get(
-        Uri.parse('$baseUrl/get_ganancias.php?conductor_id=$conductorId&periodo=$periodo'),
-        headers: {'Accept': 'application/json'},
+      final response = await UserService.authorizedRequest(
+        (authHeaders) => client.get(
+          Uri.parse('$baseUrl/get_ganancias.php?conductor_id=$conductorId&periodo=$periodo'),
+          headers: {'Accept': 'application/json', ...authHeaders},
+        ).timeout(AppConfig.connectionTimeout),
       );
-
-      print('[HTTP] GET ganancias (${response.statusCode}): ${response.body}');
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
         if (data['success'] == true) {
-          return data['earnings'] as Map<String, dynamic>;
+          return (data['ganancias'] ?? data['earnings']) as Map<String, dynamic>;
         }
         throw ServerException(data['message'] ?? 'Error al obtener ganancias');
       }
-      throw ServerException('Error del servidor: ${response.statusCode}');
+      throw ServerException(response.statusCode == 401
+          ? 'Tu sesión venció. Inicia sesión para continuar.'
+          : 'No pudimos obtener las ganancias. Inténtalo de nuevo.');
     } catch (e) {
       if (e is ServerException) rethrow;
       throw NetworkException('Error de conexiÃ³n: $e');
