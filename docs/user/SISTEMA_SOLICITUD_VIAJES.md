@@ -303,3 +303,8 @@ muy pequeños, la insignia se coloca debajo de la flecha.
 
 El panel compacto coloca «Ver detalles» junto al encabezado y calcula su altura
 según la pantalla, el tamaño del texto y el área segura inferior.
+
+El panel admite el arrastre desde toda su superficie, incluso cuando el
+contenido cabe en la vista compacta. El asa dispone de una zona de 36 píxeles
+lógicos de alto. El tamaño se actualiza localmente para mantener fluido el mapa
+y la altura del contenido no se anima durante el gesto.

@@ -318,8 +318,10 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       borderRadius: BorderRadius.circular(12),
     );
     const padding = EdgeInsets.symmetric(horizontal: 8, vertical: 12);
-    final secondary = OutlinedButton(
-      style: OutlinedButton.styleFrom(
+    final secondary = FilledButton(
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.primaryDark,
+        foregroundColor: Colors.white,
         minimumSize: const Size(0, 48),
         padding: padding,
         shape: shape,
@@ -350,7 +352,7 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [secondary, const SizedBox(height: 12), primary],
+        children: [primary, const SizedBox(height: 12), secondary],
       );
     }
 
@@ -359,9 +361,9 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Expanded(child: secondary),
-          const SizedBox(width: 12),
           Expanded(child: primary),
+          const SizedBox(width: 12),
+          Expanded(child: secondary),
         ],
       ),
     );
@@ -702,7 +704,10 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
   }
 
   EdgeInsets _cameraPaddingForState(SearchingDriverState state) {
-    final normalizedSheet = ((state.sheetSize - 0.12) / (0.85 - 0.12)).clamp(
+    final sheetSize = _sheetController.isAttached
+        ? _sheetController.size
+        : SearchSheetExtent.compactFor(context);
+    final normalizedSheet = ((sheetSize - 0.12) / (0.85 - 0.12)).clamp(
       0.0,
       1.0,
     );
@@ -1217,7 +1222,6 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                   paymentLabel: widget.paymentLabel,
                   onCancel: _showCancelDialog,
                   onFareSelected: _handleFareSelected,
-                  onSheetSizeChanged: _controller.updateSheetSize,
                 ),
               ],
             ),
