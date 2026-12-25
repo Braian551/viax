@@ -3,6 +3,7 @@ import '../../../../global/widgets/active_trip_alert.dart';
 import 'dart:async';
 import 'package:viax/src/core/network/app_network_exception.dart';
 import 'package:viax/src/routes/route_names.dart';
+import '../../models/conductor_profile_model.dart';
 import '../../services/conductor_profile_service.dart';
 import '../../services/conductor_service.dart';
 
@@ -70,6 +71,9 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
   bool _isLoadingLocation = true;
   bool _isMapReady = false;
   bool _isOnline = false;
+  bool _checkingVerification = false;
+  bool _onboardingFinished = false;
+  bool _entryVerificationShown = false;
   StreamSubscription<geo.Position>? _positionStream;
   Timer? _pendingCenterRetryTimer;
   geo.Position? _pendingCenterPosition;
@@ -125,12 +129,16 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
     _bindDriverRealtimeOffers();
 
     // Cargar datos iniciales sin forzar estado de mapa listo.
-    Future.delayed(const Duration(milliseconds: 300), () {
+    Future.delayed(const Duration(milliseconds: 300), () async {
       if (!_isDisposed && mounted) {
-        // Verificar onboarding del conductor
-        _checkDriverOnboarding();
         _loadCompanyInfo();
         _loadDailyStats();
+        // Esperar el recorrido inicial antes de presentar la alerta del perfil.
+        await _checkDriverOnboarding();
+        _onboardingFinished = true;
+        if (mounted && !_isDisposed && !_isOnline) {
+          await _ensureDriverVerification(onEntry: true);
+        }
       }
     });
   }
@@ -535,7 +543,7 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
       if (!onboardingSeen && mounted) {
         debugPrint('🆕 Nuevo conductor detectado, mostrando onboarding...');
         // Mostrar onboarding encima el home
-        Navigator.of(context).push(
+        await Navigator.of(context).push(
           PageRouteBuilder(
             pageBuilder: (context, animation, secondaryAnimation) =>
                 const DriverOnboardingScreen(),
@@ -615,6 +623,13 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
 
       case AppLifecycleState.resumed:
         _isAppInForeground = true;
+        if (_onboardingFinished && !_entryVerificationShown && !_isOnline) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+              unawaited(_ensureDriverVerification(onEntry: true));
+            }
+          });
+        }
         unawaited(_loadCompanyInfo());
         _backgroundNotifiedRequestIds.clear();
         debugPrint('✅ App en foreground');
@@ -1088,6 +1103,126 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
     );
   }
 
+  /// Informa los pasos pendientes antes de intentar activar la disponibilidad.
+  Future<bool> _ensureDriverVerification({bool onEntry = false}) async {
+    final conductorId = _conductorUserId;
+    if (conductorId == null || _checkingVerification || !mounted) return false;
+    _checkingVerification = true;
+    try {
+      final profile = await ConductorProfileService.getProfile(conductorId);
+      if (!mounted || _isDisposed) return false;
+      if (profile == null) {
+        if (!onEntry) {
+          _showStatusSnackbar('No pudimos consultar tu perfil. Intenta de nuevo.', Colors.red);
+        }
+        return false;
+      }
+
+      final missing = profile.documentosPendientes;
+      final approved = profile.aprobado &&
+          profile.estadoVerificacion == VerificationStatus.aprobado;
+      final incomplete = missing.isNotEmpty || (!approved && !profile.isProfileComplete);
+      if (onEntry && approved && !incomplete) _entryVerificationShown = true;
+      if (!incomplete && approved) return true;
+
+      final inReview = !incomplete &&
+          profile.estadoVerificacion == VerificationStatus.enRevision;
+      final rejected = profile.estadoVerificacion == VerificationStatus.rechazado;
+      if (onEntry && (inReview || !_isAppInForeground ||
+          ModalRoute.of(context)?.isCurrent != true)) {
+        if (inReview) _entryVerificationShown = true;
+        return false;
+      }
+      _entryVerificationShown = true;
+
+      final title = incomplete
+          ? 'Completa tu perfil'
+          : inReview
+              ? 'Perfil en revisión'
+              : rejected
+                  ? 'Revisa tu perfil'
+                  : 'Envía tu solicitud';
+      final message = incomplete
+          ? 'Completa o actualiza tus datos y documentos para poder trabajar.'
+          : inReview
+              ? 'Tu solicitud está en revisión. Podrás conectarte cuando sea aprobada.'
+              : rejected
+                  ? 'Revisa las correcciones indicadas antes de enviar tu perfil nuevamente.'
+                  : 'Tu perfil está completo. Envía la solicitud para que revisen tus documentos.';
+      final action = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          scrollable: true,
+          title: Text(title),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(message),
+              if (missing.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                ...missing.map((item) => Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text('• $item'),
+                )),
+              ],
+              if (rejected && profile.motivoRechazo?.trim().isNotEmpty == true) ...[
+                const SizedBox(height: 12),
+                Text('Motivo de la revisión: ${profile.motivoRechazo}'),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cerrar'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primaryDark,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(
+                !incomplete && !inReview && !rejected ? 'submit' : 'profile',
+              ),
+              child: Text(!incomplete && !inReview && !rejected
+                  ? 'Enviar solicitud'
+                  : incomplete ? 'Completar perfil' : 'Ver perfil'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return false;
+      if (action == 'profile') {
+        await Navigator.of(context).pushNamed(
+          RouteNames.conductorProfile,
+          arguments: {...widget.conductorUser, 'id': conductorId},
+        );
+      } else if (action == 'submit') {
+        final result = await ConductorProfileService.submitForVerification(conductorId);
+        if (mounted) {
+          _showStatusSnackbar(
+            result['message']?.toString() ?? 'No pudimos enviar la solicitud.',
+            result['success'] == true ? AppColors.success : Colors.red,
+          );
+        }
+      }
+      return false;
+    } on ConductorProfileSessionException {
+      if (mounted && !onEntry) {
+        _showStatusSnackbar('Tu sesión venció. Inicia sesión nuevamente.', Colors.red);
+      }
+      return false;
+    } catch (_) {
+      if (mounted && !onEntry) {
+        _showStatusSnackbar('No pudimos consultar tu perfil. Intenta de nuevo.', Colors.red);
+      }
+      return false;
+    } finally {
+      _checkingVerification = false;
+    }
+  }
+
   void _toggleOnlineStatus() async {
     final conductorId = _conductorUserId;
     if (conductorId == null) {
@@ -1096,6 +1231,7 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
     }
     
     if (!_isOnline) {
+      if (!await _ensureDriverVerification() || !mounted) return;
       if (_currentPosition == null) {
         await _getCurrentLocation();
       }
@@ -1111,6 +1247,7 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
       }
 
       await _promptBackgroundModeIfNeeded();
+      if (!mounted) return;
 
       // Verificar si hay viaje activo antes de conectar
       // 1. Verificación local (más rápida y fiable si la app sigue vivía)
@@ -1177,6 +1314,9 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
         );
       } catch (e) {
         debugPrint('❌ Error al conectarse: $e');
+        if (e is AppNetworkException && (e.statusCode == 409 || e.statusCode == 403)) {
+          if (!await _ensureDriverVerification() || !mounted) return;
+        }
         _showStatusSnackbar(
           e is AppNetworkException
               ? e.userMessage

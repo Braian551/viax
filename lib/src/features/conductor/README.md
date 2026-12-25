@@ -207,3 +207,7 @@ partir de los datos, archivos, vencimientos y los tres indicadores de aprobació
 La vinculación histórica conserva su significado independiente. Después de editar
 datos o archivos que requieren revisión, el conductor completa los pendientes y
 la empresa o un administrador revisa y aprueba de nuevo el perfil.
+
+## Alertas de verificación al trabajar
+
+Al entrar al inicio del conductor y al intentar activar la disponibilidad, la app consulta el perfil. Si faltan datos o documentos, muestra una alerta con los pendientes y acceso para completar el perfil. Si el perfil está completo y aún no se ha enviado, permite enviar la solicitud desde la alerta. Durante la revisión se informa el estado al intentar conectarse. La disponibilidad se activa únicamente después de la aprobación del servidor.
