@@ -21,8 +21,6 @@ import '../../../../global/services/local_notification_service.dart';
 import '../widgets/active_trip/active_trip_widgets.dart';
 import '../widgets/common/floating_button.dart';
 import '../widgets/active_trip/navigation_mode_sheet.dart';
-import '../widgets/active_trip/driver_navigation_arrow.dart';
-import '../../services/driver_navigation_marker.dart';
 import '../../services/driver_navigation_mode.dart';
 import '../controllers/active_trip_controller.dart';
 import 'package:viax/src/global/services/trip_persistence_service.dart';
@@ -77,7 +75,6 @@ class ConductorActiveTripScreen extends StatefulWidget {
 class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     with WidgetsBindingObserver {
   late final ActiveTripController _controller;
-  final ValueNotifier<double> _panelExtent = ValueNotifier(0.32);
   static const double _pickupAutoArrivalMeters = 60.0;
   static const Duration _pickupAutoArrivalCooldown = Duration(seconds: 12);
 
@@ -750,7 +747,6 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     _stopPendingCancelRetry();
     GlobalMapHolder.invalidate(ownerKey: _mapOwnerKey);
     _controller.dispose();
-    _panelExtent.dispose();
     // Limpiar suscripciones WebSocket
     _tripWsStreamSub?.cancel();
     _chatWsStreamSub?.cancel();
@@ -1590,25 +1586,6 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
             // Mapa
             Positioned.fill(child: _buildMap(isDark)),
 
-            // La flecha sigue el centro proyectado de la cámara durante la conducción.
-            ValueListenableBuilder<double>(
-              valueListenable: _panelExtent,
-              builder: (context, extent, _) {
-                final anchor = DriverNavigationFraming.anchorY(mapHeight, extent);
-                return Stack(children: [
-                  if (_controller.showCenteredArrow)
-                    Positioned(
-                      left: (constraints.maxWidth - DriverNavigationMarker.arrowSize) / 2,
-                      top: anchor - DriverNavigationMarker.arrowSize / 2,
-                      child: DriverNavigationArrow(
-                        bearing: _controller.navigationMode == DriverNavigationMode.twoD
-                            ? _controller.currentBearing : 0,
-                      ),
-                    ),
-                ]);
-              },
-            ),
-
             // Los controles quedan fuera del borde inferior reservado para Mapbox.
             Positioned(
               top: statusBarHeight + 8,
@@ -1880,7 +1857,6 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
 
     return TripBottomPanel(
       onExtentChanged: (extent) {
-        _panelExtent.value = extent;
         _controller.updatePanelExtent(extent);
       },
       isDark: isDark,

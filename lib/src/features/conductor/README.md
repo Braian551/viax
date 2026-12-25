@@ -180,12 +180,23 @@ que el conductor pulsa recentrar. Durante la espera la cámara permanece
 centrada en la recogida. El sistema respeta la preferencia de movimiento
 reducido del dispositivo.
 
-Durante el seguimiento, la flecha se dibuja en el centro proyectado de la
-cámara. En vista libre y durante la espera se utiliza el indicador nativo de
-Mapbox. La flecha tiene bordes redondeados, dos caras superiores y un borde
-inferior para mostrar relieve con colores sólidos. El velocímetro y los controles quedan bajo la tarjeta de navegación,
-separados de las atribuciones del borde inferior del mapa visible. La flecha
-también conserva su tamaño en la vista libre según la densidad de pantalla.
+El indicador del conductor se renderiza en Mapbox mediante `LocationPuck3D`.
+Los tres modos comparten el modelo local `assets/models/driver_navigation_puck.glb`.
+En 2D se observa desde arriba y en 2.5D y Super 3D se aprecia el bisel y la base.
+La escala de pantalla mantiene su tamaño al variar el zoom. Mapbox utiliza
+el rumbo de curso de su proveedor de ubicación y anima el indicador.
+
+La geometría se puede editar en `scripts/generate_driver_navigation_puck.py`.
+Ejecuta `python3 scripts/generate_driver_navigation_puck.py` para regenerarla
+y añade `--check` para comprobar que el archivo coincide con la fuente.
+La [comparación de perspectivas](../../../../docs/conductor/navigation-puck-preview.png)
+se genera con `python3 scripts/preview_driver_navigation_puck.py`.
+La fila superior muestra fondo claro y la inferior fondo oscuro. Son vistas
+locales aproximadas del modelo, con inclinaciones de 0°, 30°, 45°, 55° y 65°.
+La iluminación y la proyección finales dependen del renderizador de Mapbox.
+
+El velocímetro y los controles quedan bajo la tarjeta de navegación, separados
+de las atribuciones del borde inferior del mapa visible.
 La cámara filtra saltos
 de GPS y puede aproximarse a la ruta con precisión y rumbo suficientes. Las coordenadas del viaje conservan las lecturas originales.
 La ruta se dibuja en la capa `top` para mejorar su visibilidad en Super 3D.

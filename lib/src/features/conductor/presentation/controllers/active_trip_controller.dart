@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:viax/src/features/conductor/services/driver_navigation_mode.dart';
-import 'package:viax/src/features/conductor/services/driver_navigation_marker.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:viax/src/global/services/mapbox_service.dart';
@@ -84,8 +83,6 @@ class ActiveTripController {
   Future<void> _routeDrawing = Future<void>.value();
 
   bool get isFollowingDriver => _followingDriver;
-  bool get showCenteredArrow =>
-      mapReady && _followingDriver && !arrivedAtPickup && driverLocation != null;
 
   // Datos de tracking en tiempo real
   double precioActual = 0;
@@ -308,7 +305,6 @@ class ActiveTripController {
   void onUserMapGesture() {
     if (!_followingDriver || isDisposed) return;
     _followingDriver = false;
-    unawaited(_syncPuckVisibility());
     onStateChanged();
   }
 
@@ -791,44 +787,35 @@ class ActiveTripController {
     }
   }
 
+  // Mapbox renderiza el modelo sobre la ubicación geográfica y anima el rumbo.
   Future<void> _enableLocationPuck() async {
-    if (mapboxMap == null || isDisposed) return;
-
-    try {
-      final images = await DriverNavigationMarker.images();
-      if (mapboxMap == null || isDisposed) return;
-      await mapboxMap!.location.updateSettings(
-        LocationComponentSettings(
-          enabled: !_followingDriver || arrivedAtPickup,
-          pulsingEnabled: false, // Desactivado para evitar artefactos
-          showAccuracyRing: false,
-          puckBearingEnabled: true, // Muestra dirección del conductor
-          puckBearing: PuckBearing.COURSE,
-          locationPuck: LocationPuck(locationPuck2D: DefaultLocationPuck2D(
-            topImage: images.transparent,
-            bearingImage: images.arrow,
-            shadowImage: images.transparent,
-            scaleExpression: '["literal", 1.0]',
-          )),
-        ),
-      );
-      debugPrint('✅ Location puck habilitado');
-    } catch (e) {
-      debugPrint('Error en location settings: $e');
-    }
-  }
-
-  Future<void> _syncPuckVisibility() async {
     final map = mapboxMap;
     if (map == null || isDisposed) return;
     try {
       await map.location.updateSettings(LocationComponentSettings(
-        enabled: !_followingDriver || arrivedAtPickup,
+        enabled: true,
+        pulsingEnabled: false,
+        showAccuracyRing: false,
+        puckBearingEnabled: true,
+        puckBearing: PuckBearing.COURSE,
+        locationPuck: LocationPuck(locationPuck3D: LocationPuck3D(
+          modelUri: 'asset://assets/models/driver_navigation_puck.glb',
+          // Escala en pantalla independiente del nivel de zoom.
+          modelScaleMode: ModelScaleMode.VIEWPORT,
+          modelScale: [58.0, 58.0, 58.0],
+          modelRotation: [0.0, 0.0, 90.0],
+          modelTranslation: [0.0, 0.0, 0.0],
+          modelElevationReference: ModelElevationReference.GROUND,
+          modelCastShadows: true,
+          modelReceiveShadows: true,
+          modelEmissiveStrength: 0.0,
+        )),
       ));
     } catch (e) {
-      debugPrint('No se pudo actualizar el indicador de ubicación: $e');
+      debugPrint('No se pudo habilitar el indicador 3D: $e');
     }
   }
+
 
   // =========================================================================
   // CÁMARA
@@ -930,7 +917,6 @@ class ActiveTripController {
 
       if (!isDisposed && mapReady) {
         _followingDriver = false;
-        unawaited(_syncPuckVisibility());
         onStateChanged();
         await _runCameraAnimation(() {
           return mapboxMap!.easeTo(
@@ -1131,7 +1117,6 @@ class ActiveTripController {
     final center = driverLocation;
     if (map == null || center == null || !mapReady || isDisposed) return;
     _followingDriver = true;
-    unawaited(_syncPuckVisibility());
     _lastCameraUpdate = DateTime.now();
     onStateChanged();
     try {
@@ -1151,7 +1136,6 @@ class ActiveTripController {
     loadingRoute = false;
     toPickup = false;
     arrivedAtPickup = true;
-    unawaited(_syncPuckVisibility());
     onStateChanged();
 
     // Eliminar el marcador del punto de recogida
@@ -1166,7 +1150,6 @@ class ActiveTripController {
 
     // Cambiar estado: viaje en curso hacia destino
     arrivedAtPickup = false;
-    unawaited(_syncPuckVisibility());
     onStateChanged();
 
     // Recalcular ruta hacia el destino
