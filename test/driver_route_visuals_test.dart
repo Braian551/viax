@@ -53,6 +53,10 @@ void main() {
     expect(arrow.body['geometry'], isA<Map>());
     expect((arrow.body['geometry'] as Map)['type'], 'LineString');
     expect((arrow.head['geometry'] as Map)['type'], 'Polygon');
+    expect((arrow.symbol['geometry'] as Map)['type'], 'Point');
+    final properties = arrow.symbol['properties'] as Map;
+    expect(properties['bearing'], inInclusiveRange(-180, 360));
+    expect(properties['scaleAtZoom17'], greaterThan(0));
     expect(DriverRouteGeometry.arrow(route, 0, nextOffset: 1), isNull);
   });
 

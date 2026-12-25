@@ -42,6 +42,7 @@ class DriverRouteRenderer {
   static const _labelLayer = '${_prefix}label-icons';
   static const _pickupIcon = '${_prefix}pickup-icon';
   static const _destinationIcon = '${_prefix}destination-icon';
+  static const _arrowIcon = '${_prefix}arrow-icon';
   static const _pickupLabel = '${_prefix}pickup-label';
   static const _destinationLabel = '${_prefix}destination-label';
   static const _maneuverLabel = '${_prefix}maneuver-label';
@@ -166,6 +167,7 @@ class DriverRouteRenderer {
     }
     await _tryAddImage(_pickupIcon, _marker(false));
     await _tryAddImage(_destinationIcon, _marker(true));
+    await _tryAddImage(_arrowIcon, _arrowHead());
     await _tryAddImage(
       _pickupLabel,
       _label('Punto de recogida', background: NavigationRouteColors.pickup),
@@ -181,7 +183,7 @@ class DriverRouteRenderer {
         lineCap: LineCap.ROUND,
         lineJoin: LineJoin.ROUND,
         lineTrimOffset: [0, 0],
-        lineOcclusionOpacity: .35,
+        lineOcclusionOpacity: 0,
         lineElevationReference: LineElevationReference.GROUND,
       ),
     );
@@ -195,7 +197,7 @@ class DriverRouteRenderer {
         lineCap: LineCap.ROUND,
         lineJoin: LineJoin.ROUND,
         lineTrimOffset: [0, 0],
-        lineOcclusionOpacity: .35,
+        lineOcclusionOpacity: 0,
         lineElevationReference: LineElevationReference.GROUND,
       ),
     );
@@ -211,7 +213,8 @@ class DriverRouteRenderer {
         lineWidthExpression: _width,
         lineCap: LineCap.ROUND,
         lineJoin: LineJoin.ROUND,
-        lineOcclusionOpacity: .35,
+        lineOcclusionOpacity: 0,
+        lineElevationReference: LineElevationReference.GROUND,
       ),
     );
     // Unir únicamente ajustes de posición confirmados y muy próximos a la vía.
@@ -223,6 +226,7 @@ class DriverRouteRenderer {
         lineColor: NavigationRouteColors.casing,
         lineWidthExpression: _outlineWidth,
         lineCap: LineCap.ROUND,
+        lineElevationReference: LineElevationReference.GROUND,
       ),
     );
     await style.addLayer(
@@ -233,6 +237,7 @@ class DriverRouteRenderer {
         lineColor: NavigationRouteColors.fill,
         lineWidthExpression: _width,
         lineCap: LineCap.ROUND,
+        lineElevationReference: LineElevationReference.GROUND,
       ),
     );
     await style.addLayer(
@@ -256,6 +261,7 @@ class DriverRouteRenderer {
         lineWidthExpression: _arrowOutlineWidth,
         lineCap: LineCap.ROUND,
         lineJoin: LineJoin.ROUND,
+        lineElevationReference: LineElevationReference.GROUND,
       ),
     );
     await style.addLayer(
@@ -268,18 +274,48 @@ class DriverRouteRenderer {
         lineWidthExpression: _arrowWidth,
         lineCap: LineCap.ROUND,
         lineJoin: LineJoin.ROUND,
+        lineElevationReference: LineElevationReference.GROUND,
       ),
     );
-    await style.addLayer(
-      FillLayer(
-        id: _headLayer,
-        sourceId: _heads,
-        slot: 'top',
-        minZoom: 15.5,
-        fillColor: NavigationRouteColors.maneuver,
-        fillOutlineColor: NavigationRouteColors.casing,
-      ),
-    );
+    if (_availableImages.contains(_arrowIcon)) {
+      // Los símbolos se renderizan sobre las líneas apoyadas en el suelo.
+      await style.addLayer(
+        SymbolLayer(
+          id: _headLayer,
+          sourceId: _heads,
+          slot: 'top',
+          minZoom: 15.5,
+          iconImage: _arrowIcon,
+          iconAnchor: IconAnchor.TOP,
+          iconPitchAlignment: IconPitchAlignment.MAP,
+          iconRotationAlignment: IconRotationAlignment.MAP,
+          iconRotateExpression: ['get', 'bearing'],
+          iconAllowOverlap: true,
+          iconIgnorePlacement: true,
+          iconOcclusionOpacity: 1,
+          iconSizeExpression: [
+            'interpolate',
+            ['exponential', 2],
+            ['zoom'],
+            15,
+            ['*', ['get', 'scaleAtZoom17'], .25],
+            20,
+            ['*', ['get', 'scaleAtZoom17'], 8],
+          ],
+        ),
+      );
+    } else {
+      await style.addLayer(
+        FillLayer(
+          id: _headLayer,
+          sourceId: _heads,
+          slot: 'top',
+          minZoom: 15.5,
+          fillColor: NavigationRouteColors.maneuver,
+          fillOutlineColor: NavigationRouteColors.casing,
+        ),
+      );
+    }
     // Mapbox resuelve colisiones entre etiquetas y marcadores.
     await style.addLayer(
       SymbolLayer(
@@ -575,7 +611,9 @@ class DriverRouteRenderer {
         );
         if (arrow != null) {
           bodies.add(arrow.body);
-          heads.add(arrow.head);
+          heads.add(
+            _availableImages.contains(_arrowIcon) ? arrow.symbol : arrow.head,
+          );
         }
         if (index == nextIndex && showLabel && step.location != null) {
           final name = step.name?.trim();
@@ -709,6 +747,30 @@ class DriverRouteRenderer {
       bitmap.dispose();
       (image.picture as ui.Picture).dispose();
     }
+  }
+
+  static ({int width, int height, dynamic picture}) _arrowHead() {
+    final recorder = ui.PictureRecorder();
+    final canvas = ui.Canvas(recorder)..scale(2);
+    final shape = ui.Path()
+      ..moveTo(12, 1)
+      ..lineTo(23, 17)
+      ..lineTo(12, 14)
+      ..lineTo(1, 17)
+      ..close();
+    canvas.drawPath(
+      shape,
+      ui.Paint()..color = ui.Color(NavigationRouteColors.maneuver),
+    );
+    canvas.drawPath(
+      shape,
+      ui.Paint()
+        ..color = ui.Color(NavigationRouteColors.casing)
+        ..style = ui.PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..strokeJoin = ui.StrokeJoin.round,
+    );
+    return (width: 48, height: 36, picture: recorder.endRecording());
   }
 
   static ({int width, int height, dynamic picture}) _marker(bool destination) {
@@ -902,6 +964,7 @@ class DriverRouteRenderer {
     for (final image in [
       _pickupIcon,
       _destinationIcon,
+      _arrowIcon,
       _pickupLabel,
       _destinationLabel,
       _maneuverLabel,

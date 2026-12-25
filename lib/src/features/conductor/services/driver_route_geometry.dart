@@ -44,7 +44,11 @@ class DriverRouteGeometry {
   }
 
   /// El cuerpo sigue los vértices originales y la punta se orienta al último tramo.
-  static ({Map<String, Object?> body, Map<String, Object?> head})? arrow(
+  static ({
+    Map<String, Object?> body,
+    Map<String, Object?> head,
+    Map<String, Object?> symbol,
+  })? arrow(
     DriverRouteProgress route,
     double offset, {
     double? nextOffset,
@@ -71,6 +75,14 @@ class DriverRouteGeometry {
       head: feature('Polygon', [
         [left, tip, right, left].map(coordinate).toList(),
       ]),
+      // El símbolo se dibuja sobre las capas de línea y conserva el rumbo vial.
+      symbol: feature('Point', coordinate(tip), {
+        'bearing': bearing,
+        'scaleAtZoom17':
+            headLength * 512 * math.pow(2, 17) /
+            (2 * math.pi * _earthRadius *
+                math.cos(tip.latitude * math.pi / 180) * 18),
+      }),
     );
   }
 }

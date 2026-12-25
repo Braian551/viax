@@ -827,7 +827,8 @@ class ActiveTripController {
           // El frente del GLB requiere medio giro respecto a su orientación
           // anterior para coincidir con el rumbo de curso aplicado por Mapbox.
           modelRotation: [0.0, 0.0, -90.0],
-          modelTranslation: [0.0, 0.0, 0.0],
+          // Separar la base del modelo de las líneas apoyadas en el suelo.
+          modelTranslation: [0.0, 0.0, 0.5],
           modelElevationReference: ModelElevationReference.GROUND,
           modelCastShadows: true,
           modelReceiveShadows: true,

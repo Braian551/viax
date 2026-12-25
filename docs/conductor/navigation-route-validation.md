@@ -19,6 +19,8 @@ las compilaciones y los arranques del proyecto.
 | Claro y oscuro | Contraste del contorno, flechas y etiquetas. |
 | Ruta corta y larga | Grosor al cambiar zoom y recorte del tramo recorrido. |
 | Giros consecutivos y glorietas | Flechas sobre los vértices reales y etiquetas sin superposición. |
+| Flecha sobre la ruta azul | La punta blanca conserva su orientación y queda visible sobre la línea al inclinar el mapa. |
+| Conductor sobre la ruta | El indicador 3D permanece visible al coincidir con la línea azul, incluso sin una maniobra próxima. |
 | Calles estrechas y laderas de Medellín | Ausencia de atajos visuales entre vías y edificios. |
 | Desvío y pérdida de GPS | Sin saltos de progreso, sin maniobras engañosas y recálculo tras confirmar el desvío. |
 | Recogida y destino | Símbolos distintos, conexión discontinua solo cuando hay separación y llegada confirmada manualmente. |
