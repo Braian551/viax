@@ -450,29 +450,65 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
           Text('Motivo de la última revisión: ' + profile.motivoRechazo!.trim()),
         ],
         const SizedBox(height: 24),
-        Text(
-          'Activación de cuenta',
-          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          '$completed de ${steps.length} secciones completas',
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            color: isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary,
+        SizedBox(
+          width: double.infinity,
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
+            children: [
+              Text(
+                'Activación de cuenta',
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Semantics(
+                label: 'Pasos completados',
+                value: '$completed de ${steps.length}',
+                child: ExcludeSemantics(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Color.alphaBlend(
+                        AppColors.primary.withValues(alpha: 0.12),
+                        isDark ? AppColors.darkCard : AppColors.lightCard,
+                      ),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      '$completed de ${steps.length} completados',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: isDark ? AppColors.primaryLight : AppColors.primaryDark,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: 12),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: LinearProgressIndicator(
-            value: completed / steps.length,
-            minHeight: 4,
-            color: isDark ? AppColors.primaryLight : AppColors.primaryDark,
-            backgroundColor: isDark ? AppColors.darkDivider : AppColors.lightDivider,
-            semanticsLabel: 'Progreso de activación',
-            // Flutter calcula el valor accesible numérico a partir del progreso.
+        // Cada tramo representa una sección y refleja su estado real.
+        ExcludeSemantics(
+          child: Row(
+            children: [
+              for (var index = 0; index < steps.length; index++) ...[
+                if (index > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: steps[index].complete
+                          ? (isDark ? AppColors.primaryLight : AppColors.primaryDark)
+                          : (isDark ? AppColors.darkDivider : AppColors.lightDivider),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const SizedBox(height: 8),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
         const SizedBox(height: 16),
