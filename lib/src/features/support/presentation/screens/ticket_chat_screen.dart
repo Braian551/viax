@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -119,7 +120,7 @@ class _TicketChatScreenState extends State<TicketChatScreen> {
         await _loadMessages(showLoader: false);
       } else {
         _messageController.text = text;
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: const Text('Error al enviar mensaje'),
             backgroundColor: AppColors.error,

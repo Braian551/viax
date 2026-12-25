@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:io';
@@ -251,7 +252,7 @@ class _EmpresaFormState extends State<EmpresaForm> {
         duration: const Duration(milliseconds: 500),
         curve: Curves.easeOut,
       );
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         SnackBar(
           content: const Text('Por favor corrige los errores en el formulario'),
           backgroundColor: Colors.red,

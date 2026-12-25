@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -118,7 +119,7 @@ class _NotificationsContentState extends State<_NotificationsContent>
         ? Colors.white
         : AppColors.lightTextPrimary;
 
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Text(
           message,

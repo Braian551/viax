@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../theme/app_colors.dart';
@@ -84,7 +85,7 @@ class _ConductorVehicleScreenState extends State<ConductorVehicleScreen>
   }
 
   void _handleEditVehicle() {
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: const Text('Función de edición próximamente'),
         backgroundColor: AppColors.primary,

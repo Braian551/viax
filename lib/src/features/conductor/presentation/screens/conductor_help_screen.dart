@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -162,7 +163,7 @@ class _ConductorHelpScreenState extends State<ConductorHelpScreen>
 
   void _openChat() {
     // Aquí iría la lógica para abrir el chat de soporte
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: const Text('Abriendo chat de soporte...'),
         backgroundColor: AppColors.primary,
@@ -383,7 +384,7 @@ class _ConductorHelpScreenState extends State<ConductorHelpScreen>
                           subtitle: 'Te llamamos',
                           iconColor: Colors.orange,
                           onTap: () {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            GlobalOverlayMessage.showSnackBar(
                               SnackBar(
                                 content: const Text('Solicitud de callback enviada'),
                                 backgroundColor: Colors.orange,

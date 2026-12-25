@@ -1,4 +1,5 @@
 ﻿// lib/src/features/map/presentation/screens/map_example_screen.dart
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -193,7 +194,7 @@ class _MapExampleScreenState extends State<MapExampleScreen> {
             heroTag: 'quota',
             onPressed: () async {
               await mapProvider.updateQuotaStatus();
-              ScaffoldMessenger.of(context).showSnackBar(
+              GlobalOverlayMessage.showSnackBar(
                 const SnackBar(content: Text('Estado de cuotas actualizado')),
               );
             },
@@ -342,7 +343,7 @@ class _MapExampleScreenState extends State<MapExampleScreen> {
     final destination = _destinationController.text.trim();
 
     if (origin.isEmpty || destination.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(content: Text('Por favor ingresa origen y destino')),
       );
       return;
@@ -353,7 +354,7 @@ class _MapExampleScreenState extends State<MapExampleScreen> {
     // Geocodificar origen
     final originSuccess = await mapProvider.geocodeAndSelect(origin);
     if (!originSuccess) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(content: Text('No se encontrÃ³ el origen')),
       );
       return;
@@ -363,7 +364,7 @@ class _MapExampleScreenState extends State<MapExampleScreen> {
     // Geocodificar destino
     final destinationSuccess = await mapProvider.geocodeAndSelect(destination);
     if (!destinationSuccess) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(content: Text('No se encontrÃ³ el destino')),
       );
       return;
@@ -378,14 +379,14 @@ class _MapExampleScreenState extends State<MapExampleScreen> {
     );
 
     if (routeSuccess) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(content: Text('âœ… Ruta calculada con Mapbox')),
       );
       
       // Actualizar cuotas
       await mapProvider.updateQuotaStatus();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(content: Text('âŒ Error calculando la ruta')),
       );
     }
@@ -400,7 +401,7 @@ class _MapExampleScreenState extends State<MapExampleScreen> {
     await mapProvider.fetchTrafficIncidents(location, radiusKm: 5.0);
 
     if (mapProvider.currentTraffic != null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(content: Text('âœ… InformaciÃ³n de trÃ¡fico actualizada')),
       );
     }

@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -133,7 +134,7 @@ class _VehicleManagementSheetState extends State<VehicleManagementSheet> {
           
           final conductoresAfectados = data['data']?['conductores_afectados'] ?? 0;
           
-          ScaffoldMessenger.of(context).showSnackBar(
+          GlobalOverlayMessage.showSnackBar(
             SnackBar(
               content: Text(
                 enable 
@@ -242,7 +243,7 @@ class _VehicleManagementSheetState extends State<VehicleManagementSheet> {
   }
 
   void _showError(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(content: Text(msg), backgroundColor: AppColors.error),
     );
   }

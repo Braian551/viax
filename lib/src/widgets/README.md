@@ -27,7 +27,7 @@ Los diálogos son ventanas modales que interrumpen el flujo de la aplicación y 
 
 ### Snackbars (Notificaciones)
 
-Los snackbars son notificaciones temporales que aparecen en la parte inferior de la pantalla.
+Los avisos temporales aparecen sobre la pantalla activa, desde arriba y dentro del área segura. Usa GlobalOverlayMessage para mostrarlos. El aviso más reciente sustituye al anterior.
 
 #### Tipos disponibles:
 - **Success** - Operaciones exitosas
@@ -236,9 +236,9 @@ await DialogHelper.showError(
 );
 ```
 
-### Antes (SnackBar estándar)
+### Ejemplo de aviso superpuesto
 ```dart
-ScaffoldMessenger.of(context).showSnackBar(
+GlobalOverlayMessage.showSnackBar(
   SnackBar(
     content: Text('Operación exitosa'),
     backgroundColor: Colors.green,

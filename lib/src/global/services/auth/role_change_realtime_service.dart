@@ -1,8 +1,8 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'package:viax/src/core/config/app_config.dart';
 import 'package:viax/src/core/realtime/realtime_service.dart';
 import 'package:viax/src/global/services/active_trip_navigation_service.dart';
 import 'package:viax/src/routes/route_names.dart';
@@ -174,14 +174,7 @@ class RoleChangeRealtimeService {
   }
 
   void _showRoleChangedMessage(String role) {
-    final messenger = AppConfig.scaffoldMessengerKey.currentState;
-    if (messenger == null) {
-      return;
-    }
-
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
         SnackBar(
           content: Text(
             'Tu rol fue actualizado a ${_roleLabel(role)}. Redirigiendo...',

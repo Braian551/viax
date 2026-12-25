@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import '../../services/trip_tracking_service.dart';
 import '../../../../global/widgets/active_trip_alert.dart';
 import 'dart:async';
@@ -1393,7 +1394,7 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
 
   void _showStatusSnackbar(String message, Color color, {bool openProfile = false}) {
     if (!mounted || _isDisposed) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Row(
           children: [
@@ -2593,7 +2594,7 @@ class _ConductorHomeScreenState extends State<ConductorHomeScreen>
           _activeDispute = null;
         });
 
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: const Row(
               children: [

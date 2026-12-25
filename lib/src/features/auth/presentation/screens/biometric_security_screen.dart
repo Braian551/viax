@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:viax/src/features/auth/presentation/widgets/account_link_sheet.dart';
@@ -66,7 +67,7 @@ class _BiometricSecurityScreenState extends State<BiometricSecurityScreen> {
       if (_preferences!.enabled &&
           !await BiometricEnrollmentService.matches(_preferences!)) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          GlobalOverlayMessage.showSnackBar(
             const SnackBar(
               content: Text(
                 'Verifica tu cuenta para registrar la biometría actual.',
@@ -125,13 +126,13 @@ class _BiometricSecurityScreenState extends State<BiometricSecurityScreen> {
       await BiometricPreferencesService.save(updated, accountKey: account);
       if (mounted) {
         setState(() => _preferences = updated);
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           const SnackBar(content: Text('Configuración de seguridad guardada.')),
         );
       }
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           const SnackBar(
             content: Text(
               'No pudimos guardar la configuración. Inténtalo de nuevo.',
@@ -190,7 +191,7 @@ class _BiometricSecurityScreenState extends State<BiometricSecurityScreen> {
       if (mounted) setState(() => _preferences = updated);
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           const SnackBar(
             content: Text(
               'No pudimos verificar la cuenta. Inténtalo de nuevo.',

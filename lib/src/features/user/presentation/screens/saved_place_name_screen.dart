@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 
 class SavedPlaceNameScreen extends StatefulWidget {
@@ -34,7 +35,7 @@ class _SavedPlaceNameScreenState extends State<SavedPlaceNameScreen> {
   void _submit() {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(content: Text('Ingresa un nombre para continuar')),
       );
       return;

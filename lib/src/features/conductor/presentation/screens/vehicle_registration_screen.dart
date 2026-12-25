@@ -1,4 +1,5 @@
-﻿import 'dart:ui';
+﻿import 'package:viax/src/shared/widgets/global_overlay_message.dart';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -1385,7 +1386,7 @@ class _VehicleRegistrationScreenState extends State<VehicleRegistrationScreen> {
 
     if (!licenseSuccess) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: Text(provider.errorMessage ?? 'Error al guardar licencia'),
             backgroundColor: Colors.red,
@@ -1422,7 +1423,7 @@ class _VehicleRegistrationScreenState extends State<VehicleRegistrationScreen> {
         // Verificar si algún upload falló
         final failedUploads = uploadResults.entries.where((e) => e.value == null).toList();
         if (failedUploads.isNotEmpty && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          GlobalOverlayMessage.showSnackBar(
             SnackBar(
               content: Text(
                 'Advertencia: No se pudieron subir algunas fotos: ${failedUploads.map((e) => e.key).join(", ")}',
@@ -1437,7 +1438,7 @@ class _VehicleRegistrationScreenState extends State<VehicleRegistrationScreen> {
     final empresaId = await UserService.getCurrentEmpresaId();
     if (empresaId == null || empresaId <= 0) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           const SnackBar(
             content: Text('Debes seleccionar una empresa de transporte'),
             backgroundColor: Colors.red,
@@ -1470,7 +1471,7 @@ class _VehicleRegistrationScreenState extends State<VehicleRegistrationScreen> {
 
     if (mounted) {
       if (vehicleSuccess) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           const SnackBar(
             content: Text('Información guardada exitosamente'),
             backgroundColor: Colors.green,
@@ -1478,7 +1479,7 @@ class _VehicleRegistrationScreenState extends State<VehicleRegistrationScreen> {
         );
         Navigator.pop(context, true);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: Text(provider.errorMessage ?? 'Error al guardar vehículo'),
             backgroundColor: Colors.red,

@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:viax/src/shared/widgets/global_overlay_message.dart';
+import 'package:flutter/material.dart';
 import 'package:viax/src/routes/route_names.dart';
 import 'package:viax/src/widgets/entrance_fader.dart';
 import 'package:viax/src/theme/app_colors.dart';
@@ -125,7 +126,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
 
                           if (!_formKey.currentState!.validate()) {
                             // If validation fails, show an inline message
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            GlobalOverlayMessage.showSnackBar(
                               const SnackBar(
                                 content: Text('Revisa tu correo e intenta de nuevo'),
                                 duration: Duration(seconds: 1),
@@ -145,7 +146,7 @@ class _EmailAuthScreenState extends State<EmailAuthScreen> {
 
                           if (!context.mounted) return;
                           if (!success || data == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            GlobalOverlayMessage.showSnackBar(
                               const SnackBar(content: Text('No pudimos consultar tu cuenta. Intenta nuevamente.')),
                             );
                             return;

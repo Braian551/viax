@@ -1,4 +1,5 @@
-﻿import 'dart:ui';
+﻿import 'package:viax/src/shared/widgets/global_overlay_message.dart';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../screens/conductor_active_trip_screen.dart';
 import '../../services/document_upload_service.dart';
@@ -230,7 +231,7 @@ class ViajeActivoCard extends StatelessWidget {
                             ),
                           );
                         } else {
-                          ScaffoldMessenger.of(context).showSnackBar(
+                          GlobalOverlayMessage.showSnackBar(
                             const SnackBar(
                               content: Text('No hay datos suficientes para navegar el viaje'),
                               backgroundColor: Colors.red,

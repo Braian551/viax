@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -216,7 +217,7 @@ class _DriverFinancialHistorySheetState extends State<DriverFinancialHistoryShee
     final report = _reports.where((item) => _asInt(item['id']) == targetReportId).firstOrNull;
     if (report == null) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           const SnackBar(content: Text('No se encontró el comprobante solicitado.')),
         );
       }

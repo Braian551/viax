@@ -1,4 +1,5 @@
-﻿import 'dart:io';
+﻿import 'package:viax/src/shared/widgets/global_overlay_message.dart';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
@@ -672,7 +673,7 @@ class _DocumentViewerScreenState extends State<DocumentViewerScreen>
   }
 
   void _showSnackbar(BuildContext context, String message, {bool isError = false, IconData? icon}) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Row(
           children: [

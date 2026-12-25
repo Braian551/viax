@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:viax/src/widgets/shared/app_version.dart';
 import 'package:viax/src/features/auth/presentation/screens/access_methods_screen.dart';
 import 'package:flutter/material.dart';
@@ -164,7 +165,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   void _showSnackbar(String message) {
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Text(message),
         backgroundColor: AppColors.primary,

@@ -1,4 +1,5 @@
-﻿import 'dart:ui';
+﻿import 'package:viax/src/shared/widgets/global_overlay_message.dart';
+import 'dart:ui';
 import 'package:viax/src/global/services/pending_search_recovery_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -140,7 +141,7 @@ class _ConfirmTripScreenState extends State<ConfirmTripScreen> {
     final userId = userProvider.currentUser?.id;
 
     if (userId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(
           content: Text('Error: Usuario no identificado'),
           backgroundColor: Colors.red,
@@ -228,7 +229,7 @@ class _ConfirmTripScreenState extends State<ConfirmTripScreen> {
         }
       } else {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          GlobalOverlayMessage.showSnackBar(
             SnackBar(
               content: Text(result['message'] ?? 'Error al crear solicitud'),
               backgroundColor: Colors.red,
@@ -240,7 +241,7 @@ class _ConfirmTripScreenState extends State<ConfirmTripScreen> {
     } catch (e) {
       if (mounted) {
         Navigator.pop(context); // Cerrar loading
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: Text('Error: $e'),
             backgroundColor: Colors.red,

@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -1253,7 +1254,7 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
   void _openChat() {
     final conductorId = _conductor?['id'] as int?;
     if (conductorId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(
           content: Text('Información del conductor no disponible'),
         ),
@@ -1338,7 +1339,7 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
   Future<void> _callDriver() async {
     final phone = _conductor?['telefono'] as String?;
     if (phone == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(content: Text('Número de teléfono no disponible')),
       );
       return;
@@ -1351,7 +1352,7 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
     } catch (e) {
       // Fallback: mostrar número para copiar
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: Text('Llama al: $phone'),
             action: SnackBarAction(
@@ -1425,7 +1426,7 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
         ActiveTripNavigationService().clearActiveTrip();
         Navigator.pop(context);
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: Text(result['message'] ?? 'Error al cancelar el viaje'),
             backgroundColor: AppColors.error,

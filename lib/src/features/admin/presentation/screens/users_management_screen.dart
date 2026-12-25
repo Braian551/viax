@@ -1,8 +1,8 @@
-﻿import 'dart:ui';
+﻿import 'package:viax/src/shared/widgets/global_overlay_message.dart';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:http/http.dart' as http;
-import '../../../../core/config/app_config.dart';
 import '../../../../theme/app_colors.dart';
 import '../../data/datasources/admin_remote_datasource.dart';
 import '../../data/repositories/admin_user_repository_impl.dart';
@@ -449,7 +449,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
           );
           
           
-           AppConfig.scaffoldMessengerKey.currentState?.showSnackBar(
+           GlobalOverlayMessage.showSnackBar(
             SnackBar(
               content: Text(success ? 'Usuario actualizado correctamente' : 'Error al actualizar usuario'),
               backgroundColor: success ? AppColors.success : AppColors.error,

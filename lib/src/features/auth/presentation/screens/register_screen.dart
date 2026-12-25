@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:viax/src/shared/widgets/global_overlay_message.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:viax/src/features/legal/providers/legal_provider.dart';
 import 'package:viax/src/features/auth/presentation/widgets/country_phone_field.dart';
@@ -165,7 +166,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   void _showSnackBar(String message, {bool isError = false}) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Text(message),
         backgroundColor: isError ? AppColors.error : AppColors.success,

@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../theme/app_colors.dart';
@@ -204,7 +205,7 @@ class _ConductorDocumentsScreenState extends State<ConductorDocumentsScreen>
   }
 
   void _handleUploadDocument(DocumentItem document) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Text('Subir ${document.title}'),
         backgroundColor: AppColors.primary,

@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -353,7 +354,7 @@ class _TripPreviewScreenState extends State<TripPreviewScreen>
     if (!widget.temporaryBoatMode ||
         route == null ||
         route.geometry.length < 2) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(
           content: Text('Primero se necesita una ruta fluvial disponible.'),
         ),

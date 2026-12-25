@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -351,7 +352,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
       originLng: widget.currentLng,
     );
     if (!success && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         SnackBar(
           content: const Text('No se pudo abrir Google Maps'),
           backgroundColor: AppColors.error,
@@ -372,7 +373,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
       destinationLng: lng,
     );
     if (!success && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         SnackBar(
           content: const Text('No se pudo abrir Waze'),
           backgroundColor: AppColors.error,

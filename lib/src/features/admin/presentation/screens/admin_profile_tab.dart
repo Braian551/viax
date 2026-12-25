@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:viax/src/widgets/shared/app_version.dart';
@@ -419,7 +420,7 @@ class _AdminProfileTabState extends State<AdminProfileTab>
   }
 
   void _showComingSoon() {
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: const Row(
           children: [
@@ -443,7 +444,7 @@ class _AdminProfileTabState extends State<AdminProfileTab>
       role: LegalRole.administrador,
     );
     if (!opened && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(
           content: Text('No se pudo abrir Términos y Condiciones'),
         ),
@@ -456,7 +457,7 @@ class _AdminProfileTabState extends State<AdminProfileTab>
       role: LegalRole.administrador,
     );
     if (!opened && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(
           content: Text('No se pudo abrir Política de Privacidad'),
         ),

@@ -1,4 +1,5 @@
-﻿import 'dart:async';
+﻿import 'package:viax/src/shared/widgets/global_overlay_message.dart';
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -1281,7 +1282,7 @@ class _RequestTripScreenState extends State<RequestTripScreen> with TickerProvid
 
       if (!serviceEnabled) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          GlobalOverlayMessage.showSnackBar(
             const SnackBar(content: Text('Habilita la ubicación en el dispositivo')),
           );
         }
@@ -1294,7 +1295,7 @@ class _RequestTripScreenState extends State<RequestTripScreen> with TickerProvid
           permission = await Geolocator.requestPermission();
           if (permission == LocationPermission.denied) {
             if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
+              GlobalOverlayMessage.showSnackBar(
                 const SnackBar(content: Text('Permiso de ubicación denegado')),
               );
             }
@@ -1308,7 +1309,7 @@ class _RequestTripScreenState extends State<RequestTripScreen> with TickerProvid
 
       if (permission == LocationPermission.deniedForever) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          GlobalOverlayMessage.showSnackBar(
             const SnackBar(content: Text('Permiso de ubicación denegado permanentemente')),
           );
         }
@@ -1389,7 +1390,7 @@ class _RequestTripScreenState extends State<RequestTripScreen> with TickerProvid
       debugPrint('Error or timeout getting location: $e');
       if (mounted) {
         // Optional: show error to user
-        // ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No se pudo obtener la ubicación')));
+        // GlobalOverlayMessage.showSnackBar(const SnackBar(content: Text('No se pudo obtener la ubicación')));
       }
     } finally {
       if (mounted) {

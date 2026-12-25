@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -1355,7 +1356,7 @@ class _EmpresasManagementScreenState extends State<EmpresasManagementScreen> {
           ElevatedButton.icon(
             onPressed: () {
               if (motivoController.text.trim().isEmpty) {
-                ScaffoldMessenger.of(context).showSnackBar(
+                GlobalOverlayMessage.showSnackBar(
                   SnackBar(
                     content: const Text('Debes indicar el motivo del rechazo'),
                     backgroundColor: AppColors.warning,
@@ -1410,7 +1411,7 @@ class _EmpresasManagementScreenState extends State<EmpresasManagementScreen> {
   }
 
   void _showSnackBar(String message, {bool isSuccess = true}) {
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Row(
           children: [

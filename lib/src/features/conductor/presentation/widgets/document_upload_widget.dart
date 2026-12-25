@@ -1,4 +1,5 @@
-﻿import 'dart:ui';
+﻿import 'package:viax/src/shared/widgets/global_overlay_message.dart';
+import 'dart:ui';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -573,7 +574,7 @@ class DocumentPickerHelper {
           } else {
             debugPrint('Archivo no existe despuÃ©s de ser seleccionado');
             if (context.mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
+              GlobalOverlayMessage.showSnackBar(
                 const SnackBar(
                   content: Text('Error: La imagen no se guardÃ³ correctamente'),
                   backgroundColor: Colors.red,
@@ -590,7 +591,7 @@ class DocumentPickerHelper {
       debugPrint('Error al seleccionar documento: $e');
       debugPrint('Stack trace: ${StackTrace.current}');
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: Text('Error al seleccionar documento: ${e.toString()}'),
             backgroundColor: Colors.red,

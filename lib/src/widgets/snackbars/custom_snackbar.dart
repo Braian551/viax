@@ -1,4 +1,5 @@
 ﻿// lib/src/widgets/snackbars/custom_snackbar.dart
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 
 enum SnackbarType {
@@ -22,7 +23,7 @@ class CustomSnackbar {
   final isDark = theme.brightness == Brightness.dark;
   final config = _getSnackbarConfig(type, isDark);
 
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Row(
           crossAxisAlignment: CrossAxisAlignment.center,

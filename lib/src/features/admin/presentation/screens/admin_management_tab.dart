@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'package:flutter/material.dart';
 import 'package:viax/src/features/notifications/presentation/screens/notifications_screen.dart';
 import 'package:viax/src/routes/route_names.dart';
@@ -250,7 +251,7 @@ class _AdminManagementTabState extends State<AdminManagementTab>
   }
 
   void _showComingSoon() {
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: const Row(
           children: [

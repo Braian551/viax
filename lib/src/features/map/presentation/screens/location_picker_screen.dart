@@ -1,4 +1,5 @@
-﻿import 'package:flutter/material.dart';
+﻿import 'package:viax/src/shared/widgets/global_overlay_message.dart';
+import 'package:flutter/material.dart';
 import 'dart:async';
 import 'package:provider/provider.dart';
 import 'package:latlong2/latlong.dart';
@@ -193,7 +194,7 @@ class _LocationPickerScreenState extends State<LocationPickerScreen>
   void _saveLocation() async {
     final newAddress = _editableAddressController.text.trim();
     if (newAddress.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(content: Text('Dirección vacía'))
       );
       return;
@@ -226,14 +227,14 @@ class _LocationPickerScreenState extends State<LocationPickerScreen>
       });
       _showConfirmedSnack();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(content: Text('No se pudo guardar en el servidor'))
       );
     }
   }
 
   void _showConfirmedSnack() {
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       SnackBar(
         content: Row(
           children: [

@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -402,10 +403,7 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
     bool isError = false,
   }) {
     if (!mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    messenger
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
         SnackBar(
           content: Text(message),
           backgroundColor: isError ? AppColors.error : Colors.green,
@@ -1032,7 +1030,7 @@ class _CompanyDataScreenState extends State<CompanyDataScreen> {
       child: GestureDetector(
         onTap: isLoading ? null : () {
           if (items.isEmpty) {
-            ScaffoldMessenger.of(context).showSnackBar(
+            GlobalOverlayMessage.showSnackBar(
               SnackBar(
                 content: Text('No hay opciones para $label. Intenta de nuevo.'),
               ),

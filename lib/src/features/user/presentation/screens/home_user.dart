@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:async';
 import 'dart:ui';
 
@@ -474,7 +475,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
     final origin = await _buildCurrentOriginLocation();
     if (!mounted) return;
     if (origin == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         const SnackBar(content: Text('No pudimos obtener tu ubicación actual')),
       );
       return;

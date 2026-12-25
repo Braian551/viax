@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:async';
 import 'package:viax/src/global/services/pending_search_recovery_service.dart';
 import 'package:flutter/material.dart';
@@ -293,7 +294,7 @@ class _PickupSelectionScreenState extends State<PickupSelectionScreen>
       } else {
         // No se pudo ajustar a una calle - mostrar mensaje
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          GlobalOverlayMessage.showSnackBar(
             const SnackBar(
               content: Text('Intenta colocar el punto más cerca de una calle'),
               backgroundColor: Colors.orange,
@@ -329,7 +330,7 @@ class _PickupSelectionScreenState extends State<PickupSelectionScreen>
 
       if (user == null) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          GlobalOverlayMessage.showSnackBar(
             const SnackBar(content: Text('Error: Usuario no autenticado')),
           );
           setState(() => _isRequestingTrip = false);
@@ -403,7 +404,7 @@ class _PickupSelectionScreenState extends State<PickupSelectionScreen>
           RegExp(r'^Exception:\s*'),
           '',
         );
-        ScaffoldMessenger.of(context).showSnackBar(
+        GlobalOverlayMessage.showSnackBar(
           SnackBar(
             content: Text(
               cleanMessage.trim().isNotEmpty
@@ -543,7 +544,7 @@ class _PickupSelectionScreenState extends State<PickupSelectionScreen>
   }
 
   void _showChangeHint() {
-    ScaffoldMessenger.of(context).showSnackBar(
+    GlobalOverlayMessage.showSnackBar(
       const SnackBar(
         content: Text('Mueve el mapa para cambiar el punto'),
         behavior: SnackBarBehavior.floating,

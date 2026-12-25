@@ -1,3 +1,4 @@
+import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -91,7 +92,7 @@ class _ConductorRequestsScreenState extends State<ConductorRequestsScreen>
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         if (data['success'] == true && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
+          GlobalOverlayMessage.showSnackBar(
             const SnackBar(
               content: Text('Â¡Viaje aceptado! DirÃ­gete al punto de origen'),
               backgroundColor: Colors.green,
@@ -109,7 +110,7 @@ class _ConductorRequestsScreenState extends State<ConductorRequestsScreen>
 
   void _showError(String message) {
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      GlobalOverlayMessage.showSnackBar(
         SnackBar(content: Text(message), backgroundColor: Colors.red),
       );
     }
