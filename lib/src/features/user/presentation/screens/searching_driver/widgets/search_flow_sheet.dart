@@ -72,9 +72,7 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
         builder: (context, scrollController) {
           return Container(
             decoration: BoxDecoration(
-              color: isDark
-                  ? colorScheme.surface.withValues(alpha: 0.98)
-                  : colorScheme.surface.withValues(alpha: 0.97),
+              color: colorScheme.surface,
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(20),
               ),
@@ -117,6 +115,7 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                       trailing: widget.trailing,
                       messages: widget.headerMessages,
                       currentMessageIndex: widget.state.dynamicMessageIndex,
+                      showLeading: !isExpanded,
                     ),
                     AnimatedSize(
                       duration: const Duration(milliseconds: 280),
@@ -140,37 +139,24 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                     ),
                     if (!isExpanded) ...[
                       const SizedBox(height: 14),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primary.withValues(
-                            alpha: isDark ? 0.16 : 0.06,
-                          ),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.swipe_up_rounded,
-                              color: colorScheme.primary,
-                              size: 18,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'Arrastra para ver precio, ruta y opciones de viaje.',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  fontSize: 12,
-                                  color: colorScheme.onSurface.withValues(
-                                    alpha: 0.72,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+                      Center(
+                        child: TextButton.icon(
+                          onPressed: widget.sheetController == null
+                              ? null
+                              : () {
+                                  final controller = widget.sheetController!;
+                                  if (controller.isAttached) {
+                                    controller.animateTo(
+                                      _expandedSize,
+                                      duration: const Duration(
+                                        milliseconds: 320,
+                                      ),
+                                      curve: Curves.easeInOut,
+                                    );
+                                  }
+                                },
+                          icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                          label: const Text('Ver detalles'),
                         ),
                       ),
                     ],

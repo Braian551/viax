@@ -283,3 +283,7 @@ La lista de favoritos del selector de destino utiliza una superficie Material pr
 ## Icono del vehículo durante la búsqueda
 
 El indicador de búsqueda muestra el icono correspondiente al tipo de vehículo seleccionado, incluidos carro, moto, mototaxi y taxi. Si el tipo es desconocido, muestra un icono genérico.
+
+## Panel de búsqueda
+
+Al ampliar el panel se muestra la tarifa estimada, el vehículo, el medio de pago y la ruta en un diseño compacto. El estado de búsqueda permanece en el encabezado y las características específicas del servicio se muestran cuando están disponibles. El botón «Ver detalles» también permite ampliar el panel.
