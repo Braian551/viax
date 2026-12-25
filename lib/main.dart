@@ -10,7 +10,6 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:viax/firebase_options.dart';
-import 'package:flutter/services.dart';
 import 'package:viax/src/routes/app_router.dart';
 import 'package:viax/src/providers/database_provider.dart';
 import 'package:viax/src/features/conductor/providers/conductor_provider.dart';
@@ -46,11 +45,6 @@ void main() async {
       FlutterNativeSplash.preserve(widgetsBinding: binding);
 
       // Configurar el manejo global de errores lo antes posible.
-
-      // Bloquear la app en orientación vertical para evitar rotación automática.
-      await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[
-        DeviceOrientation.portraitUp,
-      ]);
 
       // Enviar errores del framework Flutter al manejador de la zona.
       FlutterError.onError = (FlutterErrorDetails details) {

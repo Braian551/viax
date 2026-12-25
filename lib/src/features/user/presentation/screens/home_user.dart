@@ -1051,17 +1051,20 @@ class _HomeUserScreenState extends State<HomeUserScreen>
           return Padding(
             padding: EdgeInsets.fromLTRB(20, topInset, 20, bottomInset),
             child: Align(
-              alignment: Alignment.bottomCenter,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (_currentPosition != null && !_isLoadingLocation) ...[
-                    _buildCenterLocationButton(),
-                    const SizedBox(height: _focusButtonGap),
+              alignment: Alignment.bottomRight,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    if (_currentPosition != null && !_isLoadingLocation) ...[
+                      _buildCenterLocationButton(),
+                      const SizedBox(height: _focusButtonGap),
+                    ],
+                    Flexible(child: _buildHomeCard(isDark)),
                   ],
-                  Flexible(child: _buildHomeCard(isDark)),
-                ],
+                ),
               ),
             ),
           );

@@ -313,18 +313,28 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
+    final safePadding = MediaQuery.paddingOf(context);
+    // Centrar el contenido dentro del área segura en pantallas anchas.
+    final horizontalInset =
+        ((size.width - safePadding.horizontal - 480) / 2).clamp(0.0, double.infinity);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SingleChildScrollView(
-        child: SizedBox(
-          height: size.height,
+        padding: EdgeInsets.fromLTRB(
+          safePadding.left + horizontalInset,
+          safePadding.top,
+          safePadding.right + horizontalInset,
+          safePadding.bottom,
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: size.height - safePadding.vertical),
           child: Column(
             children: [
               SizedBox(height: size.height * 0.12),
 
-              // Icono de auto moderno con efecto de profundidad (entrance animation)
+              // Icono de auto moderno con efecto de profundidad en la entrada
               EntranceFader(
                 delay: const Duration(milliseconds: 80),
                 child: Container(
@@ -471,7 +481,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
                     const SizedBox(height: 28),
 
-                    // Divider con texto
+                    // Separador con texto
                     Row(
                       children: [
                         Expanded(

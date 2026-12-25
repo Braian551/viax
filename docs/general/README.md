@@ -20,6 +20,7 @@
 - [Estructura](../mapbox/ESTRUCTURA.md)
 
 ### 📱 Otros Módulos
+- [Orientación y pantallas](ORIENTACION_Y_PANTALLAS.md)
 - [Onboarding](../onboarding/)
 - [Home](../home/)
 

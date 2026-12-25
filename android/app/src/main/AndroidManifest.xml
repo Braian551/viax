@@ -35,6 +35,7 @@
         tools:node="remove" />
 
     <application
+        android:resizeableActivity="true"
         android:label="Viax"
         android:name="${applicationName}"
         android:icon="@mipmap/launcher_icon"
