@@ -8,7 +8,7 @@
 - Revisa el estado y las referencias remotas antes de subir. Conserva los cambios ajenos y evita los pushes forzados.
 - Para `backend/`, usa la rama `mac` de su repositorio independiente.
 - Subir a `main` o `mac` no autoriza un despliegue a producción.
-- Al limpiar ramas, elimina solo las redundantes ya integradas y sin trabajo activo. Conserva las ramas con commits únicos y los árboles de trabajo activos.
+- Al cerrar cada tarea, revisa las ramas locales y remotas y elimina las redundantes integradas en `main` o `mac`, según el repositorio. Esta limpieza queda autorizada para ramas sin trabajo activo. Conserva las ramas con commits únicos y las usadas por árboles de trabajo activos.
 - Al cerrar, avisa dónde se publicó cada commit e indica si corresponde a móvil, backend o web, junto con repositorio, remoto, rama y hash. Si no se publicó, informa el motivo.
 
 ## Reglas universales
