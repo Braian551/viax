@@ -702,7 +702,10 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
   }
 
   EdgeInsets _cameraPaddingForState(SearchingDriverState state) {
-    final normalizedSheet = ((state.sheetSize - 0.12) / (0.85 - 0.12)).clamp(
+    final sheetSize = _sheetController.isAttached
+        ? _sheetController.size
+        : SearchSheetExtent.compactFor(context);
+    final normalizedSheet = ((sheetSize - 0.12) / (0.85 - 0.12)).clamp(
       0.0,
       1.0,
     );
@@ -1217,7 +1220,6 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                   paymentLabel: widget.paymentLabel,
                   onCancel: _showCancelDialog,
                   onFareSelected: _handleFareSelected,
-                  onSheetSizeChanged: _controller.updateSheetSize,
                 ),
               ],
             ),

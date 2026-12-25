@@ -175,15 +175,6 @@ class SearchingDriverController extends ChangeNotifier {
     _setState(_state.copyWith(flowState: flowState, dynamicMessageIndex: 0));
   }
 
-  void updateSheetSize(double nextSize) {
-    final clampedSize = nextSize.clamp(0.12, 0.85);
-    if ((_state.sheetSize - clampedSize).abs() < 0.01) {
-      return;
-    }
-
-    _setState(_state.copyWith(sheetSize: clampedSize));
-  }
-
   void _startDynamicMessageTimer() {
     _dynamicMessageTimer?.cancel();
     _dynamicMessageTimer = Timer.periodic(_dynamicMessageInterval, (_) {

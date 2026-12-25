@@ -16,7 +16,8 @@ abstract final class SearchSheetExtent {
     final textScale = (media.textScaler.scale(18) / 18).clamp(1.0, 2.5);
     final headerHeight = media.size.width < 390 ? 64.0 : 52.0;
     // Reservar espacio para el texto, el botón y el área segura al ampliar la letra.
-    final height = 20 + headerHeight * textScale + 48 + 8 + media.padding.bottom;
+    final height =
+        36 + headerHeight * textScale + 48 + 8 + media.padding.bottom;
     return (height / media.size.height).clamp(compact, 0.55).toDouble();
   }
 }
@@ -125,7 +126,6 @@ class SearchingDriverState {
   final bool isCancelling;
   final bool noDriverTerminal;
   final int dynamicMessageIndex;
-  final double sheetSize;
 
   const SearchingDriverState({
     required this.flowState,
@@ -146,7 +146,6 @@ class SearchingDriverState {
     required this.isCancelling,
     required this.noDriverTerminal,
     required this.dynamicMessageIndex,
-    required this.sheetSize,
   });
 
   static const Object _sentinel = Object();
@@ -174,7 +173,6 @@ class SearchingDriverState {
       isCancelling: false,
       noDriverTerminal: false,
       dynamicMessageIndex: 0,
-      sheetSize: SearchSheetExtent.compact,
     );
   }
 
@@ -197,7 +195,6 @@ class SearchingDriverState {
     bool? isCancelling,
     bool? noDriverTerminal,
     int? dynamicMessageIndex,
-    double? sheetSize,
   }) {
     return SearchingDriverState(
       flowState: flowState ?? this.flowState,
@@ -222,7 +219,6 @@ class SearchingDriverState {
       isCancelling: isCancelling ?? this.isCancelling,
       noDriverTerminal: noDriverTerminal ?? this.noDriverTerminal,
       dynamicMessageIndex: dynamicMessageIndex ?? this.dynamicMessageIndex,
-      sheetSize: sheetSize ?? this.sheetSize,
     );
   }
 }

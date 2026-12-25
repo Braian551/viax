@@ -7,7 +7,7 @@ import 'expanded_sheet_content.dart';
 
 class SearchFlowSheet extends StatefulWidget {
   final SearchingDriverState state;
-  final DraggableScrollableController? sheetController;
+  final DraggableScrollableController sheetController;
   final List<FlowHeaderMessage> headerMessages;
   final Widget leading;
   final Widget trailing;
@@ -18,7 +18,6 @@ class SearchFlowSheet extends StatefulWidget {
   final String paymentLabel;
   final VoidCallback onCancel;
   final VoidCallback? onFareSelected;
-  final ValueChanged<double>? onSheetSizeChanged;
 
   const SearchFlowSheet({
     super.key,
@@ -31,10 +30,9 @@ class SearchFlowSheet extends StatefulWidget {
     required this.vehicleLabel,
     required this.paymentLabel,
     required this.onCancel,
-    this.sheetController,
+    required this.sheetController,
     this.priceLabel,
     this.onFareSelected,
-    this.onSheetSizeChanged,
   });
 
   @override
@@ -47,7 +45,7 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
 
   void _expandSheet() {
     final controller = widget.sheetController;
-    if (controller == null || !controller.isAttached) return;
+    if (!controller.isAttached) return;
     controller.animateTo(
       _expandedSize,
       duration: const Duration(milliseconds: 320),
@@ -61,115 +59,113 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
     final colorScheme = theme.colorScheme;
     final isDark = theme.brightness == Brightness.dark;
     final isNarrow = MediaQuery.sizeOf(context).width < 360;
-    final isHandleOnly = widget.state.sheetSize <= 0.16;
-    final isExpanded = widget.state.sheetSize >= 0.72;
     final compactSize = SearchSheetExtent.compactFor(context);
-    final showDetails = widget.state.sheetSize > compactSize + 0.025;
 
-    return NotificationListener<DraggableScrollableNotification>(
-      onNotification: (notification) {
-        widget.onSheetSizeChanged?.call(notification.extent);
-        return false;
-      },
-      child: DraggableScrollableSheet(
-        controller: widget.sheetController,
-        initialChildSize: compactSize,
-        minChildSize: _collapsedSize,
-        maxChildSize: _expandedSize,
-        snap: true,
-        snapSizes: [_collapsedSize, compactSize, _expandedSize],
-        builder: (context, scrollController) {
-          return Container(
-            decoration: BoxDecoration(
-              color: colorScheme.surface,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(20),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.12),
-                  blurRadius: 26,
-                  offset: const Offset(0, -8),
+    return DraggableScrollableSheet(
+      controller: widget.sheetController,
+      initialChildSize: compactSize,
+      minChildSize: _collapsedSize,
+      maxChildSize: _expandedSize,
+      snap: true,
+      snapSizes: [_collapsedSize, compactSize, _expandedSize],
+      builder: (context, scrollController) {
+        // Solo el panel escucha el tamaño para evitar reconstruir el mapa al arrastrar.
+        return ListenableBuilder(
+          listenable: widget.sheetController,
+          builder: (context, _) {
+            final size = widget.sheetController.isAttached
+                ? widget.sheetController.size
+                : compactSize;
+            final isHandleOnly = size <= 0.16;
+            final isExpanded = size >= 0.72;
+            final showDetails = size > compactSize + 0.01;
+            return Container(
+              decoration: BoxDecoration(
+                color: colorScheme.surface,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
                 ),
-              ],
-            ),
-            child: SingleChildScrollView(
-              controller: scrollController,
-              physics: const ClampingScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                isNarrow ? 14 : 18,
-                0,
-                isNarrow ? 14 : 18,
-                (isExpanded ? 18 : 8) + MediaQuery.of(context).padding.bottom,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      margin: EdgeInsets.only(
-                        top: isExpanded ? 12 : 8,
-                        bottom: isExpanded ? 14 : 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: theme.dividerColor.withValues(
-                          alpha: isDark ? 0.9 : 0.72,
-                        ),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.12),
+                    blurRadius: 26,
+                    offset: const Offset(0, -8),
                   ),
-                  if (!isHandleOnly) ...[
-                    if (isExpanded)
-                      _ExpandedSheetHeader(
-                        state: widget.state,
-                        messages: widget.headerMessages,
-                        trailing: widget.trailing,
-                      )
-                    else
-                      CompactSheetRow(
-                        leading:
-                            widget.state.flowState ==
-                                SearchFlowState.searchingDriver
-                            ? null
-                            : widget.leading,
-                        trailing: widget.trailing,
-                        messages: widget.headerMessages,
-                        currentMessageIndex: widget.state.dynamicMessageIndex,
-                        onExpand: widget.sheetController == null || showDetails
-                            ? null
-                            : _expandSheet,
-                      ),
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 280),
-                      curve: Curves.easeInOut,
-                      child: showDetails
-                          ? Padding(
-                              padding: EdgeInsets.only(
-                                top: isExpanded ? 18 : 12,
-                              ),
-                              child: ExpandedSheetContent(
-                                state: widget.state,
-                                originLabel: widget.originLabel,
-                                destinationLabel: widget.destinationLabel,
-                                vehicleLabel: widget.vehicleLabel,
-                                priceLabel: widget.priceLabel,
-                                paymentLabel: widget.paymentLabel,
-                                onCancel: widget.onCancel,
-                                onFareSelected: widget.onFareSelected,
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
                 ],
               ),
-            ),
-          );
-        },
-      ),
+              child: SingleChildScrollView(
+                controller: scrollController,
+                // El gesto sigue activo aunque el contenido compacto quepa completo.
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: ClampingScrollPhysics(),
+                ),
+                padding: EdgeInsets.fromLTRB(
+                  isNarrow ? 14 : 18,
+                  0,
+                  isNarrow ? 14 : 18,
+                  (isExpanded ? 18 : 8) + MediaQuery.of(context).padding.bottom,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      height: 36,
+                      width: double.infinity,
+                      child: Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            color: theme.dividerColor.withValues(
+                              alpha: isDark ? 0.9 : 0.72,
+                            ),
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (!isHandleOnly) ...[
+                      if (isExpanded)
+                        _ExpandedSheetHeader(
+                          state: widget.state,
+                          messages: widget.headerMessages,
+                          trailing: widget.trailing,
+                        )
+                      else
+                        CompactSheetRow(
+                          leading:
+                              widget.state.flowState ==
+                                  SearchFlowState.searchingDriver
+                              ? null
+                              : widget.leading,
+                          trailing: widget.trailing,
+                          messages: widget.headerMessages,
+                          currentMessageIndex: widget.state.dynamicMessageIndex,
+                          onExpand: showDetails ? null : _expandSheet,
+                        ),
+                      // Evitar animar la altura mientras el dedo controla el panel.
+                      if (showDetails)
+                        Padding(
+                          padding: EdgeInsets.only(top: isExpanded ? 18 : 12),
+                          child: ExpandedSheetContent(
+                            state: widget.state,
+                            originLabel: widget.originLabel,
+                            destinationLabel: widget.destinationLabel,
+                            vehicleLabel: widget.vehicleLabel,
+                            priceLabel: widget.priceLabel,
+                            paymentLabel: widget.paymentLabel,
+                            onCancel: widget.onCancel,
+                            onFareSelected: widget.onFareSelected,
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }
