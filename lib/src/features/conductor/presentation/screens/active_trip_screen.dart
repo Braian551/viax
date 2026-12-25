@@ -77,8 +77,21 @@ class ConductorActiveTripScreen extends StatefulWidget {
 class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   late final ActiveTripController _controller;
-  late final AnimationController _drivingTransition;
-  late final CurvedAnimation _drivingCurve;
+  AnimationController? _drivingTransitionInstance;
+  CurvedAnimation? _drivingCurveInstance;
+
+  // La carga diferida también cubre estados existentes tras una recarga en caliente.
+  AnimationController get _drivingTransition =>
+      _drivingTransitionInstance ??= AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 300),
+      )..addListener(_syncDrivingFraming);
+
+  CurvedAnimation get _drivingCurve =>
+      _drivingCurveInstance ??= CurvedAnimation(
+        parent: _drivingTransition,
+        curve: Curves.easeInOutCubic,
+      );
   bool _drivingMode = false;
   double _normalPanelExtent = 0.38;
   double _mapHeight = 0;
@@ -144,15 +157,6 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   @override
   void initState() {
     super.initState();
-    _drivingTransition = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
-    _drivingCurve = CurvedAnimation(
-      parent: _drivingTransition,
-      curve: Curves.easeInOutCubic,
-    );
-    _drivingTransition.addListener(_syncDrivingFraming);
     _mapOwnerKey =
         'conductor_trip_map_${widget.solicitudId ?? widget.viajeId ?? widget.conductorId}';
     WidgetsBinding.instance.addObserver(this);
@@ -764,9 +768,10 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     _stopPendingFinishRetry();
     _stopPendingCancelRetry();
     GlobalMapHolder.invalidate(ownerKey: _mapOwnerKey);
-    _drivingTransition.removeListener(_syncDrivingFraming);
-    _drivingCurve.dispose();
-    _drivingTransition.dispose();
+    _drivingCurveInstance?.dispose();
+    _drivingTransitionInstance
+      ?..removeListener(_syncDrivingFraming)
+      ..dispose();
     _controller.dispose();
     // Limpiar suscripciones WebSocket
     _tripWsStreamSub?.cancel();
