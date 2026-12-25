@@ -466,6 +466,8 @@ class _UserProfileScreenState extends State<UserProfileScreen> with SingleTicker
               children: [
                 Text(
                   _userName ?? 'Usuario',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
