@@ -295,27 +295,30 @@ class _EnhancedDestinationScreenState extends State<EnhancedDestinationScreen>
                         Divider(color: colorScheme.outlineVariant, height: 1),
                     itemBuilder: (context, index) {
                       final place = _savedPlaces.favorites[index];
-                      return ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            color: colorScheme.primary.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(14),
+                      return Material(
+                        type: MaterialType.transparency,
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              color: colorScheme.primary.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Icon(
+                              Icons.place_rounded,
+                              color: colorScheme.primary,
+                            ),
                           ),
-                          child: Icon(
-                            Icons.place_rounded,
-                            color: colorScheme.primary,
+                          title: Text(place.name),
+                          subtitle: Text(
+                            place.location.address,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
+                          onTap: () => Navigator.pop(context, place),
                         ),
-                        title: Text(place.name),
-                        subtitle: Text(
-                          place.location.address,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onTap: () => Navigator.pop(context, place),
                       );
                     },
                   ),

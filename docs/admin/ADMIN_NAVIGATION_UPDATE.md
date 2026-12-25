@@ -251,3 +251,7 @@ El panel de administración ahora tiene:
 **Fecha de Implementación**: 25 de Octubre, 2025
 **Versión**: 1.0.0
 **Estado**: ✅ Completado y Funcional
+
+## Presentación de listas
+
+Las filas de actividad reciente utilizan una superficie Material propia para evitar que el fondo del panel oculte sus efectos visuales.

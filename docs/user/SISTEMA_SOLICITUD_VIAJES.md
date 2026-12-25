@@ -275,3 +275,7 @@ Si tienes problemas o preguntas sobre la implementación, revisa:
 1. Los logs del servidor backend
 2. Los logs de Flutter con `flutter run -v`
 3. La consola del navegador para errores del API
+
+## Presentación de listas
+
+La lista de favoritos del selector de destino utiliza una superficie Material propia para mostrar la respuesta visual al seleccionar un lugar.

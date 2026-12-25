@@ -263,8 +263,8 @@ class _LocationPickerScreenState extends State<LocationPickerScreen>
   Widget build(BuildContext context) {
     final mapProvider = Provider.of<MapProvider>(context);
 
-    // Filter out duplicate locations by address if needed, or just display as is
-    // Often addresses might be duplicated if using multiple sources or history
+    // Eliminar ubicaciones duplicadas por dirección si corresponde
+    // Las direcciones pueden repetirse entre fuentes o en el historial
     final uniqueResults = <String, SimpleLocation>{};
     for (var r in mapProvider.searchResults) {
       uniqueResults[r.address] = r;
@@ -820,28 +820,31 @@ class _LocationPickerScreenState extends State<LocationPickerScreen>
                         ),
                         itemBuilder: (context, index) {
                           final r = displayResults[index];
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                            leading: Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(8),
+                          return Material(
+                            type: MaterialType.transparency,
+                            child: ListTile(
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                              leading: Container(
+                                padding: const EdgeInsets.all(8),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Icon(
+                                  Icons.location_on_rounded,
+                                  color: Colors.white.withValues(alpha: 0.7),
+                                  size: 20,
+                                ),
                               ),
-                              child: Icon(
-                                Icons.location_on_rounded,
-                                color: Colors.white.withValues(alpha: 0.7),
-                                size: 20,
+                              title: Text(
+                                r.address,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w500,
+                                ),
                               ),
+                              onTap: () => _onSearchResultTap(r),
                             ),
-                            title: Text(
-                              r.address,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                            onTap: () => _onSearchResultTap(r),
                           );
                         },
                       ),

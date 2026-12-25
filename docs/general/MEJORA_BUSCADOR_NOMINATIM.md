@@ -170,3 +170,7 @@ El servicio ahora incluye logs informativos:
 **Fecha de Implementación:** 26 de Octubre, 2025
 **Autor:** GitHub Copilot
 **Estado:** ✅ Implementado y Funcionando
+
+## Presentación de listas
+
+La lista de resultados del selector de ubicación utiliza una superficie Material propia para mostrar la respuesta visual al tocar cada dirección.
