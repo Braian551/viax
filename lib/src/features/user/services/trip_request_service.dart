@@ -29,6 +29,17 @@ class TripRequestService {
     };
   }
 
+  // Evitar mostrar detalles internos de servidores antiguos.
+  static String _safeTripMessage(String message) {
+    final internalError = RegExp(
+      r'SQLSTATE|PDOException|check constraint|stack trace|syntax error at or near',
+      caseSensitive: false,
+    );
+    return internalError.hasMatch(message)
+        ? 'No pudimos crear tu solicitud de viaje. Intenta nuevamente.'
+        : message;
+  }
+
   /// Crear una nueva solicitud de viaje
   static Future<Map<String, dynamic>> createTripRequest({
     required int userId,
@@ -82,8 +93,6 @@ class TripRequestService {
             .toList();
       }
 
-      print('📦 Datos enviados: $requestBody');
-
       final result = await _network.postJson(
         url: Uri.parse(url),
         headers: {'Content-Type': 'application/json'},
@@ -99,9 +108,11 @@ class TripRequestService {
           'technical=${result.error?.technicalMessage}',
         );
         throw Exception(
-          _friendlyMessage(
-            result,
-            fallback: 'No pudimos crear tu solicitud de viaje.',
+          _safeTripMessage(
+            _friendlyMessage(
+              result,
+              fallback: 'No pudimos crear tu solicitud de viaje.',
+            ),
           ),
         );
       }
@@ -115,11 +126,10 @@ class TripRequestService {
       final backendMessage =
           data['message']?.toString() ??
           'No pudimos crear tu solicitud de viaje.';
-      throw Exception(backendMessage);
+      throw Exception(_safeTripMessage(backendMessage));
     } catch (e) {
-      print('❌ Error en createTripRequest: $e');
       final networkError = AppNetworkException.fromError(e);
-      throw Exception(networkError.userMessage);
+      throw Exception(_safeTripMessage(networkError.userMessage));
     }
   }
 

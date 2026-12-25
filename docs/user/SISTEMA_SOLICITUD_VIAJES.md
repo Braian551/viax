@@ -1,5 +1,9 @@
 # Sistema de Solicitud de Viajes y Panel de Conductores
 
+## Errores al crear una solicitud
+
+La app muestra un mensaje general cuando un servidor antiguo devuelve detalles de SQL. Los tipos de automóvil pueden llegar como `carro` o `auto`, según la versión del catálogo. La API y la base de datos deben admitir ambos valores.
+
 ## Nota Operativa 2026-06-05
 
 - El tab `Lancha` del home de usuario quedo oculto temporalmente en el `DraggableNavBar` sin eliminar el flujo interno.
