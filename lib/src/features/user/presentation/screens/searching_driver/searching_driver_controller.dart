@@ -104,6 +104,8 @@ class SearchingDriverController extends ChangeNotifier {
   Timer? _stageTimer;
   Timer? _pollTimer;
   Timer? _dynamicMessageTimer;
+  Timer? _backgroundRetryTimer;
+  bool _backgroundCancellationRequested = false;
   bool _statusRequestInFlight = false;
   bool _stageTickInFlight = false;
   bool _tripClosed = false;
@@ -293,7 +295,10 @@ class SearchingDriverController extends ChangeNotifier {
     );
 
     try {
-      await TripRequestService.cancelTripRequest(solicitudId);
+      await TripRequestService.cancelTripRequest(
+        solicitudId,
+        soloBusqueda: true,
+      );
     } catch (_) {
       // Ignorado: la UI igual debe cerrar la búsqueda localmente.
     }
@@ -313,40 +318,48 @@ class SearchingDriverController extends ChangeNotifier {
     _allRealDrivers.add(driver);
   }
 
-  Future<void> cancelSearch() async {
-    if (_disposed || _tripClosed || _state.isCancelling) return;
-
-    if (_state.noDriverTerminal) {
-      _tripClosed = true;
-      _stopTimers();
+  Future<void> cancelSearch({bool background = false}) async {
+    if (_disposed) return;
+    if (background) _backgroundCancellationRequested = true;
+    if (_tripClosed && _state.noDriverTerminal) {
       _emit(SearchingDriverEvent.goHome());
       return;
     }
+    if (_tripClosed || _state.isCancelling || solicitudId <= 0) return;
 
+    _backgroundRetryTimer?.cancel();
     _setState(_state.copyWith(isCancelling: true));
 
     try {
-      final success = await TripRequestService.cancelTripRequest(solicitudId);
-      if (!success) {
-        _setState(_state.copyWith(isCancelling: false));
-        _emit(
-          SearchingDriverEvent.error(
-            'No pudimos cancelar la busqueda. Intentalo de nuevo.',
-          ),
-        );
-        return;
-      }
+      // El servidor comprueba que el viaje siga en búsqueda bajo bloqueo.
+      final success = await TripRequestService.cancelTripRequest(
+        solicitudId,
+        soloBusqueda: true,
+        motivo: _backgroundCancellationRequested
+            ? 'Cliente salió de la aplicación durante la búsqueda'
+            : null,
+      );
+      if (_disposed || _tripClosed) return;
+      if (!success) throw Exception('No pudimos cancelar la búsqueda.');
 
       _tripClosed = true;
       _stopTimers();
       _emit(SearchingDriverEvent.goHome());
     } catch (e) {
+      if (_disposed || _tripClosed) return;
       _setState(_state.copyWith(isCancelling: false));
-      _emit(
-        SearchingDriverEvent.error(
-          e.toString().replaceFirst('Exception: ', ''),
-        ),
-      );
+      if (_backgroundCancellationRequested) {
+        // Si la red vuelve, reintentar mientras la solicitud siga pendiente.
+        _backgroundRetryTimer = Timer(const Duration(seconds: 10), () {
+          unawaited(cancelSearch(background: true));
+        });
+      } else {
+        _emit(
+          SearchingDriverEvent.error(
+            'No pudimos cancelar la búsqueda. Inténtalo de nuevo.',
+          ),
+        );
+      }
     }
   }
 
@@ -358,6 +371,7 @@ class SearchingDriverController extends ChangeNotifier {
       final result = await TripRequestService.getTripStatus(
         solicitudId: solicitudId,
         waitSeconds: _statusWaitSeconds,
+        trackSearch: true,
       );
 
       if (_disposed || _tripClosed) return;
@@ -781,6 +795,7 @@ class SearchingDriverController extends ChangeNotifier {
     _stageTimer?.cancel();
     _pollTimer?.cancel();
     _dynamicMessageTimer?.cancel();
+    _backgroundRetryTimer?.cancel();
   }
 
   @override

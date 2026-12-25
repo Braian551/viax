@@ -210,7 +210,11 @@ class TripRequestService {
   }
 
   /// Cancelar solicitud de viaje
-  static Future<bool> cancelTripRequest(int solicitudId) async {
+  static Future<bool> cancelTripRequest(
+    int solicitudId, {
+    bool soloBusqueda = false,
+    String? motivo,
+  }) async {
     try {
       print('🚫 Cancelando solicitud ID: $solicitudId');
 
@@ -218,7 +222,11 @@ class TripRequestService {
       final result = await _network.postJson(
         url: Uri.parse(url),
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'solicitud_id': solicitudId}),
+        body: jsonEncode({
+          'solicitud_id': solicitudId,
+          if (soloBusqueda) 'solo_busqueda': true,
+          if (motivo != null) 'motivo': motivo,
+        }),
         timeout: AppConfig.connectionTimeout,
       );
 
@@ -278,6 +286,7 @@ class TripRequestService {
   static Future<Map<String, dynamic>> getTripStatus({
     required int solicitudId,
     int waitSeconds = 20,
+    bool trackSearch = false,
   }) async {
     final inFlight = _inFlightStatusRequests[solicitudId];
     if (inFlight != null) {
@@ -289,6 +298,7 @@ class TripRequestService {
         final queryParams = <String, String>{
           'solicitud_id': '$solicitudId',
           'wait_seconds': '${waitSeconds.clamp(1, 30)}',
+          if (trackSearch) 'search_presence': '1',
         };
 
         final lastSignature = _statusSignatures[solicitudId];

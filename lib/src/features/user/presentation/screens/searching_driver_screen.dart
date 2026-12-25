@@ -71,7 +71,8 @@ class SearchingDriverScreen extends StatefulWidget {
   State<SearchingDriverScreen> createState() => _SearchingDriverScreenState();
 }
 
-class _SearchingDriverScreenState extends State<SearchingDriverScreen> {
+class _SearchingDriverScreenState extends State<SearchingDriverScreen>
+    with WidgetsBindingObserver {
   final MapController _mapController = MapController();
   final DraggableScrollableController _sheetController =
       DraggableScrollableController();
@@ -82,6 +83,9 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen> {
   String _lastRouteGeometrySignature = '';
   String _lastViewportRouteSignature = '';
   bool _isLoadingPlannedRoute = false;
+
+  bool _cancelDialogOpen = false;
+  SearchingDriverEvent? _pendingDialogEvent;
 
   bool _didSyncInitialViewport = false;
   SearchFlowState? _lastFlowState;
@@ -95,6 +99,7 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
 
     final cachedRoute = RoutePreviewCache.instance.getCachedRoute(
       waypoints: _routeWaypoints,
@@ -126,7 +131,16 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // `inactive` también ocurre al abrir permisos o el centro de notificaciones.
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      unawaited(_controller.cancelSearch(background: true));
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _eventSubscription?.cancel();
     _controller.dispose();
     super.dispose();
@@ -134,6 +148,15 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen> {
 
   void _handleControllerEvent(SearchingDriverEvent event) {
     if (!mounted) return;
+
+    // La navegación recibida durante la confirmación conserva prioridad.
+    if (_cancelDialogOpen && event.type != 'error') {
+      if (_pendingDialogEvent == null) {
+        _pendingDialogEvent = event;
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+      return;
+    }
 
     switch (event.type) {
       case 'navigate':
@@ -247,49 +270,55 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen> {
   }
 
   Future<void> _showCancelDialog() async {
-    final state = _controller.state;
-    final closeOnly = state.noDriverTerminal;
-
-    final shouldCancel = await showDialog<bool>(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
+    if (_cancelDialogOpen || _controller.state.isCancelling) return;
+    final closeOnly = _controller.state.noDriverTerminal;
+    _cancelDialogOpen = true;
+    bool? shouldCancel;
+    try {
+      shouldCancel = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
-          title: Row(
-            children: [
-              Icon(
-                closeOnly ? Icons.home_rounded : Icons.close_rounded,
-                color: AppColors.error,
-              ),
-              const SizedBox(width: 10),
-              Text(closeOnly ? 'Cerrar busqueda' : 'Cancelar busqueda'),
-            ],
+          icon: Icon(
+            closeOnly ? Icons.home_rounded : Icons.warning_amber_rounded,
+            color: AppColors.error,
+            size: 32,
           ),
+          title: Text(closeOnly ? 'Cerrar búsqueda' : '¿Cancelar el viaje?'),
           content: Text(
             closeOnly
                 ? 'No hay conductores disponibles en este momento. Puedes volver al inicio.'
-                : 'Esta accion cancelara la solicitud actual. ¿Deseas continuar?',
+                : 'Si sales de esta pantalla, se cancelará la búsqueda de conductor.',
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Seguir en el mapa'),
+              child: const Text('Seguir buscando'),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
               onPressed: () => Navigator.pop(ctx, true),
               child: Text(
-                closeOnly ? 'Volver al inicio' : 'Cancelar solicitud',
+                closeOnly ? 'Volver al inicio' : 'Cancelar viaje',
                 style: const TextStyle(color: Colors.white),
               ),
             ),
           ],
-        );
-      },
-    );
+        ),
+      );
+    } finally {
+      _cancelDialogOpen = false;
+    }
 
+    if (!mounted) return;
+    final pending = _pendingDialogEvent;
+    _pendingDialogEvent = null;
+    if (pending != null) {
+      _handleControllerEvent(pending);
+      return;
+    }
     if (shouldCancel == true) {
       HapticFeedback.mediumImpact();
       await _controller.cancelSearch();
@@ -940,6 +969,16 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) unawaited(_showCancelDialog());
+      },
+      child: _buildSearchView(context),
+    );
+  }
+
+  Widget _buildSearchView(BuildContext context) {
     return AnimatedBuilder(
       animation: _controller,
       builder: (context, _) {
@@ -1028,9 +1067,23 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          _RouteOverviewPill(
-                            route: _plannedRoute,
-                            isLoading: _isLoadingPlannedRoute,
+                          Row(
+                            children: [
+                              IconButton.filledTonal(
+                                tooltip: 'Salir de la búsqueda',
+                                onPressed: _showCancelDialog,
+                                icon: const Icon(Icons.arrow_back_rounded),
+                              ),
+                              Expanded(
+                                child: Center(
+                                  child: _RouteOverviewPill(
+                                    route: _plannedRoute,
+                                    isLoading: _isLoadingPlannedRoute,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 48),
+                            ],
                           ),
                           const SizedBox(height: 8),
                           Align(
