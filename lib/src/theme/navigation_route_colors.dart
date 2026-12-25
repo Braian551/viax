@@ -1,0 +1,16 @@
+import 'app_colors.dart';
+
+/// Colores de las capas de navegación del conductor.
+abstract final class NavigationRouteColors {
+  static final int fill = AppColors.primary.toARGB32(); // Azul principal VIAX.
+  static const int nightFill = 0xFF368AFF;
+  static const int casing = 0xFF1257B8;
+  static const int nightCasing = 0xFF103A78;
+  static const int maneuver = 0xFFFFFFFF;
+  static const int moderateTraffic = 0xFFFFA726;
+  static const int heavyTraffic = 0xFFE53935;
+  static const int pickup = 0xFF008F65;
+  static const int destination = 0xFF263445;
+  static final int label = fill;
+  static const int labelText = 0xFFFFFFFF;
+}

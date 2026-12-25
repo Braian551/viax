@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:viax/src/features/conductor/services/driver_navigation_mode.dart';
+import 'package:viax/src/features/conductor/services/driver_route_renderer.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import 'package:latlong2/latlong.dart' as ll;
 import 'package:viax/src/global/services/mapbox_service.dart';
@@ -28,11 +28,6 @@ class ActiveTripController {
   static const Duration _cameraUpdateThrottle = Duration(milliseconds: 1500);
   static const String stableMapStyleUri = MapboxStyles.STANDARD;
   static const String _navigationModeKey = 'driver_navigation_mode';
-
-  // IDs de capas del mapa
-  static const String _routeSourceId = 'route-source';
-  static const String _routeLayerId = 'route-layer';
-  static const String _routeOutlineLayerId = 'route-outline-layer';
 
   // =========================================================================
   // ESTADO
@@ -80,7 +75,10 @@ class ActiveTripController {
   bool _ornamentsDirty = false;
   List<ll.LatLng>? _routeGeometry;
   int _routeRequestId = 0;
-  Future<void> _routeDrawing = Future<void>.value();
+  DriverRouteRenderer? _routeRenderer;
+  MapboxRoute? _visualRoute;
+  DateTime? _lastReroute;
+  int _offRouteFixes = 0;
 
   bool get isFollowingDriver => _followingDriver;
 
@@ -97,10 +95,6 @@ class ActiveTripController {
   // Mapa y geolocalización
   MapboxMap? mapboxMap;
   StreamSubscription<geo.Position>? positionStream;
-
-  // Managers separados para cada marcador (permite control individual)
-  CircleAnnotationManager? _pickupAnnotationManager;
-  CircleAnnotationManager? _dropoffAnnotationManager;
 
   // Persistencia y GPS acumulativo
   double _accumulatedDistance = 0.0;
@@ -170,15 +164,9 @@ class ActiveTripController {
   }
 
   void _cleanupMapResources() {
-    try {
-      _pickupAnnotationManager?.deleteAll();
-      _pickupAnnotationManager = null;
-    } catch (_) {}
-
-    try {
-      _dropoffAnnotationManager?.deleteAll();
-      _dropoffAnnotationManager = null;
-    } catch (_) {}
+    final renderer = _routeRenderer;
+    _routeRenderer = null;
+    if (renderer != null) unawaited(renderer.dispose());
 
     try {
       mapboxMap?.location.updateSettings(
@@ -220,6 +208,7 @@ class ActiveTripController {
     _darkMap = isDark;
     if (mapboxMap == null || isDisposed || !mapReady) return;
     await _configureStandardStyle();
+    await _routeRenderer?.setDark(isDark);
   }
 
   Future<void> _configureStandardStyle() async {
@@ -380,7 +369,6 @@ class ActiveTripController {
     await _preferenceReady;
     await _configureStandardStyle();
     if (isDisposed || styleToken != _styleLoadToken || !mapReady) return;
-    await _resetAnnotationManagers();
     onStateChanged();
 
     await _wakeRenderer();
@@ -394,10 +382,16 @@ class ActiveTripController {
     if (isDisposed || styleToken != _styleLoadToken || !mapReady) return;
 
     await _enableLocationPuck();
-    await _addMarkers(styleToken: styleToken);
-    if (_routeGeometry != null && !isDisposed && styleToken == _styleLoadToken) {
-      await _drawRoute(_routeGeometry!);
-    }
+    final previousRenderer = _routeRenderer;
+    _routeRenderer = null;
+    if (previousRenderer != null) await previousRenderer.dispose();
+    if (isDisposed || styleToken != _styleLoadToken || mapboxMap == null) return;
+    final renderer = DriverRouteRenderer(mapboxMap!.style);
+    _routeRenderer = renderer;
+    await renderer.initialize(dark: _darkMap);
+    if (isDisposed || styleToken != _styleLoadToken) return;
+    await renderer.setRoute(_visualRoute, _routeProgress);
+    _refreshRouteVisuals();
 
     if (!_locationTrackingStarted) {
       _locationTrackingStarted = true;
@@ -454,161 +448,18 @@ class ActiveTripController {
   // MAPA - MARCADORES
   // =========================================================================
 
-  Future<void> _addMarkers({required int styleToken}) async {
-    if (mapboxMap == null || isDisposed || !mapReady) return;
-
-    try {
-      // =====================================================================
-      // MARCADOR DE PICKUP (punto de recogida) - Estilo Pin Verde tipo Waze
-      // Múltiples capas para crear efecto de pin con sombra
-      // =====================================================================
-      if (toPickup) {
-        if (isDisposed || styleToken != _styleLoadToken || !mapReady) return;
-        _pickupAnnotationManager = await mapboxMap!.annotations
-            .createCircleAnnotationManager();
-
-        if (_pickupAnnotationManager != null && !isDisposed) {
-          if (styleToken != _styleLoadToken || !mapReady) return;
-          // Capa 1: Sombra/Glow exterior (efecto de profundidad)
-          await _pickupAnnotationManager!.create(
-            CircleAnnotationOptions(
-              geometry: pickup,
-              circleRadius: 28.0,
-              circleColor: 0xFF1B5E20, // Verde muy oscuro para sombra
-              circleOpacity: 0.25,
-              circleStrokeWidth: 0,
-            ),
-          );
-
-          // Capa 2: Halo medio
-          await _pickupAnnotationManager!.create(
-            CircleAnnotationOptions(
-              geometry: pickup,
-              circleRadius: 22.0,
-              circleColor: 0xFF2E7D32, // Verde oscuro
-              circleOpacity: 0.5,
-              circleStrokeWidth: 0,
-            ),
-          );
-
-          // Capa 3: Círculo principal (pin body)
-          await _pickupAnnotationManager!.create(
-            CircleAnnotationOptions(
-              geometry: pickup,
-              circleRadius: 16.0,
-              circleColor: 0xFF4CAF50, // Verde brillante
-              circleStrokeColor: 0xFFFFFFFF,
-              circleStrokeWidth: 3.0,
-              circleOpacity: 1.0,
-              circleStrokeOpacity: 1.0,
-            ),
-          );
-
-          // Capa 4: Punto central blanco (como Google Maps pin)
-          await _pickupAnnotationManager!.create(
-            CircleAnnotationOptions(
-              geometry: pickup,
-              circleRadius: 6.0,
-              circleColor: 0xFFFFFFFF, // Blanco centro
-              circleOpacity: 1.0,
-              circleStrokeWidth: 0,
-            ),
-          );
-
-          debugPrint('✅ Marcador PIN de pickup agregado');
-        }
-      }
-
-      // =====================================================================
-      // MARCADOR DE DESTINO - Estilo Pin Rojo tipo Google Maps
-      // =====================================================================
-      if (isDisposed || styleToken != _styleLoadToken || !mapReady) return;
-      _dropoffAnnotationManager = await mapboxMap!.annotations
-          .createCircleAnnotationManager();
-
-      if (_dropoffAnnotationManager != null && !isDisposed) {
-        if (styleToken != _styleLoadToken || !mapReady) return;
-        // Capa 1: Sombra exterior
-        await _dropoffAnnotationManager!.create(
-          CircleAnnotationOptions(
-            geometry: dropoff,
-            circleRadius: 26.0,
-            circleColor: 0xFFB71C1C, // Rojo muy oscuro para sombra
-            circleOpacity: 0.25,
-            circleStrokeWidth: 0,
-          ),
-        );
-
-        // Capa 2: Halo medio
-        await _dropoffAnnotationManager!.create(
-          CircleAnnotationOptions(
-            geometry: dropoff,
-            circleRadius: 20.0,
-            circleColor: 0xFFC62828, // Rojo oscuro
-            circleOpacity: 0.5,
-            circleStrokeWidth: 0,
-          ),
-        );
-
-        // Capa 3: Círculo principal (pin body)
-        await _dropoffAnnotationManager!.create(
-          CircleAnnotationOptions(
-            geometry: dropoff,
-            circleRadius: 14.0,
-            circleColor: 0xFFE53935, // Rojo brillante
-            circleStrokeColor: 0xFFFFFFFF,
-            circleStrokeWidth: 3.0,
-            circleOpacity: 1.0,
-            circleStrokeOpacity: 1.0,
-          ),
-        );
-
-        // Capa 4: Punto central blanco
-        await _dropoffAnnotationManager!.create(
-          CircleAnnotationOptions(
-            geometry: dropoff,
-            circleRadius: 5.0,
-            circleColor: 0xFFFFFFFF, // Blanco centro
-            circleOpacity: 1.0,
-            circleStrokeWidth: 0,
-          ),
-        );
-
-        debugPrint('✅ Marcador PIN de destino agregado');
-      }
-    } catch (e) {
-      debugPrint('⚠️ Error agregando marcadores: $e');
-    }
+  void _refreshRouteVisuals() {
+    final location = driverLocation;
+    unawaited(_routeRenderer?.update(
+      pickup: ll.LatLng(pickup.coordinates.lat.toDouble(), pickup.coordinates.lng.toDouble()),
+      destination: ll.LatLng(dropoff.coordinates.lat.toDouble(), dropoff.coordinates.lng.toDouble()),
+      showingPickup: toPickup || arrivedAtPickup,
+      driver: location == null ? null : ll.LatLng(
+        location.coordinates.lat.toDouble(), location.coordinates.lng.toDouble()),
+      nextIndex: arrivedAtPickup || location == null ? null : _routeProgress?.nextManeuverIndex,
+      nextMeters: arrivedAtPickup || location == null ? null : _routeProgress?.nextManeuverMeters,
+    ));
   }
-
-  Future<void> _resetAnnotationManagers() async {
-    try {
-      await _pickupAnnotationManager?.deleteAll();
-    } catch (_) {}
-    _pickupAnnotationManager = null;
-
-    try {
-      await _dropoffAnnotationManager?.deleteAll();
-    } catch (_) {}
-    _dropoffAnnotationManager = null;
-  }
-
-  /// Elimina el marcador del punto de recogida cuando el conductor llega
-  Future<void> _removePickupMarker() async {
-    if (_pickupAnnotationManager == null || isDisposed) return;
-
-    try {
-      await _pickupAnnotationManager!.deleteAll();
-      _pickupAnnotationManager = null;
-      debugPrint('✅ Marcador de pickup eliminado');
-    } catch (e) {
-      debugPrint('⚠️ Error eliminando marcador de pickup: $e');
-    }
-  }
-
-  // =========================================================================
-  // GEOLOCALIZACIÓN
-  // =========================================================================
 
   Future<void> retryLocation() async {
     if (isDisposed || _startingLocation) return;
@@ -694,6 +545,7 @@ class ActiveTripController {
     _cameraFilter.reset();
     currentSpeed = 0;
     _locationTrackingStarted = false;
+    _refreshRouteVisuals();
     error = errorMessage;
     onStateChanged();
   }
@@ -726,11 +578,34 @@ class ActiveTripController {
     }
     final raw = ll.LatLng(pos.latitude, pos.longitude);
     _routeProgress?.update(raw, pos.accuracy, heading: pos.heading, speed: pos.speed);
+    _refreshRouteVisuals();
+    _checkOffRoute(pos);
     final snapped = _routeProgress?.snappedPosition;
     if (snapped != null && cameraPoint == raw) {
       _cameraCenter = Point(coordinates: Position(snapped.longitude, snapped.latitude));
     }
     onStateChanged();
+  }
+
+  // Confirmar varios puntos precisos antes de solicitar un recálculo.
+  void _checkOffRoute(geo.Position position) {
+    final distance = _routeProgress?.distanceToRoute;
+    if (arrivedAtPickup || loadingRoute ||
+        !position.accuracy.isFinite || position.accuracy <= 0 || position.accuracy > 25 ||
+        !position.speed.isFinite || position.speed < 1 || distance == null ||
+        distance < math.max(45, position.accuracy * 2)) {
+      _offRouteFixes = 0;
+      return;
+    }
+    _offRouteFixes++;
+    final now = DateTime.now();
+    if (_offRouteFixes < 3 ||
+        (_lastReroute != null && now.difference(_lastReroute!) < const Duration(seconds: 45))) {
+      return;
+    }
+    _offRouteFixes = 0;
+    _lastReroute = now;
+    unawaited(loadRoute(forceRefresh: true));
   }
 
   void _onPositionUpdate(geo.Position pos) async {
@@ -972,7 +847,7 @@ class ActiveTripController {
   // RUTA
   // =========================================================================
 
-  Future<void> loadRoute() async {
+  Future<void> loadRoute({bool forceRefresh = false}) async {
     if (driverLocation == null || isDisposed) return;
 
     final requestId = ++_routeRequestId;
@@ -993,7 +868,7 @@ class ActiveTripController {
     ];
 
     try {
-      final route = await MapboxService.getRoute(waypoints: waypoints, steps: true);
+      final route = await MapboxService.getRoute(waypoints: waypoints, steps: true, forceRefresh: forceRefresh);
       if (isDisposed || requestId != _routeRequestId) return;
 
       if (route == null) {
@@ -1015,10 +890,12 @@ class ActiveTripController {
         _routeProgress!.update(ll.LatLng(fix.latitude, fix.longitude), fix.accuracy,
             heading: fix.heading, speed: fix.speed);
       }
+      _visualRoute = route;
       loadingRoute = false;
       onStateChanged();
 
-      await _drawRoute(route.geometry);
+      await _routeRenderer?.setRoute(route, _routeProgress);
+      _refreshRouteVisuals();
     } catch (e) {
       if (isDisposed || requestId != _routeRequestId) return;
       loadingRoute = false;
@@ -1026,93 +903,6 @@ class ActiveTripController {
       onStateChanged();
     }
   }
-
-  Future<void> _drawRoute(List<ll.LatLng> geometry) {
-    final drawing = _routeDrawing.then((_) => _drawRouteLayers(geometry));
-    _routeDrawing = drawing;
-    return drawing;
-  }
-
-  Future<void> _drawRouteLayers(List<ll.LatLng> geometry) async {
-    if (mapboxMap == null || isDisposed || !mapReady) return;
-
-    try {
-      final style = mapboxMap!.style;
-
-      // Limpiar capas anteriores
-      await _safeRemoveLayer(style, _routeLayerId);
-      await _safeRemoveLayer(style, _routeOutlineLayerId);
-      await _safeRemoveSource(style, _routeSourceId);
-
-      await Future.delayed(const Duration(milliseconds: 100));
-      if (isDisposed || !mapReady) return;
-
-      // Crear GeoJSON de la ruta
-      final coordinates = geometry
-          .map((p) => [p.longitude, p.latitude])
-          .toList();
-      final geoJsonData = jsonEncode({
-        'type': 'Feature',
-        'properties': <String, dynamic>{},
-        'geometry': {'type': 'LineString', 'coordinates': coordinates},
-      });
-
-      // Agregar source y capas
-      await style.addSource(
-        GeoJsonSource(id: _routeSourceId, data: geoJsonData),
-      );
-
-      if (isDisposed) return;
-
-      await style.addLayer(
-        LineLayer(
-          id: _routeOutlineLayerId,
-          sourceId: _routeSourceId,
-          slot: 'top',
-          lineColor: 0xFF1565C0,
-          lineEmissiveStrength: 1,
-          lineWidth: 8.0,
-          lineCap: LineCap.ROUND,
-          lineJoin: LineJoin.ROUND,
-        ),
-      );
-
-      if (isDisposed) return;
-
-      await style.addLayer(
-        LineLayer(
-          id: _routeLayerId,
-          sourceId: _routeSourceId,
-          slot: 'top',
-          lineColor: 0xFF2196F3,
-          lineEmissiveStrength: 1,
-          lineWidth: 5.0,
-          lineCap: LineCap.ROUND,
-          lineJoin: LineJoin.ROUND,
-        ),
-      );
-    } catch (e) {
-      debugPrint('Error dibujando ruta: $e');
-      error = 'No se pudo mostrar la ruta en el mapa';
-      onStateChanged();
-    }
-  }
-
-  Future<void> _safeRemoveLayer(StyleManager style, String layerId) async {
-    try {
-      await style.removeStyleLayer(layerId);
-    } catch (_) {}
-  }
-
-  Future<void> _safeRemoveSource(StyleManager style, String sourceId) async {
-    try {
-      await style.removeStyleSource(sourceId);
-    } catch (_) {}
-  }
-
-  // =========================================================================
-  // ACCIONES PÚBLICAS
-  // =========================================================================
 
   Future<void> centerOnDriver() async {
     final map = mapboxMap;
@@ -1140,8 +930,8 @@ class ActiveTripController {
     arrivedAtPickup = true;
     onStateChanged();
 
-    // Eliminar el marcador del punto de recogida
-    await _removePickupMarker();
+    // Mantener el punto de recogida visible durante la espera.
+    _refreshRouteVisuals();
     if (_followingDriver) await _applyNavigationCamera();
   }
 
@@ -1154,7 +944,13 @@ class ActiveTripController {
     arrivedAtPickup = false;
     onStateChanged();
 
-    // Recalcular ruta hacia el destino
+    // La ruta anterior corresponde a la recogida.
+    _visualRoute = null;
+    _routeGeometry = null;
+    _routeProgress = null;
+    await _routeRenderer?.setRoute(null, null);
+    _refreshRouteVisuals();
+    // Recalcular la ruta hacia el destino.
     await loadRoute();
     if (_followingDriver) await moveCameraToDriver();
 

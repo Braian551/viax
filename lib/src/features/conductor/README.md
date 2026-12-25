@@ -205,6 +205,43 @@ de GPS y puede aproximarse a la ruta con precisión y rumbo suficientes. Las coo
 La ruta se dibuja en la capa `top` para mejorar su visibilidad en Super 3D.
 La disponibilidad de edificios depende de la cobertura de Mapbox.
 
+### Ruta y maniobras
+
+El viaje activo utiliza fuentes GeoJSON y capas nativas de Mapbox para el
+contorno, el relleno, las maniobras y los puntos de llegada. El grosor depende
+del zoom. El progreso confirmado recorta la línea recorrida mediante
+`line-trim-offset`. Las flechas siguen los vértices de Directions y las
+etiquetas se anclan a sus maniobras. Mapbox gestiona la colocación de símbolos
+para reducir las superposiciones. La recogida y el destino tienen símbolos
+distintos y el marcador de destino recibe un énfasis leve al acercarse.
+Los símbolos personalizados se registran como PNG para Mapbox en iOS y Android.
+Si una imagen falla, un círculo nativo conserva el punto visible y las capas
+de ruta siguen disponibles.
+
+Una conexión discontinua señala la diferencia entre el extremo navegable y
+la ubicación solicitada cuando ambos están separados entre 8 y 150 metros.
+El tramo no representa una vía transitable. La posición original se conserva.
+El enlace breve con el indicador del conductor solo se dibuja con un ajuste
+GPS de precisión y rumbo suficientes.
+
+El perfil habitual sigue siendo `driving`. Solo se solicitan anotaciones de
+congestión cuando el consumidor elige `driving-traffic`. Las categorías
+desconocidas o sin correspondencia con la geometría conservan el azul de la
+ruta. No se habilita un perfil de pago ni se cambia la facturación.
+El recálculo por desvío exige tres lecturas en movimiento con precisión
+suficiente y aplica una espera mínima de 45 segundos entre solicitudes.
+Si el recálculo falla se conserva la ruta anterior.
+
+La aplicación usa las capas del SDK de Maps para Flutter 2.18.0. Las APIs
+nativas de Route Line y Route Arrow del Navigation SDK sirven de referencia
+para el diseño y no se invocan desde Flutter. La cobertura, la oclusión y la
+colocación final dependen del estilo y del renderizador de cada plataforma.
+Referencias de Mapbox sobre [rutas en Flutter](https://docs.mapbox.com/flutter/maps/examples/route_line/),
+[capas de línea](https://docs.mapbox.com/flutter/maps/api/latest/mapbox_maps_flutter/LineLayer-class.html),
+[rutas de navegación](https://docs.mapbox.com/android/navigation/guides/ui-components/route-line/)
+y [flechas](https://docs.mapbox.com/android/navigation/v2/guides/ui-components/route-arrow/).
+Consulta la [guía de verificación](../../../../docs/conductor/navigation-route-validation.md).
+
 El logotipo y la atribución permanecen visibles en las esquinas inferiores
 del área libre del mapa. Su posición sigue la altura del panel del viaje.
 Consulta las guías de [estilos](https://docs.mapbox.com/map-styles/guides/standard-styles/),
