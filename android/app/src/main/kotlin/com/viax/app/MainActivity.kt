@@ -9,7 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import android.telephony.TelephonyManager
 import androidx.annotation.NonNull
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.util.Locale
@@ -19,7 +19,7 @@ import java.util.Locale
  * Maneja la comunicación con Flutter para el overlay flotante
  * cuando hay un viaje en curso.
  */
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
 
     companion object {
         private const val OVERLAY_CHANNEL = "com.viax.app/floating_overlay"

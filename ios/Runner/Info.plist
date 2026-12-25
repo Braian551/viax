@@ -29,7 +29,7 @@
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>Viax accede a las fotos que selecciones para tu perfil y tus documentos.</string>
 		<key>NSFaceIDUsageDescription</key>
-		<string>Viax usa Face ID para confirmar tu identidad al activar el acceso biométrico.</string>
+		<string>Viax usa Face ID para confirmar tu identidad y proteger el acceso a tu sesión.</string>
 		<key>NSLocationWhenInUseUsageDescription</key>
 		<string>Viax usa tu ubicación para solicitar y realizar viajes, navegar y compartir tu ubicación cuando lo actives.</string>
 		<key>NSAppTransportSecurity</key>

@@ -35,6 +35,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   bool _soundEnabled = true;
   bool _vibrationEnabled = true;
   bool _biometricEnabled = false;
+  bool _biometricBusy = false;
   final TextEditingController _settingsSearchController =
       TextEditingController();
   String _settingsQuery = '';
@@ -134,24 +135,24 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _toggleBiometric(bool value) async {
-    if (value) {
-      final available = await BiometricAuthService.isAvailable();
-      if (!available) {
-        _showSnackbar('Tu dispositivo no soporta biometria');
+    if (_biometricBusy || _isLoadingSettings) return;
+    setState(() => _biometricBusy = true);
+    try {
+      final result = await BiometricAuthService.authenticate(
+        reason: value
+            ? 'Confirma tu identidad para activar el acceso biométrico'
+            : 'Confirma tu identidad para desactivar el acceso biométrico',
+      );
+      if (!mounted) return;
+      if (result != BiometricAuthResult.authenticated) {
+        _showSnackbar(result.message);
         return;
       }
-
-      final authenticated = await BiometricAuthService.authenticateForEnable();
-      if (!authenticated) {
-        _showSnackbar('No fue posible activar biometria');
-        return;
-      }
+      setState(() => _biometricEnabled = value);
+      await _saveSettings();
+    } finally {
+      if (mounted) setState(() => _biometricBusy = false);
     }
-
-    if (!mounted) return;
-
-    setState(() => _biometricEnabled = value);
-    await _saveSettings();
   }
 
   Future<void> _openChangePasswordScreen() async {
@@ -408,7 +409,9 @@ class _SettingsScreenState extends State<SettingsScreen>
                             animationIndex: 4,
                             trailing: SettingsToggle(
                               value: _biometricEnabled,
-                              onChanged: _toggleBiometric,
+                              onChanged: _biometricBusy || _isLoadingSettings
+                                  ? null
+                                  : _toggleBiometric,
                             ),
                           ),
                       ],

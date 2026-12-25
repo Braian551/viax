@@ -36,6 +36,7 @@ import 'package:app_links/app_links.dart';
 import 'package:viax/src/features/location_sharing/services/location_sharing_service.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/global/services/map_preload_service.dart';
+import 'package:viax/src/widgets/biometric_session_gate.dart';
 
 void main() async {
   runZonedGuarded(
@@ -628,8 +629,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       supportedLocales: const [Locale('es', 'ES'), Locale('en', 'US')],
       // Agregar el overlay del FAB flotante usando builder.
       builder: (context, child) {
-        return GlobalConnectivityBanner(
-          child: ActiveTripOverlay(child: child ?? const SizedBox.shrink()),
+        return BiometricSessionGate(
+          navigatorKey: ActiveTripNavigationService.navigatorKey,
+          child: GlobalConnectivityBanner(
+            child: ActiveTripOverlay(child: child ?? const SizedBox.shrink()),
+          ),
         );
       },
     );
