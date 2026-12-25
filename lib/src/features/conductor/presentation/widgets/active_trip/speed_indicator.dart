@@ -54,7 +54,7 @@ class SpeedIndicator extends StatelessWidget {
                         ? Colors.red
                         : isDark
                         ? Colors.white
-                        : AppColors.primaryDark,
+                        : AppColors.primary,
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
                   ),

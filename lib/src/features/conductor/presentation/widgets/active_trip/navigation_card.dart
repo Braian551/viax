@@ -48,7 +48,7 @@ class NavigationCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.primaryDark,
+        color: AppColors.primary,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
@@ -67,12 +67,12 @@ class NavigationCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
+                  color: AppColors.blue300,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
                   directionIcon(modifier, maneuver),
-                  color: Colors.white,
+                  color: AppColors.lightTextPrimary,
                   size: 26,
                 ),
               ),
@@ -85,7 +85,7 @@ class NavigationCard extends StatelessWidget {
                     Text(
                       hasLocation ? distanceText : 'Sin GPS',
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: AppColors.lightTextPrimary,
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
                       ),
@@ -96,7 +96,7 @@ class NavigationCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: Colors.white,
+                          color: AppColors.lightTextPrimary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -111,7 +111,7 @@ class NavigationCard extends StatelessWidget {
                       ].join(' · '),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      style: const TextStyle(color: AppColors.lightTextPrimary, fontSize: 14),
                     ),
                   ],
                 ),
@@ -136,8 +136,8 @@ class NavigationCard extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: lane.valid
-                              ? Colors.white.withValues(alpha: 0.18)
-                              : Colors.transparent,
+                              ? AppColors.blue300
+                              : AppColors.primary,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Row(
@@ -152,9 +152,7 @@ class NavigationCard extends StatelessWidget {
                               Icon(
                                 directionIcon(direction),
                                 size: 22,
-                                color: lane.valid
-                                    ? Colors.white
-                                    : Colors.white38,
+                                color: AppColors.lightTextPrimary,
                               ),
                           ],
                         ),
