@@ -294,7 +294,8 @@ class ActiveTripController {
     _darkMap = isDark;
     if (mapboxMap == null || isDisposed || !mapReady) return;
     await _configureStandardStyle();
-    await _routeRenderer?.setDark(isDark);
+    // Si el tema cambió de nuevo mientras se configuraba el mapa, usar el último valor.
+    await _routeRenderer?.setDark(_darkMap);
   }
 
   Future<void> _configureStandardStyle() async {

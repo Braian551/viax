@@ -7,6 +7,13 @@ la geometría de las flechas y la lectura de anotaciones de Directions.
 Las coordenadas de esas pruebas son una geometría sintética próxima a Medellín.
 No representan instrucciones de circulación reales.
 
+## Colores según el tema
+
+La línea y la conexión del conductor usan azul más luminoso en modo oscuro.
+El contorno se adapta al fondo y los niveles de tráfico conservan sus colores
+semánticos con mayor luminosidad nocturna. El cambio de tema actualiza las capas
+existentes durante el viaje, incluidos los tramos de tráfico ya dibujados.
+
 El renderizado de Mapbox requiere revisión en dispositivo. La validación
 visual y las pruebas de ejecución quedan a cargo del desarrollador, que realiza
 las compilaciones y los arranques del proyecto.

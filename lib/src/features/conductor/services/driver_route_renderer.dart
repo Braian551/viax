@@ -127,6 +127,7 @@ class DriverRouteRenderer {
   Future<void> _queue = Future<void>.value();
   bool _closed = false;
   bool _ready = false;
+  bool _dark = false;
   final Set<String> _availableImages = {};
   MapboxRoute? _data;
   DriverRouteProgress? _progress;
@@ -136,7 +137,7 @@ class DriverRouteRenderer {
   double _lastTrim = -1;
   double _lastTrimMeters = -1;
   double _lastTrafficProgress = -1;
-  final List<({double start, double end, int color})> _trafficRuns = [];
+  final List<({double start, double end, String level})> _trafficRuns = [];
 
   Future<void> _schedule(Future<void> Function() action) {
     final next = _queue
@@ -153,7 +154,19 @@ class DriverRouteRenderer {
   static String _color(int color) =>
       '#${(color & 0xffffff).toRadixString(16).padLeft(6, '0')}';
 
+  // Las secciones conservan el nivel de tráfico para adaptar su color al cambiar el tema.
+  static List<Object> _trafficColors(bool dark) => [
+    'match',
+    ['get', 'level'],
+    for (final level in ['moderate', 'heavy', 'severe']) ...[
+      level,
+      ['to-color', _color(NavigationRouteColors.forCongestion(level, dark: dark))],
+    ],
+    ['to-color', _color(NavigationRouteColors.fillFor(dark))],
+  ];
+
   Future<void> initialize({required bool dark}) => _schedule(() async {
+    _dark = dark;
     _ready = false;
     _lastLabel = null;
     _lastVisualKey = null;
@@ -178,7 +191,7 @@ class DriverRouteRenderer {
         id: _casingLayer,
         sourceId: _route,
         slot: 'top',
-        lineColor: NavigationRouteColors.casing,
+        lineColor: NavigationRouteColors.casingFor(dark),
         lineWidthExpression: _outlineWidth,
         lineCap: LineCap.ROUND,
         lineJoin: LineJoin.ROUND,
@@ -192,7 +205,7 @@ class DriverRouteRenderer {
         id: _fillLayer,
         sourceId: _route,
         slot: 'top',
-        lineColor: NavigationRouteColors.fill,
+        lineColor: NavigationRouteColors.fillFor(dark),
         lineWidthExpression: _width,
         lineCap: LineCap.ROUND,
         lineJoin: LineJoin.ROUND,
@@ -206,10 +219,7 @@ class DriverRouteRenderer {
         id: _trafficLayer,
         sourceId: _traffic,
         slot: 'top',
-        lineColorExpression: [
-          'to-color',
-          ['get', 'color'],
-        ],
+        lineColorExpression: _trafficColors(dark),
         lineWidthExpression: _width,
         lineCap: LineCap.ROUND,
         lineJoin: LineJoin.ROUND,
@@ -223,7 +233,7 @@ class DriverRouteRenderer {
         id: _linkCasing,
         sourceId: _link,
         slot: 'top',
-        lineColor: NavigationRouteColors.casing,
+        lineColor: NavigationRouteColors.casingFor(dark),
         lineWidthExpression: _outlineWidth,
         lineCap: LineCap.ROUND,
         lineElevationReference: LineElevationReference.GROUND,
@@ -234,7 +244,7 @@ class DriverRouteRenderer {
         id: _linkFill,
         sourceId: _link,
         slot: 'top',
-        lineColor: NavigationRouteColors.fill,
+        lineColor: NavigationRouteColors.fillFor(dark),
         lineWidthExpression: _width,
         lineCap: LineCap.ROUND,
         lineElevationReference: LineElevationReference.GROUND,
@@ -392,9 +402,7 @@ class DriverRouteRenderer {
         if (!_ready) return;
         await style.setStyleLayerProperty(
           _fillLayer, 'line-color',
-          _color(showTraffic && data != null
-              ? NavigationRouteColors.unknownTraffic
-              : NavigationRouteColors.fill),
+          _color(NavigationRouteColors.fillFor(_dark)),
         );
         final points = data?.geometry ?? const <LatLng>[];
         await _source(
@@ -417,19 +425,22 @@ class DriverRouteRenderer {
             final end =
                 distance +
                 const Distance().as(LengthUnit.Meter, points[i], points[i + 1]);
-            final color = NavigationRouteColors.forCongestion(traffic[i]);
+            final level = switch (traffic[i]) {
+              'moderate' || 'heavy' || 'severe' => traffic[i],
+              _ => 'low',
+            };
             if (end > distance) {
               if (_trafficRuns.isNotEmpty &&
-                  _trafficRuns.last.color == color &&
+                  _trafficRuns.last.level == level &&
                   (_trafficRuns.last.end - distance).abs() < .1) {
                 final previous = _trafficRuns.removeLast();
                 _trafficRuns.add((
                   start: previous.start,
                   end: end,
-                  color: color,
+                  level: level,
                 ));
               } else {
-                _trafficRuns.add((start: distance, end: end, color: color));
+                _trafficRuns.add((start: distance, end: end, level: level));
               }
             }
             distance = end;
@@ -476,7 +487,7 @@ class DriverRouteRenderer {
               DriverRouteGeometry.feature(
                 'LineString',
                 section.map(DriverRouteGeometry.coordinate).toList(),
-                {'color': _color(run.color)},
+                {'level': run.level},
               ),
             );
           }
@@ -664,34 +675,32 @@ class DriverRouteRenderer {
   });
 
   Future<void> setDark(bool dark) => _schedule(() async {
+    _dark = dark;
     if (!_ready) return;
     await style.setStyleLayerProperty(
       _casingLayer,
       'line-color',
-      _color(
-        NavigationRouteColors.casing,
-      ),
+      _color(NavigationRouteColors.casingFor(dark)),
     );
     await style.setStyleLayerProperty(
       _linkCasing,
       'line-color',
-      _color(
-        NavigationRouteColors.casing,
-      ),
+      _color(NavigationRouteColors.casingFor(dark)),
     );
     await style.setStyleLayerProperty(
       _linkFill,
       'line-color',
-      _color(
-        NavigationRouteColors.fill,
-      ),
+      _color(NavigationRouteColors.fillFor(dark)),
     );
     await style.setStyleLayerProperty(
       _fillLayer,
       'line-color',
-      _color(showTraffic && _data != null
-          ? NavigationRouteColors.unknownTraffic
-          : NavigationRouteColors.fill),
+      _color(NavigationRouteColors.fillFor(dark)),
+    );
+    await style.setStyleLayerProperty(
+      _trafficLayer,
+      'line-color',
+      jsonEncode(_trafficColors(dark)),
     );
   });
 
