@@ -131,7 +131,7 @@ class ActiveTripController {
   // Throttling
   DateTime _lastCameraUpdate = DateTime.now();
   bool _locationTrackingStarted = false;
-  bool _isCameraAnimating = false;
+  int _overviewRequestId = 0;
   int _styleLoadToken = 0;
 
   // Callback
@@ -359,7 +359,9 @@ class ActiveTripController {
 
 
   void onUserMapGesture() {
-    if (!_followingDriver || isDisposed) return;
+    if (isDisposed) return;
+    _overviewRequestId++;
+    if (!_followingDriver) return;
     _followingDriver = false;
     onStateChanged();
   }
@@ -840,56 +842,60 @@ class ActiveTripController {
   }
 
   Future<void> fitRouteInView() async {
-    if (mapboxMap == null ||
-        driverLocation == null ||
-        isDisposed ||
-        !mapReady) {
+    final map = mapboxMap;
+    final location = driverLocation;
+    if (map == null || location == null || isDisposed || !mapReady ||
+        _viewportHeight <= 0) {
       return;
     }
 
-    try {
-      final target = toPickup || arrivedAtPickup ? pickup : dropoff;
+    final requestId = ++_overviewRequestId;
+    final wasFollowing = _followingDriver;
+    _followingDriver = false;
+    onStateChanged();
 
-      final bounds = _calculateBounds(driverLocation!, target);
-      final camera = await mapboxMap!.cameraForCoordinateBounds(
-        bounds,
+    bool isCurrentRequest() =>
+        !isDisposed && mapReady && identical(map, mapboxMap) &&
+        requestId == _overviewRequestId;
+
+    try {
+      await map.cancelCameraAnimation();
+      if (!isCurrentRequest()) return;
+
+      final target = toPickup || arrivedAtPickup ? pickup : dropoff;
+      final bounds = _calculateBounds(location, target);
+      final cameraPadding = MbxEdgeInsets(top: 0, bottom: 0, left: 0, right: 0);
+      // El margen de la cámara de navegación no debe sumarse al de la ruta.
+      final camera = await map.cameraForCoordinatesPadding(
+        [bounds.southwest, bounds.northeast],
+        CameraOptions(padding: cameraPadding, bearing: 0, pitch: 0),
         MbxEdgeInsets(
           top: (_viewportHeight * 0.25).clamp(0.0, 200.0).toDouble(),
           left: 32,
           bottom: (_viewportHeight * _panelExtent + 44).clamp(0.0, _viewportHeight * 0.65).toDouble(),
           right: 32,
         ),
-        0,
-        0,
-        null,
+        18.0,
         null,
       );
+      if (!isCurrentRequest()) return;
+      if (camera.center == null || camera.zoom == null) {
+        throw StateError('Mapbox no pudo calcular la vista de la ruta');
+      }
 
-      if (!isDisposed && mapReady) {
-        _followingDriver = false;
-        onStateChanged();
-        await _runCameraAnimation(() {
-          return mapboxMap!.easeTo(
-            camera,
-            MapAnimationOptions(duration: 1200, startDelay: 0),
-          );
-        });
+      camera.padding = cameraPadding;
+      if (WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations) {
+        await map.setCamera(camera);
+      } else {
+        await map.easeTo(camera, MapAnimationOptions(duration: 1200, startDelay: 0));
       }
     } catch (e) {
       debugPrint('Error ajustando vista: $e');
-    }
-  }
-
-  Future<void> _runCameraAnimation(Future<void> Function() action) async {
-    if (_isCameraAnimating || isDisposed || mapboxMap == null || !mapReady) {
-      return;
-    }
-
-    _isCameraAnimating = true;
-    try {
-      await action();
-    } finally {
-      _isCameraAnimating = false;
+      if (isCurrentRequest() && wasFollowing) {
+        _followingDriver = true;
+        onStateChanged();
+        await moveCameraToDriver();
+      }
     }
   }
 
@@ -981,10 +987,13 @@ class ActiveTripController {
     final map = mapboxMap;
     final center = _driverCameraCenter;
     if (map == null || center == null || !mapReady || isDisposed) return;
+    final requestId = ++_overviewRequestId;
     _followingDriver = true;
     _lastCameraUpdate = DateTime.now();
     onStateChanged();
     try {
+      await map.cancelCameraAnimation();
+      if (isDisposed || !identical(map, mapboxMap) || requestId != _overviewRequestId) return;
       await map.setCamera(_navigationCamera(center));
     } catch (e) {
       debugPrint('Error centrando: $e');

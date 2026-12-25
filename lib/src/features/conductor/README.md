@@ -339,3 +339,9 @@ encuadre del mapa junto con la transición de la interfaz. Se respeta la
 preferencia del sistema para reducir animaciones. La tarjeta de navegación
 permanece montada y utiliza la misma distancia y el mismo tiempo en ambos modos.
 Si aún no hay ruta, la distancia en línea recta se identifica como aproximada.
+
+### Vista general de la ruta
+
+La vista general muestra el recorrido hasta la recogida o el destino y reserva
+espacio para la tarjeta inferior. Al abrirla se pausa el seguimiento de la
+cámara. El botón de centrar vuelve a seguir al conductor.
