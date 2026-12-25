@@ -6,7 +6,6 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
-import 'package:geolocator/geolocator.dart' as geo;
 import 'package:latlong2/latlong.dart';
 
 import '../../../../global/services/mapbox_service.dart';
@@ -74,15 +73,13 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
     with WidgetsBindingObserver, SingleTickerProviderStateMixin {
   final MapController _mapController = MapController();
   late final AnimationController _cameraAnimation;
-  MapCamera? _cameraStart;
-  MapCamera? _cameraTarget;
-  StreamSubscription<geo.Position>? _searchPositionSubscription;
-  LatLng? _searchClientLocation;
-  double? _searchClientAccuracy;
-  LatLng? _lastSearchCenter;
+  static const double _initialSearchRadiusKm = 0.1;
+  final _visibleSearchRadius = ValueNotifier<double>(_initialSearchRadiusKm);
+  double _radiusFrom = _initialSearchRadiusKm;
+  double _radiusTo = _initialSearchRadiusKm;
   double? _lastSearchRadius;
-  bool _startingSearchLocation = false;
-  int _locationGeneration = 0;
+  bool _searchVisualActive = false;
+  bool _searchCameraFollowing = false;
   final DraggableScrollableController _sheetController =
       DraggableScrollableController();
 
@@ -110,7 +107,7 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
     super.initState();
     _cameraAnimation = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 650),
+      duration: const Duration(seconds: 5),
     )..addListener(_animateSearchCamera);
     WidgetsBinding.instance.addObserver(this);
 
@@ -148,9 +145,6 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
     // Al volver, consultar la solicitud vigente sin cancelar al abrir otra app.
     if (state == AppLifecycleState.resumed) {
       _controller.start();
-      if (_lastFlowState == SearchFlowState.searchingDriver) {
-        unawaited(_startSearchLocation());
-      }
     }
   }
 
@@ -158,8 +152,8 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _eventSubscription?.cancel();
-    _stopSearchLocation();
     _cameraAnimation.dispose();
+    _visibleSearchRadius.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -551,106 +545,78 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
     }
   }
 
-  /// La búsqueda comparte el GPS con la guía y mantiene al cliente en el mapa.
-  Future<void> _startSearchLocation() async {
-    if (_searchPositionSubscription != null || _startingSearchLocation) return;
-    _startingSearchLocation = true;
-    final generation = ++_locationGeneration;
-    try {
-      final permission = await geo.Geolocator.checkPermission();
-      if (!mounted || generation != _locationGeneration ||
-          _lastFlowState != SearchFlowState.searchingDriver ||
-          permission == geo.LocationPermission.denied ||
-          permission == geo.LocationPermission.deniedForever) {
-        return;
-      }
-      _searchPositionSubscription = geo.Geolocator.getPositionStream(
-        locationSettings: const geo.LocationSettings(
-          accuracy: geo.LocationAccuracy.high,
-          distanceFilter: 20,
-        ),
-      ).listen((position) {
-        if (!mounted || generation != _locationGeneration) return;
-        final next = LatLng(position.latitude, position.longitude);
-        final previous = _searchClientLocation;
-        if (previous != null &&
-            const Distance().as(LengthUnit.Meter, previous, next) < 15) {
-          return;
-        }
-        setState(() {
-          _searchClientLocation = next;
-          _searchClientAccuracy = position.accuracy;
-        });
-      }, onError: (Object _) {
-        // Se conserva el punto de encuentro si el GPS no está disponible.
-      });
-    } catch (_) {
-      // No se solicitan permisos desde la pantalla de búsqueda.
-    } finally {
-      if (generation == _locationGeneration) _startingSearchLocation = false;
-    }
-  }
-
-  void _stopSearchLocation() {
-    _locationGeneration++;
-    _startingSearchLocation = false;
-    unawaited(_searchPositionSubscription?.cancel());
-    _searchPositionSubscription = null;
-  }
-
+  /// La cámara y el círculo comparten el radio visual durante cada expansión.
   void _animateSearchCamera() {
-    final from = _cameraStart;
-    final to = _cameraTarget;
-    if (from == null || to == null) return;
-    final t = Curves.easeInOutCubic.transform(_cameraAnimation.value);
-    try {
-      _mapController.move(
-        LatLng(
-          lerpDouble(from.center.latitude, to.center.latitude, t)!,
-          lerpDouble(from.center.longitude, to.center.longitude, t)!,
-        ),
-        lerpDouble(from.zoom, to.zoom, t)!,
-      );
-    } catch (_) {
-      // El mapa puede desmontarse durante la animación.
-    }
+    final t = Curves.easeInOutSine.transform(_cameraAnimation.value);
+    // Interpolar en escala logarítmica mantiene un ritmo de zoom uniforme.
+    final radius = math.exp(
+      lerpDouble(math.log(_radiusFrom), math.log(_radiusTo), t)!,
+    );
+    _visibleSearchRadius.value = radius;
+    if (_searchCameraFollowing) _applySearchRadius(radius);
   }
 
-  /// Ajusta el zoom al radio comunicado por el servidor alrededor del cliente.
-  void _focusSearchClient(SearchingDriverState state) {
+  void _applySearchRadius(double radius) {
     if (!mounted || _lastFlowState != SearchFlowState.searchingDriver) return;
-    final center = _searchClientLocation ?? _origin;
-    final rawRadius = state.experience?.radiusKm;
-    final radius = rawRadius != null && rawRadius.isFinite && rawRadius > 0
-        ? rawRadius.clamp(0.25, 100.0).toDouble()
-        : 1.0;
     try {
       final camera = _mapController.camera;
       const distance = Distance();
       final bounds = LatLngBounds.fromPoints([
         for (final bearing in [0, 90, 180, 270])
-          distance.offset(center, radius * 1000, bearing),
+          distance.offset(_origin, radius * 1000, bearing),
       ]);
       final target = CameraFit.bounds(
         bounds: bounds,
-        padding: _cameraPaddingForState(state),
+        padding: _cameraPaddingForState(_controller.state),
         minZoom: 3,
-        maxZoom: 16,
+        maxZoom: 17.5,
       ).fit(camera);
-      _cameraAnimation.stop();
-      _cameraStart = camera;
-      _cameraTarget = target;
-      final reduceMotion = MediaQuery.disableAnimationsOf(context) ||
-          WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.reduceMotion;
-      if (reduceMotion) {
-        _cameraAnimation.value = 1;
-        _animateSearchCamera();
-      } else {
-        _cameraAnimation.forward(from: 0);
-      }
+      _mapController.move(target.center, target.zoom);
     } catch (_) {
       // El mapa puede no estar listo durante el primer fotograma.
     }
+  }
+
+  /// Comienza cerca del origen y acompaña cada radio informado por el servidor.
+  void _focusSearchOrigin(SearchingDriverState state) {
+    if (!mounted || _lastFlowState != SearchFlowState.searchingDriver) return;
+    if (!_searchVisualActive) {
+      _searchVisualActive = true;
+      _visibleSearchRadius.value = _initialSearchRadiusKm;
+      _radiusTo = _initialSearchRadiusKm;
+      _searchCameraFollowing = true;
+      _applySearchRadius(_initialSearchRadiusKm);
+    }
+    final reported = state.experience?.radiusKm;
+    if (reported == null || !reported.isFinite || reported <= 0) return;
+    final target = reported.clamp(_initialSearchRadiusKm, 100.0).toDouble();
+    if (target == _radiusTo) return;
+
+    _cameraAnimation.stop();
+    _radiusFrom = _visibleSearchRadius.value;
+    _radiusTo = target;
+    _searchCameraFollowing = true;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context) ||
+        WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.reduceMotion;
+    if (reduceMotion) {
+      _visibleSearchRadius.value = target;
+      _applySearchRadius(target);
+      return;
+    }
+    final steps = (math.log(target / _radiusFrom).abs() / math.ln2);
+    _cameraAnimation.duration = Duration(
+      milliseconds: (steps * 1100).round().clamp(1800, 6500).toInt(),
+    );
+    _cameraAnimation.forward(from: 0);
+  }
+
+  void _resetSearchVisuals() {
+    _cameraAnimation.stop();
+    _searchVisualActive = false;
+    _searchCameraFollowing = false;
+    _radiusFrom = _initialSearchRadiusKm;
+    _radiusTo = _initialSearchRadiusKm;
+    _visibleSearchRadius.value = _initialSearchRadiusKm;
   }
 
   void _syncMapViewport(SearchingDriverState state) {
@@ -661,10 +627,11 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
     final routeGeometryChanged =
         _lastViewportRouteSignature != _lastRouteGeometrySignature;
     final searching = state.flowState == SearchFlowState.searchingDriver;
-    final center = _searchClientLocation ?? _origin;
-    final radius = state.experience?.radiusKm;
-    final searchAreaChanged = searching &&
-        (center != _lastSearchCenter || radius != _lastSearchRadius);
+    final reported = state.experience?.radiusKm;
+    final radius = reported != null && reported.isFinite && reported > 0
+        ? reported
+        : null;
+    final searchAreaChanged = searching && radius != _lastSearchRadius;
 
     if (_didSyncInitialViewport && !flowChanged && !driverFocusChanged &&
         !routeGeometryChanged && !searchAreaChanged) {
@@ -675,17 +642,16 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
     _lastFlowState = state.flowState;
     _lastFocusedDriverName = state.visibleDriver?.name ?? '';
     _lastViewportRouteSignature = _lastRouteGeometrySignature;
-    _lastSearchCenter = searching ? center : null;
     _lastSearchRadius = searching ? radius : null;
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || _lastFlowState != state.flowState) return;
       if (searching) {
-        unawaited(_startSearchLocation());
-        _focusSearchClient(state);
+        if (flowChanged || searchAreaChanged || !_searchVisualActive) {
+          _focusSearchOrigin(state);
+        }
       } else {
-        _stopSearchLocation();
-        _cameraAnimation.stop();
+        _resetSearchVisuals();
         try {
           _mapController.fitCamera(
             CameraFit.bounds(
@@ -740,7 +706,7 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
 
   LatLng _initialCenter() {
     if (_controller.state.flowState == SearchFlowState.searchingDriver) {
-      return _searchClientLocation ?? _origin;
+      return _origin;
     }
     return LatLng(
       (_origin.latitude + _destination.latitude) / 2,
@@ -788,9 +754,12 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
   }
 
   Widget _buildCircleLayer(SearchingDriverState state) {
-    final radius = state.experience?.radiusKm;
-    return CircleLayer(circles: [
-      if (state.flowState == SearchFlowState.searchingDriver && radius != null && radius > 0)
+    if (state.flowState != SearchFlowState.searchingDriver) {
+      return const SizedBox.shrink();
+    }
+    return ValueListenableBuilder<double>(
+      valueListenable: _visibleSearchRadius,
+      builder: (context, radius, _) => CircleLayer(circles: [
         CircleMarker(
           point: _origin,
           radius: radius * 1000,
@@ -799,7 +768,8 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
           borderColor: AppColors.primary.withValues(alpha: 0.20),
           borderStrokeWidth: 1.5,
         ),
-    ]);
+      ]),
+    );
   }
 
   List<Marker> _buildMarkers(SearchingDriverState state) {
@@ -819,24 +789,6 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
       ),
     ];
 
-    if (state.flowState == SearchFlowState.searchingDriver &&
-        _searchClientLocation != null &&
-        const Distance().as(LengthUnit.Meter, _origin, _searchClientLocation!) > 20) {
-      markers.add(
-        Marker(
-          point: _searchClientLocation!,
-          width: 24,
-          height: 24,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: AppColors.primary,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 3),
-            ),
-          ),
-        ),
-      );
-    }
     return markers;
   }
 
@@ -946,17 +898,22 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                           mapController: _mapController,
                           options: MapOptions(
                             initialCenter: _initialCenter(),
-                            initialZoom: 13.2,
+                            initialZoom: state.flowState == SearchFlowState.searchingDriver
+                                ? 17.5
+                                : 13.2,
                             onMapReady: () {
                               onMapReady();
                               if (state.flowState == SearchFlowState.searchingDriver) {
                                 WidgetsBinding.instance.addPostFrameCallback((_) {
-                                  if (mounted) _focusSearchClient(state);
+                                  if (mounted && _lastFlowState == SearchFlowState.searchingDriver) {
+                                    _applySearchRadius(_visibleSearchRadius.value);
+                                    _focusSearchOrigin(_controller.state);
+                                  }
                                 });
                               }
                             },
                             onPositionChanged: (_, hasGesture) {
-                              if (hasGesture) _cameraAnimation.stop();
+                              if (hasGesture) _searchCameraFollowing = false;
                             },
                             interactionOptions: const InteractionOptions(
                               flags:
@@ -982,9 +939,7 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                                 state.flowState == SearchFlowState.driverFound)
                               PickupWalkingGuide(
                                 pickupLocation: _origin,
-                                clientLocation: _searchClientLocation,
-                                accuracy: _searchClientAccuracy,
-                                trackLocation: state.flowState == SearchFlowState.driverFound,
+                                trackLocation: true,
                                 isDark: isDark,
                               ),
                             MarkerLayer(markers: _buildMarkers(state)),
