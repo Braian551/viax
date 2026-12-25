@@ -33,7 +33,7 @@ class _DriverNavigationArrowState extends State<DriverNavigationArrow> {
             : const Duration(milliseconds: 350),
         curve: Curves.easeOut,
         child: CustomPaint(
-          size: const Size.square(56),
+          size: const Size.square(DriverNavigationMarker.arrowSize),
           painter: const _ArrowPainter(),
         ),
       ),

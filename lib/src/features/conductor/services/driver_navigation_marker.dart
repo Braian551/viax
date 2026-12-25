@@ -7,6 +7,8 @@ import 'package:viax/src/theme/app_colors.dart';
 class DriverNavigationMarker {
   DriverNavigationMarker._();
 
+  static const double arrowSize = 64;
+
   static Future<({Uint8List arrow, Uint8List transparent})>? _images;
 
   static Future<({Uint8List arrow, Uint8List transparent})> images() =>
@@ -24,14 +26,6 @@ class DriverNavigationMarker {
       ..quadraticBezierTo(3, 55, 5, 50)
       ..close();
     if (shadow) canvas.drawShadow(path, const ui.Color(0x66000000), 3, true);
-    canvas.drawPath(
-      path,
-      ui.Paint()
-        ..color = AppColors.primaryDark
-        ..style = ui.PaintingStyle.stroke
-        ..strokeWidth = 5
-        ..strokeJoin = ui.StrokeJoin.round,
-    );
     canvas.drawPath(path, ui.Paint()..color = AppColors.primary);
     canvas.drawPath(
       path,
@@ -46,10 +40,14 @@ class DriverNavigationMarker {
   static Future<({Uint8List arrow, Uint8List transparent})>
   _createImages() async {
     final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder)..scale(1.5);
-    paintArrow(canvas);
+    // Mapbox interpreta los píxeles de la imagen según la densidad de pantalla.
+    final views = ui.PlatformDispatcher.instance.views;
+    final density = views.isEmpty ? 1.0 : views.first.devicePixelRatio;
+    final pixels = (arrowSize * density).round();
+    final canvas = ui.Canvas(recorder)..scale(pixels / 64);
+    paintArrow(canvas, shadow: true);
     final picture = recorder.endRecording();
-    final image = await picture.toImage(96, 96);
+    final image = await picture.toImage(pixels, pixels);
     final data = await image.toByteData(format: ui.ImageByteFormat.png);
     image.dispose();
     picture.dispose();

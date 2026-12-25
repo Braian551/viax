@@ -802,7 +802,7 @@ class ActiveTripController {
             topImage: images.transparent,
             bearingImage: images.arrow,
             shadowImage: images.transparent,
-            scaleExpression: '["literal", 0.55]',
+            scaleExpression: '["literal", 1.0]',
           )),
         ),
       );

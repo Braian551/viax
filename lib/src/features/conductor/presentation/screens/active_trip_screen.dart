@@ -22,6 +22,7 @@ import '../widgets/active_trip/active_trip_widgets.dart';
 import '../widgets/common/floating_button.dart';
 import '../widgets/active_trip/navigation_mode_sheet.dart';
 import '../widgets/active_trip/driver_navigation_arrow.dart';
+import '../../services/driver_navigation_marker.dart';
 import '../../services/driver_navigation_mode.dart';
 import '../controllers/active_trip_controller.dart';
 import 'package:viax/src/global/services/trip_persistence_service.dart';
@@ -1597,23 +1598,18 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                 return Stack(children: [
                   if (_controller.showCenteredArrow)
                     Positioned(
-                      left: (constraints.maxWidth - 56) / 2,
-                      top: anchor - 28,
+                      left: (constraints.maxWidth - DriverNavigationMarker.arrowSize) / 2,
+                      top: anchor - DriverNavigationMarker.arrowSize / 2,
                       child: DriverNavigationArrow(
                         bearing: _controller.navigationMode == DriverNavigationMode.twoD
                             ? _controller.currentBearing : 0,
                       ),
                     ),
-                  Positioned(
-                    bottom: mapHeight * extent + 44,
-                    right: 16,
-                    child: _buildMapControls(isDark),
-                  ),
                 ]);
               },
             ),
 
-            // El velocímetro queda separado de las atribuciones del borde inferior.
+            // Los controles quedan fuera del borde inferior reservado para Mapbox.
             Positioned(
               top: statusBarHeight + 8,
               left: 12,
@@ -1629,9 +1625,12 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                     child: _buildNavigationCard(isDark),
                   ),
                   const SizedBox(height: 12),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: SpeedIndicator(currentSpeed: _controller.currentSpeed, isDark: isDark),
+                  Row(
+                    children: [
+                      SpeedIndicator(currentSpeed: _controller.currentSpeed, isDark: isDark),
+                      const Spacer(),
+                      _buildMapControls(isDark),
+                    ],
                   ),
                   if (_statusMessage != null) ...[
                     const SizedBox(height: 8),
@@ -1823,7 +1822,8 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   }
 
   Widget _buildMapControls(bool isDark) {
-    return Column(
+    return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Tooltip(
           message: 'Seguir al conductor',
@@ -1834,7 +1834,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
             isActive: !_controller.isFollowingDriver,
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(width: 10),
         Tooltip(
           message: 'Vista del mapa',
           child: FloatingButton(
