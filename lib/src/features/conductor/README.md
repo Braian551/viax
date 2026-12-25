@@ -34,6 +34,10 @@ viax/backend/conductor/
 └── actualizar_ubicacion.php        # Actualizar ubicación en tiempo real
 ```
 
+## Perfil del conductor
+
+La tarjeta del vehículo muestra el icono y el nombre del tipo registrado, junto con la placa. La foto del vehículo se conserva como fondo de la tarjeta cuando está disponible.
+
 ## Características
 
 ### Pantalla Principal (ConductorHomeScreen)

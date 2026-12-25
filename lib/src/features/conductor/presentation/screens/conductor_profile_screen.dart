@@ -1,5 +1,6 @@
 ﻿
 import 'package:flutter/material.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:provider/provider.dart';
 import 'package:shimmer/shimmer.dart';
 import '../../../../theme/app_colors.dart';
@@ -523,16 +524,14 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
                         decoration: BoxDecoration(
                           color: AppColors.primary.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(16),
-                          image: vehiclePhotoUrl != null
-                              ? DecorationImage(
-                                  image: NetworkImage(vehiclePhotoUrl),
-                                  fit: BoxFit.cover,
-                                )
-                              : null,
                         ),
-                        child: vehiclePhotoUrl == null
-                            ? const Icon(Icons.directions_car_filled_rounded, color: AppColors.primary, size: 32)
-                            : null,
+                        child: Center(
+                          child: FaIcon(
+                            vehicle.tipo.icon,
+                            color: AppColors.primary,
+                            size: 32,
+                          ),
+                        ),
                       ),
                       const SizedBox(width: 16),
                       Expanded(
@@ -571,6 +570,15 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
                                 ),
                               ),
                             ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Tipo: ${vehicle.tipo.label}',
+                              style: TextStyle(
+                                color: isDark ? Colors.white70 : Colors.grey[700],
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
                           ],
                         ),
                       ),
@@ -588,7 +596,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: isDark ? Colors.black26 : Colors.grey[50], // Inner container
+                      color: isDark ? Colors.black26 : Colors.grey[50], // Contenedor interior
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
@@ -1079,7 +1087,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
           existingVehicle: Provider.of<ConductorProfileProvider>(context, listen: false).profile?.vehiculo,
           existingLicense: license,
           conductorUser: widget.conductorUser,
-          initialStep: 1, // Step 1 is License
+          initialStep: 1, // El paso 1 corresponde a la licencia
         ),
       ),
     );
