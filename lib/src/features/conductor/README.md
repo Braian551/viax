@@ -173,7 +173,8 @@ destino, la distancia y el tiempo estimados hasta el punto actual y la hora
 estimada de llegada cuando está disponible. La tarifa estimada aparece si
 el viaje incluye un valor válido. Durante la espera se indica que el conductor
 está en la recogida. La acción principal permanece accesible al consultar el
-resumen y el tirador también permite ampliarlo o contraerlo.
+resumen y el tirador también permite ampliarlo o contraerlo. En la vista compacta, la acción queda
+justo debajo de los botones de navegación.
 
 ## Mapa del viaje activo
 

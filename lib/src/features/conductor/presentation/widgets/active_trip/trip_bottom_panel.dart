@@ -148,7 +148,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
           ),
           child: Column(
             children: [
-              Expanded(
+              Flexible(
                 child: SingleChildScrollView(
                   controller: scrollController,
                   physics: const ClampingScrollPhysics(),
@@ -159,7 +159,6 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
                       _buildPassengerInfo(),
                       if (_isExpanded) _buildExpandedContent(),
                       _buildNavigationSection(),
-                      const SizedBox(height: 8),
                     ],
                   ),
                 ),
