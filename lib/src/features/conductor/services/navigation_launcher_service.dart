@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:viax/src/widgets/navigation_app_icon.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Servicio para abrir aplicaciones de navegación externas.
@@ -40,7 +41,7 @@ class NavigationLauncherService {
       return await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
 
-    // Fallback a versión web de Google Maps
+    // Alternativa web de Google Maps
     final webUrl = Uri.parse(
       'https://www.google.com/maps/dir/?api=1&destination=$destinationLat,$destinationLng&travelmode=driving',
     );
@@ -57,7 +58,7 @@ class NavigationLauncherService {
     required double destinationLat,
     required double destinationLng,
   }) async {
-    // URL scheme de Waze
+    // Esquema de URL de Waze
     final url = Uri.parse(
       'waze://?ll=$destinationLat,$destinationLng&navigate=yes',
     );
@@ -66,7 +67,7 @@ class NavigationLauncherService {
       return await launchUrl(url, mode: LaunchMode.externalApplication);
     }
 
-    // Fallback a versión web de Waze
+    // Alternativa web de Waze
     final webUrl = Uri.parse(
       'https://waze.com/ul?ll=$destinationLat,$destinationLng&navigate=yes',
     );
@@ -128,7 +129,7 @@ class _NavigationPickerSheet extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Handle
+          // Indicador de arrastre
           Container(
             width: 36,
             height: 4,
@@ -154,7 +155,7 @@ class _NavigationPickerSheet extends StatelessWidget {
               Expanded(
                 child: _NavigationAppButton(
                   appName: 'Google Maps',
-                  icon: Icons.map_rounded,
+                  app: NavigationApp.googleMaps,
                   color: const Color(0xFF4285F4),
                   isDark: isDark,
                   onTap: () async {
@@ -181,7 +182,7 @@ class _NavigationPickerSheet extends StatelessWidget {
               Expanded(
                 child: _NavigationAppButton(
                   appName: 'Waze',
-                  icon: Icons.navigation_rounded,
+                  app: NavigationApp.waze,
                   color: const Color(0xFF33CCFF),
                   isDark: isDark,
                   onTap: () async {
@@ -223,14 +224,14 @@ class _NavigationPickerSheet extends StatelessWidget {
 
 class _NavigationAppButton extends StatelessWidget {
   final String appName;
-  final IconData icon;
+  final NavigationApp app;
   final Color color;
   final bool isDark;
   final VoidCallback onTap;
 
   const _NavigationAppButton({
     required this.appName,
-    required this.icon,
+    required this.app,
     required this.color,
     required this.isDark,
     required this.onTap,
@@ -253,14 +254,7 @@ class _NavigationAppButton extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.15),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, color: color, size: 32),
-              ),
+              NavigationAppIcon(app: app, size: 40),
               const SizedBox(height: 10),
               Text(
                 appName,

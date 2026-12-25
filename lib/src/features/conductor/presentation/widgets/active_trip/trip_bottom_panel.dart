@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:viax/src/theme/app_colors.dart';
 import 'package:viax/src/features/conductor/services/navigation_launcher_service.dart';
 import 'package:viax/src/features/conductor/services/document_upload_service.dart';
+import 'package:viax/src/widgets/navigation_app_icon.dart';
 import '../common/pulsing_dot.dart';
 
 /// Panel inferior deslizable para viaje activo.
@@ -330,7 +331,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
           Expanded(
             child: _NavigationButton(
               label: 'Google Maps',
-              icon: Icons.map_rounded,
+              app: NavigationApp.googleMaps,
               color: const Color(0xFF4285F4),
               isDark: widget.isDark,
               onTap: () => _openGoogleMaps(targetLat, targetLng),
@@ -340,7 +341,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
           Expanded(
             child: _NavigationButton(
               label: 'Waze',
-              icon: Icons.navigation_rounded,
+              app: NavigationApp.waze,
               color: const Color(0xFF33CCFF),
               isDark: widget.isDark,
               onTap: () => _openWaze(targetLat, targetLng),
@@ -443,7 +444,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
               Expanded(
                 child: _NavigationButton(
                   label: 'Google Maps',
-                  icon: Icons.map_rounded,
+                  app: NavigationApp.googleMaps,
                   color: const Color(0xFF4285F4),
                   isDark: widget.isDark,
                   onTap: () => _openGoogleMaps(targetLat, targetLng),
@@ -453,7 +454,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
               Expanded(
                 child: _NavigationButton(
                   label: 'Waze',
-                  icon: Icons.navigation_rounded,
+                  app: NavigationApp.waze,
                   color: const Color(0xFF33CCFF),
                   isDark: widget.isDark,
                   onTap: () => _openWaze(targetLat, targetLng),
@@ -844,14 +845,14 @@ class _StatCard extends StatelessWidget {
 /// Botón para abrir aplicación de navegación externa.
 class _NavigationButton extends StatelessWidget {
   final String label;
-  final IconData icon;
+  final NavigationApp app;
   final Color color;
   final bool isDark;
   final VoidCallback onTap;
 
   const _NavigationButton({
     required this.label,
-    required this.icon,
+    required this.app,
     required this.color,
     required this.isDark,
     required this.onTap,
@@ -874,7 +875,7 @@ class _NavigationButton extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(icon, color: color, size: 20),
+              NavigationAppIcon(app: app),
               const SizedBox(width: 8),
               Text(
                 label,
