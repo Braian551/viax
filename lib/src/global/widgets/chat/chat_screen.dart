@@ -8,6 +8,7 @@ import '../../../features/conductor/services/document_upload_service.dart';
 import '../../../shared/widgets/global_overlay_message.dart';
 import 'chat_bubble.dart';
 import 'chat_input_field.dart';
+import 'chat_message_merge.dart';
 import 'quick_messages.dart';
 
 /// Pantalla completa de chat reutilizable
@@ -269,21 +270,20 @@ class _ChatScreenState extends State<ChatScreen> {
     super.dispose();
   }
 
+  void _addMessages(Iterable<ChatMessage> messages) {
+    final merged = mergeChatMessages(
+      existing: _messages,
+      incoming: messages,
+      solicitudId: widget.solicitudId,
+    );
+    if (merged.length == _messages.length) return;
+    setState(() => _messages = merged);
+    _scrollToBottom();
+  }
+
   void _subscribeToMessages() {
     _messagesSubscription = ChatService.messagesStream.listen((newMessages) {
-      if (mounted) {
-        setState(() {
-          // Agregar solo mensajes nuevos que no tengamos
-          for (final msg in newMessages) {
-            if (!_messages.any((m) => m.id == msg.id)) {
-              _messages.add(msg);
-            }
-          }
-          // Ordenar por fecha
-          _messages.sort((a, b) => a.fechaCreacion.compareTo(b.fechaCreacion));
-        });
-        _scrollToBottom();
-      }
+      if (mounted) _addMessages(newMessages);
     });
   }
 
@@ -296,7 +296,12 @@ class _ChatScreenState extends State<ChatScreen> {
       
       if (mounted) {
         setState(() {
-          _messages = messages;
+          // La consulta inicial puede terminar después de una actualización del chat.
+          _messages = mergeChatMessages(
+            existing: _messages,
+            incoming: messages,
+            solicitudId: widget.solicitudId,
+          );
           _isLoading = false;
         });
         
@@ -343,10 +348,8 @@ class _ChatScreenState extends State<ChatScreen> {
       );
       
       if (message != null && mounted) {
-        setState(() {
-          _messages.add(message);
-        });
-        _scrollToBottom();
+        // El sondeo puede haber recibido este mismo ID antes de la respuesta.
+        _addMessages([message]);
       }
     } catch (e) {
       if (mounted) {
