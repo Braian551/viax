@@ -101,6 +101,30 @@ class _NavigationPreferencesSheetState
               onChanged: (v) => update(preferences.copyWith(traffic: v)),
             ),
             SwitchListTile(
+              title: const Text('Actualizar tráfico cada 10 minutos'),
+              subtitle: const Text(
+                'Puede generar solicitudes adicionales de Directions. '
+                'La tarifa pública tras el tramo gratuito comienza en USD 2 por 1.000.',
+              ),
+              value: preferences.liveTraffic && preferences.traffic,
+              onChanged: preferences.traffic
+                  ? (v) => update(preferences.copyWith(liveTraffic: v))
+                  : null,
+            ),
+            ListTile(
+              title: const Text('Unidad de velocidad'),
+              trailing: DropdownButton<DriverSpeedUnit>(
+                value: preferences.speedUnit,
+                items: [
+                  for (final unit in DriverSpeedUnit.values)
+                    DropdownMenuItem(value: unit, child: Text(unit.label)),
+                ],
+                onChanged: (unit) {
+                  if (unit != null) update(preferences.copyWith(speedUnit: unit));
+                },
+              ),
+            ),
+            SwitchListTile(
               title: const Text('Asistencia de carriles'),
               value: preferences.lanes,
               onChanged: (v) => update(preferences.copyWith(lanes: v)),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:viax/src/theme/app_colors.dart';
+import 'package:viax/src/features/conductor/services/driver_navigation_preferences.dart';
 
 /// Velocidad GPS y límite publicado cuando Directions lo proporciona.
 class SpeedIndicator extends StatelessWidget {
@@ -8,6 +9,7 @@ class SpeedIndicator extends StatelessWidget {
   final double? speedLimit;
   final bool showLimit;
   final bool speedAlerts;
+  final DriverSpeedUnit unit;
 
   const SpeedIndicator({
     super.key,
@@ -16,19 +18,21 @@ class SpeedIndicator extends StatelessWidget {
     this.speedLimit,
     this.showLimit = true,
     this.speedAlerts = true,
+    this.unit = DriverSpeedUnit.kmh,
   });
 
   @override
   Widget build(BuildContext context) {
-    final speed = currentSpeed.isFinite && currentSpeed > 0
-        ? currentSpeed.round()
-        : 0;
-    final limit = speedLimit;
+    final speed = currentSpeed.isFinite && currentSpeed > 0 ? currentSpeed : 0.0;
+    final rawLimit = speedLimit;
+    final limit = rawLimit != null && rawLimit.isFinite && rawLimit > 0
+        ? rawLimit : null;
+    final displaySpeed = (speed * unit.fromKmh).round();
     final exceeded = speedAlerts && limit != null && speed > limit + 3;
     return Semantics(
       label:
-          'Velocidad $speed kilómetros por hora'
-          '${limit == null ? "" : ", límite ${limit.round()}"}',
+          'Velocidad $displaySpeed ${unit.label}'
+          '${!showLimit || limit == null ? "" : ", límite ${(limit * unit.fromKmh).round()}"}',
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
@@ -48,7 +52,7 @@ class SpeedIndicator extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '$speed',
+                  '$displaySpeed',
                   style: TextStyle(
                     color: exceeded
                         ? Colors.red
@@ -60,7 +64,7 @@ class SpeedIndicator extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'km/h',
+                  unit.label,
                   style: TextStyle(
                     color: isDark ? Colors.white70 : Colors.grey[600],
                     fontSize: 10,
@@ -80,7 +84,7 @@ class SpeedIndicator extends StatelessWidget {
                   border: Border.all(color: Colors.red, width: 3),
                 ),
                 child: Text(
-                  '${limit.round()}',
+                  '${(limit * unit.fromKmh).round()}',
                   style: const TextStyle(
                     color: Colors.black,
                     fontSize: 13,

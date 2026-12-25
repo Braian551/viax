@@ -23,6 +23,7 @@ import '../widgets/active_trip/active_trip_widgets.dart';
 import '../widgets/common/floating_button.dart';
 import '../widgets/active_trip/navigation_mode_sheet.dart';
 import '../widgets/active_trip/navigation_preferences_sheet.dart';
+import '../widgets/active_trip/navigation_lane_guidance.dart';
 import '../../services/driver_navigation_mode.dart';
 import '../controllers/active_trip_controller.dart';
 import 'package:viax/src/global/services/trip_persistence_service.dart';
@@ -1654,6 +1655,15 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                     child: _buildNavigationCard(isDark),
                   ),
                   if (!_controller.arrivedAtPickup &&
+                      (_controller.nextManeuverMeters ?? double.infinity) <= 150 &&
+                      _controller.nextManeuver?.intersectionWarnings.isNotEmpty == true)
+                    _buildIntersectionWarnings(),
+                  if (!_controller.arrivedAtPickup &&
+                      _controller.navigationPreferences.lanes &&
+                      (_controller.nextManeuverMeters ?? double.infinity) <= 500 &&
+                      _controller.nextManeuver?.lanes.isNotEmpty == true)
+                    NavigationLaneGuidance(lanes: _controller.nextManeuver!.lanes),
+                  if (!_controller.arrivedAtPickup &&
                       _controller.driverLocation != null &&
                       !_controller.loadingRoute &&
                       _controller.remainingRouteMeters == null)
@@ -1677,6 +1687,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                         speedLimit: _controller.currentSpeedLimit,
                         showLimit: _controller.navigationPreferences.speedLimit,
                         speedAlerts: _controller.navigationPreferences.speedAlerts,
+                        unit: _controller.navigationPreferences.speedUnit,
                       ),
                       const Spacer(),
                       _buildMapControls(isDark, driving: _drivingMode),
@@ -1998,7 +2009,10 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         ? maneuver.instruction
         : switch (maneuver.maneuver) {
             'arrive' => 'Llegada al destino',
-            'roundabout' || 'rotary' => 'Entra en la glorieta',
+            'roundabout' || 'rotary' => maneuver.roundaboutExit != null &&
+                    maneuver.roundaboutExit! > 0
+                ? 'Toma la salida ${maneuver.roundaboutExit} de la glorieta'
+                : 'Entra en la glorieta',
             'merge' => 'Incorpórate a la vía',
             _ => switch (maneuver.modifier) {
                 'left' || 'sharp left' || 'slight left' => 'Gira a la izquierda',
@@ -2014,9 +2028,9 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     final distanceText = waiting
         ? 'En espera'
         : hasInstruction
-            ? _formatNavigationDistance(maneuverMeters)
+            ? 'En ${_formatNavigationDistance(maneuverMeters)}'
             : remaining != null
-                ? _formatNavigationDistance(remaining)
+                ? 'Sin maniobra'
                 : _controller.loadingRoute ? 'Calculando ruta' : 'Sin ruta';
     return NavigationCard(
       distanceText: distanceText,
@@ -2035,11 +2049,35 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       maneuver: !waiting && hasInstruction ? maneuver.maneuver : null,
       roadReference: !waiting && hasInstruction ? maneuver.roadReference : null,
       roadName: !waiting && hasInstruction ? maneuver.name : null,
-      lanes: !waiting && hasInstruction && _controller.navigationPreferences.lanes &&
-          maneuverMeters <= 500 ? maneuver.lanes : const [],
     );
   }
 
+
+  Widget _buildIntersectionWarnings() {
+    final warnings = _controller.nextManeuver?.intersectionWarnings ?? const <String>{};
+    const labels = {
+      'traffic_signal': 'Semáforo',
+      'stop_sign': 'Señal de pare',
+      'yield_sign': 'Ceda el paso',
+      'railway_crossing': 'Paso ferroviario',
+    };
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          for (final warning in warnings)
+            if (labels.containsKey(warning))
+              Chip(
+                avatar: const Icon(Icons.info_outline_rounded, size: 16),
+                label: Text(labels[warning]!),
+                visualDensity: VisualDensity.compact,
+              ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildRecenterButton(bool isDark) {
     return Tooltip(
@@ -2098,17 +2136,8 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   }
 
   Widget _buildBottomPanel(bool isDark) {
-    final fallbackDistance = _controller.driverLocation != null
-        ? _controller.calculateDistance(
-                _controller.driverLocation!,
-                _controller.pickup,
-              ) /
-              1000
-        : 0.0;
-
-    final displayDistance = _controller.distanceKm > 0
-        ? _controller.distanceKm
-        : fallbackDistance;
+    final displayDistance = _controller.remainingRouteMeters == null
+        ? 0.0 : _controller.remainingRouteMeters! / 1000;
 
     final remainingMinutes = _controller.remainingRouteMinutes ?? _controller.etaMinutes;
     final arrivalTime = remainingMinutes > 0

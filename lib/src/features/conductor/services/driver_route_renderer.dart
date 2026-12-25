@@ -364,6 +364,12 @@ class DriverRouteRenderer {
         _lastTrafficProgress = -1;
         _trafficRuns.clear();
         if (!_ready) return;
+        await style.setStyleLayerProperty(
+          _fillLayer, 'line-color',
+          _color(showTraffic && data != null
+              ? NavigationRouteColors.unknownTraffic
+              : _dark ? NavigationRouteColors.nightFill : NavigationRouteColors.fill),
+        );
         final points = data?.geometry ?? const <LatLng>[];
         await _source(
           _route,
@@ -387,13 +393,14 @@ class DriverRouteRenderer {
                 distance +
                 const Distance().as(LengthUnit.Meter, points[i], points[i + 1]);
             final color = switch (traffic[i]) {
+              'low' => NavigationRouteColors.fill,
               'moderate' => NavigationRouteColors.moderateTraffic,
               // El umbral separa visualmente los valores altos de la categoría elevada.
               'heavy' => (numericTraffic != null && numericTraffic.length == traffic.length
                   ? numericTraffic[i] ?? 0 : 0) >= 75
                   ? NavigationRouteColors.intenseTraffic : NavigationRouteColors.heavyTraffic,
               'severe' => NavigationRouteColors.severeTraffic,
-              _ => 0,
+              _ => NavigationRouteColors.unknownTraffic,
             };
             if (color != 0 && end > distance) {
               if (_trafficRuns.isNotEmpty &&
@@ -665,9 +672,9 @@ class DriverRouteRenderer {
     await style.setStyleLayerProperty(
       _fillLayer,
       'line-color',
-      _color(
-        dark ? NavigationRouteColors.nightFill : NavigationRouteColors.fill,
-      ),
+      _color(showTraffic && _data != null
+          ? NavigationRouteColors.unknownTraffic
+          : dark ? NavigationRouteColors.nightFill : NavigationRouteColors.fill),
     );
   });
 

@@ -7,6 +7,7 @@ abstract final class NavigationRouteColors {
   static const int casing = 0xFF1257B8;
   static const int nightCasing = 0xFF103A78;
   static const int maneuver = 0xFFFFFFFF;
+  static const int unknownTraffic = 0xFF527FA8;
   static const int moderateTraffic = 0xFFFFC107;
   static const int heavyTraffic = 0xFFF57C00;
   static const int intenseTraffic = 0xFFE53935;

@@ -43,6 +43,9 @@ class ActiveTripController {
   DriverNavigationPreferences navigationPreferences = const DriverNavigationPreferences();
   final DriverNavigationProvider _navigationProvider = const MapboxDriverNavigationProvider();
   final DriverNavigationVoice _voice = DriverNavigationVoice();
+  final DriverTrafficProvider _trafficProvider = const MapboxDriverTrafficProvider();
+  final DriverGuidanceProvider _guidanceProvider = const MapboxDriverGuidanceProvider();
+  final DriverSpeedLimitProvider _speedLimitProvider = const MapboxDriverSpeedLimitProvider();
   List<double>? _remainingSecondsFromSegment;
   late final Future<void> _preferenceReady;
   Future<void> get preferencesReady => _preferenceReady;
@@ -86,25 +89,20 @@ class ActiveTripController {
 
   double? get nextManeuverMeters => driverLocation == null ? null : _routeProgress?.nextManeuverMeters;
   double? get currentSpeedLimit {
-    final index = _routeProgress?.reliableSegment;
-    final limits = _visualRoute?.speedLimitsKmh;
-    return index != null && limits != null && index < limits.length ? limits[index] : null;
+    return _speedLimitProvider.limitAt(_visualRoute, _routeProgress?.reliableSegment);
   }
 
   String? get currentRoadName {
-    final index = _routeProgress?.currentStepIndex;
-    final steps = _routeSteps;
-    if (index == null || steps == null || index >= steps.length) return null;
-    final name = steps[index].name?.trim();
+    final step = _guidanceProvider.stepAt(_routeSteps, _routeProgress?.currentStepIndex);
+    final name = step?.name?.trim();
     return name == null || name.isEmpty ? null : name;
   }
 
   double? get routeProgressFraction => _routeProgress?.progressFraction;
 
   MapboxStep? get nextManeuver {
-    final index = _routeProgress?.nextManeuverIndex;
-    final steps = _routeSteps;
-    return driverLocation != null && index != null && steps != null && index < steps.length ? steps[index] : null;
+    if (driverLocation == null) return null;
+    return _guidanceProvider.stepAt(_routeSteps, _routeProgress?.nextManeuverIndex);
   }
   bool toPickup = true; // En camino al punto de recogida
   bool arrivedAtPickup = false; // Llegó al punto, esperando iniciar viaje
@@ -126,6 +124,10 @@ class ActiveTripController {
   Timer? _ornamentTimer;
   Timer? _gpsRetryTimer;
   Timer? _routeRetryTimer;
+  Timer? _trafficTimer;
+  List<ll.LatLng>? _routeWaypoints;
+  int _trafficRefreshFailures = 0;
+  int trafficRefreshAttempts = 0;
   int _initialRouteFailures = 0;
   Timer? _cameraInsetTimer;
   Timer? _panelTransitionTimer;
@@ -202,6 +204,7 @@ class ActiveTripController {
     _ornamentTimer?.cancel();
     _gpsRetryTimer?.cancel();
     _routeRetryTimer?.cancel();
+    _trafficTimer?.cancel();
     _cameraInsetTimer?.cancel();
     _panelTransitionTimer?.cancel();
     _stopLocationTracking();
@@ -257,6 +260,7 @@ class ActiveTripController {
   Future<void> setNavigationPreferences(DriverNavigationPreferences value) async {
     final trafficChanged = navigationPreferences.traffic != value.traffic;
     navigationPreferences = value;
+    _scheduleTrafficRefresh();
     if (!value.voice) _voice.stop();
     final renderer = _routeRenderer;
     if (trafficChanged && renderer != null) {
@@ -1000,6 +1004,74 @@ class ActiveTripController {
   // RUTA
   // =========================================================================
 
+  // La actualización periódica es opcional y conserva la geometría original.
+  void _scheduleTrafficRefresh() {
+    _trafficTimer?.cancel();
+    _trafficTimer = null;
+    if (isDisposed || toPickup || arrivedAtPickup ||
+        !navigationPreferences.traffic || !navigationPreferences.liveTraffic ||
+        _visualRoute == null || _routeWaypoints == null) {
+      return;
+    }
+    final minutes = _trafficRefreshFailures == 0
+        ? 10 : math.min(60, 10 * (1 << math.min(_trafficRefreshFailures, 3)));
+    _trafficTimer = Timer(Duration(minutes: minutes), () {
+      _trafficTimer = null;
+      unawaited(_refreshTraffic());
+    });
+  }
+
+  Future<void> _refreshTraffic() async {
+    final waypoints = _routeWaypoints;
+    final original = _visualRoute;
+    final request = _routeRequestId;
+    if (isDisposed || toPickup || arrivedAtPickup || loadingRoute ||
+        !navigationPreferences.traffic || !navigationPreferences.liveTraffic ||
+        waypoints == null || original == null) {
+      return;
+    }
+    trafficRefreshAttempts++;
+    try {
+      final updated = await _trafficProvider.refreshTraffic(waypoints);
+      if (isDisposed || request != _routeRequestId ||
+          !identical(original, _visualRoute) ||
+          !navigationPreferences.traffic || !navigationPreferences.liveTraffic) {
+        return;
+      }
+      // Solo aceptar datos de segmentos que correspondan a la misma geometría.
+      final sameGeometry = updated != null &&
+          updated.geometry.length == original.geometry.length &&
+          updated.geometry.asMap().entries.every((entry) =>
+            const ll.Distance().as(ll.LengthUnit.Meter, entry.value,
+                original.geometry[entry.key]) <= 1);
+      if (!sameGeometry || updated.congestion == null) {
+        _trafficRefreshFailures++;
+        return;
+      }
+      _trafficRefreshFailures = 0;
+      _visualRoute = updated;
+      etaMinutes = updated.durationMinutes.ceil();
+      _remainingSecondsFromSegment = null;
+      final durations = updated.segmentDurations;
+      if (durations != null && durations.length == updated.geometry.length - 1) {
+        final remaining = List<double>.filled(durations.length, 0);
+        var total = 0.0;
+        for (var i = durations.length - 1; i >= 0; i--) {
+          total += durations[i];
+          remaining[i] = total;
+        }
+        _remainingSecondsFromSegment = total > 0 ? remaining : null;
+      }
+      await _routeRenderer?.setRoute(updated, _routeProgress);
+      _refreshRouteVisuals();
+      if (!isDisposed) onStateChanged();
+    } catch (_) {
+      _trafficRefreshFailures++;
+    } finally {
+      if (!isDisposed && request == _routeRequestId) _scheduleTrafficRefresh();
+    }
+  }
+
   // Recuperar una ruta inicial fallida aun cuando el conductor esté detenido.
   void _scheduleInitialRouteRetry(int requestId) {
     if (isDisposed || requestId != _routeRequestId ||
@@ -1028,6 +1100,7 @@ class ActiveTripController {
     if (driverLocation == null || isDisposed) return;
 
     _routeRetryTimer?.cancel();
+    _trafficTimer?.cancel();
     final requestId = ++_routeRequestId;
     loadingRoute = true;
     error = null;
@@ -1059,6 +1132,7 @@ class ActiveTripController {
         loadingRoute = false;
         error = 'No se pudo calcular la ruta';
         _scheduleInitialRouteRetry(requestId);
+        _scheduleTrafficRefresh();
         onStateChanged();
         return;
       }
@@ -1078,6 +1152,9 @@ class ActiveTripController {
             heading: fix.heading, speed: fix.speed);
       }
       _visualRoute = route;
+      _routeWaypoints = List.of(waypoints);
+      _trafficRefreshFailures = 0;
+      _scheduleTrafficRefresh();
       final durations = route.segmentDurations;
       _remainingSecondsFromSegment = null;
       if (durations != null) {
@@ -1103,6 +1180,7 @@ class ActiveTripController {
       if (forceRefresh) _rerouteFailures++;
       error = 'Error al calcular la ruta';
       _scheduleInitialRouteRetry(requestId);
+      _scheduleTrafficRefresh();
       onStateChanged();
     }
   }
@@ -1130,6 +1208,7 @@ class ActiveTripController {
     if (!toPickup || isDisposed) return;
 
     // Cambiar estado: llegó al punto, espera al cliente
+    _trafficTimer?.cancel();
     _routeRequestId++;
     loadingRoute = false;
     toPickup = false;

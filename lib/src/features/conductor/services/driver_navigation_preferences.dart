@@ -1,5 +1,15 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+/// Unidades de velocidad seleccionadas para la región del conductor.
+enum DriverSpeedUnit {
+  kmh('km/h', 1),
+  mph('mph', 0.621371);
+
+  const DriverSpeedUnit(this.label, this.fromKmh);
+  final String label;
+  final double fromKmh;
+}
+
 /// Preferencias locales de navegación del conductor.
 class DriverNavigationPreferences {
   final bool traffic;
@@ -8,6 +18,8 @@ class DriverNavigationPreferences {
   final bool roadName;
   final bool voice;
   final bool speedAlerts;
+  final bool liveTraffic;
+  final DriverSpeedUnit speedUnit;
 
   const DriverNavigationPreferences({
     this.traffic = true,
@@ -16,6 +28,8 @@ class DriverNavigationPreferences {
     this.roadName = true,
     this.voice = true,
     this.speedAlerts = true,
+    this.liveTraffic = false,
+    this.speedUnit = DriverSpeedUnit.kmh,
   });
 
   DriverNavigationPreferences copyWith({
@@ -25,6 +39,8 @@ class DriverNavigationPreferences {
     bool? roadName,
     bool? voice,
     bool? speedAlerts,
+    bool? liveTraffic,
+    DriverSpeedUnit? speedUnit,
   }) => DriverNavigationPreferences(
     traffic: traffic ?? this.traffic,
     lanes: lanes ?? this.lanes,
@@ -32,6 +48,8 @@ class DriverNavigationPreferences {
     roadName: roadName ?? this.roadName,
     voice: voice ?? this.voice,
     speedAlerts: speedAlerts ?? this.speedAlerts,
+    liveTraffic: liveTraffic ?? this.liveTraffic,
+    speedUnit: speedUnit ?? this.speedUnit,
   );
 
   static Future<DriverNavigationPreferences> load() async {
@@ -44,6 +62,9 @@ class DriverNavigationPreferences {
       roadName: read('road_name'),
       voice: read('voice'),
       speedAlerts: read('speed_alerts'),
+      liveTraffic: prefs.getBool('driver_nav_live_traffic') ?? false,
+      speedUnit: prefs.getString('driver_nav_speed_unit') == 'mph'
+          ? DriverSpeedUnit.mph : DriverSpeedUnit.kmh,
     );
   }
 
@@ -56,6 +77,8 @@ class DriverNavigationPreferences {
       prefs.setBool('driver_nav_road_name', roadName),
       prefs.setBool('driver_nav_voice', voice),
       prefs.setBool('driver_nav_speed_alerts', speedAlerts),
+      prefs.setBool('driver_nav_live_traffic', liveTraffic),
+      prefs.setString('driver_nav_speed_unit', speedUnit.name),
     ]);
   }
 }

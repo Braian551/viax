@@ -937,6 +937,8 @@ class MapboxStep {
   final String? modifier;
   final LatLng? location;
   final List<MapboxLane> lanes;
+  final Set<String> intersectionWarnings;
+  final int? roundaboutExit;
 
   MapboxStep({
     required this.distance,
@@ -948,17 +950,43 @@ class MapboxStep {
     this.modifier,
     this.location,
     this.lanes = const [],
+    this.intersectionWarnings = const {},
+    this.roundaboutExit,
   });
 
   factory MapboxStep.fromJson(Map<String, dynamic> json) {
     final location = json['maneuver']?['location'];
     final intersections = json['intersections'];
-    final first = intersections is List && intersections.isNotEmpty ? intersections.first : null;
-    final lanes = first is Map ? first['lanes'] : null;
+    // Los carriles deben pertenecer a la intersección de esta maniobra.
+    List? lanes;
+    final warnings = <String>{};
+    if (location is List && location.length >= 2 &&
+        location[0] is num && location[1] is num && intersections is List) {
+      final maneuverPoint = LatLng((location[1] as num).toDouble(),
+          (location[0] as num).toDouble());
+      for (final intersection in intersections.whereType<Map>()) {
+        final point = intersection['location'];
+        final values = intersection['lanes'];
+        if (point is! List || point.length < 2 ||
+            point[0] is! num || point[1] is! num ||
+            const Distance().as(LengthUnit.Meter, maneuverPoint,
+                LatLng((point[1] as num).toDouble(), (point[0] as num).toDouble())) > 10) {
+          continue;
+        }
+        if (values is List) lanes = values;
+        for (final flag in ['traffic_signal', 'stop_sign', 'yield_sign', 'railway_crossing']) {
+          if (intersection[flag] == true) warnings.add(flag);
+        }
+      }
+    }
     return MapboxStep(
       lanes: lanes is List
           ? lanes.whereType<Map>().map(MapboxLane.fromJson).toList()
           : const [],
+      intersectionWarnings: warnings,
+      roundaboutExit: json['maneuver']?['exit'] is int
+          ? json['maneuver']['exit'] as int
+          : json['exit'] is int ? json['exit'] as int : null,
       distance: (json['distance'] as num?)?.toDouble() ?? 0.0,
       duration: (json['duration'] as num?)?.toDouble() ?? 0.0,
       instruction: json['maneuver']?['instruction'] ?? '',

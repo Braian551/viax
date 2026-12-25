@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:viax/src/features/conductor/services/driver_navigation_mode.dart';
+import 'package:viax/src/features/conductor/services/driver_navigation_provider.dart';
 import 'package:viax/src/features/conductor/services/driver_navigation_preferences.dart';
 import 'package:viax/src/global/services/mapbox_service.dart';
 
@@ -55,9 +56,10 @@ void main() {
 
   test('lee los carriles del inicio de la maniobra', () {
     final step = MapboxStep.fromJson({
-      'maneuver': {'type': 'turn', 'modifier': 'left'},
+      'maneuver': {'type': 'turn', 'modifier': 'left', 'location': [-75.56, 6.25]},
       'intersections': [
         {
+          'location': [-75.56, 6.25],
           'lanes': [
             {
               'valid': true,
@@ -95,4 +97,84 @@ void main() {
     expect(restored.lanes, isFalse);
     expect(restored.speedLimit, isTrue);
   });
+  test('solo usa carriles y avisos de la intersección de la maniobra', () {
+    final step = MapboxStep.fromJson({
+      'maneuver': {
+        'type': 'roundabout',
+        'exit': 2,
+        'location': [-75.56, 6.25],
+      },
+      'intersections': [
+        {
+          'location': [-75.56, 6.251],
+          'stop_sign': true,
+          'lanes': [
+            {'valid': true, 'indications': ['right']},
+          ],
+        },
+        {
+          'location': [-75.56, 6.25],
+          'traffic_signal': true,
+          'lanes': [
+            {'valid': true, 'active': true, 'indications': ['straight']},
+          ],
+        },
+      ],
+    });
+    expect(step.roundaboutExit, 2);
+    expect(step.intersectionWarnings, {'traffic_signal'});
+    expect(step.lanes.single.active, isTrue);
+    expect(step.lanes.single.indications, ['straight']);
+  });
+
+  test('omite intersecciones sin coordenadas fiables', () {
+    final step = MapboxStep.fromJson({
+      'maneuver': {'location': [-75.56, 6.25]},
+      'intersections': [
+        {
+          'location': [-75.56, 6.251],
+          'stop_sign': true,
+          'lanes': [
+            {'valid': true, 'indications': ['left']},
+          ],
+        },
+      ],
+    });
+    expect(step.intersectionWarnings, isEmpty);
+    expect(step.lanes, isEmpty);
+  });
+
+  test('el tráfico periódico es opcional y las unidades se conservan', () async {
+    SharedPreferences.setMockInitialValues({});
+    final initial = await DriverNavigationPreferences.load();
+    expect(initial.liveTraffic, isFalse);
+    expect(initial.speedUnit, DriverSpeedUnit.kmh);
+    await initial.copyWith(
+      liveTraffic: true,
+      speedUnit: DriverSpeedUnit.mph,
+    ).save();
+    final restored = await DriverNavigationPreferences.load();
+    expect(restored.liveTraffic, isTrue);
+    expect(restored.speedUnit, DriverSpeedUnit.mph);
+    expect(100 * restored.speedUnit.fromKmh, closeTo(62.1371, 0.001));
+  });
+
+  test('los proveedores omiten índices fuera de la ruta', () {
+    const guidance = MapboxDriverGuidanceProvider();
+    const speed = MapboxDriverSpeedLimitProvider();
+    final step = MapboxStep(distance: 10, duration: 2, instruction: 'Gira');
+    final route = MapboxRoute(
+      distance: 10,
+      duration: 2,
+      geometry: const [LatLng(6.25, -75.56), LatLng(6.251, -75.56)],
+      steps: [step],
+      speedLimitsKmh: [40],
+    );
+    expect(guidance.stepAt(route.steps, 0), same(step));
+    expect(guidance.stepAt(route.steps, -1), isNull);
+    expect(speed.limitAt(route, 0), 40);
+    expect(speed.limitAt(route, 1), isNull);
+    expect(speed.limitAt(null, 0), isNull);
+  });
+
 }

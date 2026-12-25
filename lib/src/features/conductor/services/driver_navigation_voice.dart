@@ -5,7 +5,8 @@ import 'package:flutter/services.dart';
 /// Reproduce instrucciones locales con el sistema de voz del dispositivo.
 class DriverNavigationVoice {
   static const _channel = MethodChannel('com.viax.app/navigation_voice');
-  String? _lastAnnouncement;
+  int? _announcementRoute;
+  final Map<int, int> _announcedThresholds = {};
   bool get _supported =>
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
@@ -21,9 +22,14 @@ class DriverNavigationVoice {
         ? 300
         : null;
     if (threshold == null) return;
-    final key = '$route:$index:$threshold';
-    if (_lastAnnouncement == key) return;
-    _lastAnnouncement = key;
+    if (_announcementRoute != route) {
+      _announcementRoute = route;
+      _announcedThresholds.clear();
+    }
+    // El GPS puede oscilar alrededor de un umbral ya anunciado.
+    final previous = _announcedThresholds[index];
+    if (previous != null && previous <= threshold) return;
+    _announcedThresholds[index] = threshold;
     final prefix = threshold == 30 ? '' : 'En ${meters.round()} metros, ';
     unawaited(_speak('$prefix$instruction'));
   }
@@ -43,7 +49,8 @@ class DriverNavigationVoice {
   }
 
   void stop() {
-    _lastAnnouncement = null;
+    _announcementRoute = null;
+    _announcedThresholds.clear();
     if (!_supported) return;
     unawaited(_stop());
   }
