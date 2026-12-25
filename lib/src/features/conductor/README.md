@@ -322,3 +322,12 @@ Al entrar al inicio del conductor y al intentar activar la disponibilidad, la ap
 ## Presentación de la activación del conductor
 
 El perfil agrupa los pasos de vehículo, licencia y documentos en una lista desplegable. El progreso indica cuántas secciones están completas y el primer paso pendiente se abre inicialmente. Cada sección conserva el acceso a su formulario y muestra los pendientes informados por el servidor. El indicador muestra un tramo por sección y anuncia el número de pasos completados a los lectores de pantalla.
+
+## Modo de conducción
+
+La vista despejada muestra la distancia restante sobre la ruta, el tiempo
+estimado, la velocidad y el acceso al chat con el contador de mensajes sin leer.
+La distancia usa el avance confirmado sobre la geometría de navegación. El tiempo
+se estima proporcionalmente a la distancia pendiente. Durante la espera se
+muestra el estado del pasajero. Cuando hay instrucciones disponibles se muestra
+la próxima maniobra con su distancia. La acción principal del viaje permanece disponible.

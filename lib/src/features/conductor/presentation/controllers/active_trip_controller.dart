@@ -44,6 +44,29 @@ class ActiveTripController {
   final DriverCameraPositionFilter _cameraFilter = DriverCameraPositionFilter();
   Point? _cameraCenter;
   List<MapboxStep>? _routeSteps;
+  /// Distancia restante sobre la ruta activa, a partir del avance confirmado por GPS.
+  double? get remainingRouteMeters {
+    final progress = _routeProgress;
+    if (driverLocation == null || progress == null || progress.lengthMeters <= 0) {
+      return null;
+    }
+    return (progress.lengthMeters - progress.progressMeters)
+        .clamp(0.0, progress.lengthMeters)
+        .toDouble();
+  }
+
+  /// Estima el tiempo restante en proporción al recorrido pendiente.
+  int? get remainingRouteMinutes {
+    final remaining = remainingRouteMeters;
+    final length = _routeProgress?.lengthMeters;
+    final duration = _visualRoute?.duration;
+    if (remaining == null || length == null || length <= 0 ||
+        duration == null || !duration.isFinite || duration <= 0) {
+      return null;
+    }
+    return (duration * remaining / length / 60).ceil();
+  }
+
   double? get nextManeuverMeters => driverLocation == null ? null : _routeProgress?.nextManeuverMeters;
   MapboxStep? get nextManeuver {
     final index = _routeProgress?.nextManeuverIndex;

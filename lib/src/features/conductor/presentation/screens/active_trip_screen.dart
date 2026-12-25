@@ -20,6 +20,7 @@ import '../../../../global/services/auth/user_service.dart';
 import '../../../../global/services/local_notification_service.dart';
 import '../widgets/active_trip/active_trip_widgets.dart';
 import '../widgets/common/floating_button.dart';
+import '../widgets/active_trip/driving_trip_summary.dart';
 import '../widgets/active_trip/navigation_mode_sheet.dart';
 import '../../services/driver_navigation_mode.dart';
 import '../controllers/active_trip_controller.dart';
@@ -1659,6 +1660,36 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                               ],
                               const SizedBox(height: 10),
                             ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  SizeTransition(
+                    sizeFactor: _drivingCurve,
+                    alignment: Alignment.topCenter,
+                    child: FadeTransition(
+                      opacity: _drivingCurve,
+                      child: IgnorePointer(
+                        ignoring: !_drivingMode,
+                        child: ExcludeSemantics(
+                          excluding: !_drivingMode,
+                          child: Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: DrivingTripSummary(
+                              toPickup: _controller.toPickup,
+                              waiting: _controller.arrivedAtPickup,
+                              remainingMeters: _controller.remainingRouteMeters,
+                              remainingMinutes: _controller.remainingRouteMinutes,
+                              speedKmh: _controller.driverLocation == null
+                                  ? null : _controller.currentSpeed,
+                              maneuverInstruction: _controller.nextManeuver?.instruction,
+                              maneuverMeters: _controller.nextManeuverMeters,
+                              maneuverModifier: _controller.nextManeuver?.modifier,
+                              isDark: isDark,
+                              unreadCount: _unreadCount,
+                              onMessage: _openChat,
+                            ),
                           ),
                         ),
                       ),
