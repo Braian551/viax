@@ -440,9 +440,28 @@ class _HomeUserScreenState extends State<HomeUserScreen>
     }
   }
 
+  bool _openingQuickTrip = false;
+
   Future<void> _openQuickTripFromRecent(
     SimpleLocation destination, {
     bool temporaryBoatMode = false,
+  }) async {
+    // Evita abrir otra vista mientras se prepara o permanece abierta la actual.
+    if (_openingQuickTrip) return;
+    _openingQuickTrip = true;
+    try {
+      await _openQuickTripFromRecentOnce(
+        destination,
+        temporaryBoatMode: temporaryBoatMode,
+      );
+    } finally {
+      _openingQuickTrip = false;
+    }
+  }
+
+  Future<void> _openQuickTripFromRecentOnce(
+    SimpleLocation destination, {
+    required bool temporaryBoatMode,
   }) async {
     if (_countryRestricted) {
       _showCountryRestrictionDialog();

@@ -1,5 +1,9 @@
 # Sistema de Solicitud de Viajes y Panel de Conductores
 
+## Vista previa desde recientes
+
+La apertura desde un destino reciente se mantiene bloqueada hasta cerrar la vista previa. Las cargas simultáneas de la misma ruta comparten una sola solicitud, incluso si la precarga sigue pendiente.
+
 ## Errores al crear una solicitud
 
 La app muestra un mensaje general cuando un servidor antiguo devuelve detalles de SQL. Los tipos de automóvil pueden llegar como `carro` o `auto`, según la versión del catálogo. La API y la base de datos deben admitir ambos valores.

@@ -41,6 +41,7 @@ class RoutePreviewCache {
   static const Duration _ttl = Duration(minutes: 5);
 
   final Map<String, RoutePreviewCacheEntry> _cache = {};
+  final Map<String, Future<MapboxRoute?>> _inFlightRoutes = {};
   final http.Client _httpClient = http.Client();
 
   RoutePreviewCacheEntry? getCachedRoute({
@@ -72,6 +73,20 @@ class RoutePreviewCache {
     }
 
     final key = _keyForWaypoints(waypoints, routeMode: routeMode);
+    // Comparte la solicitud si la vista empieza a cargar antes de la precarga.
+    return _inFlightRoutes.putIfAbsent(
+      key,
+      () => _fetchAndCacheRoute(List<LatLng>.from(waypoints), key)
+          .whenComplete(() {
+            _inFlightRoutes.remove(key);
+          }),
+    );
+  }
+
+  Future<MapboxRoute?> _fetchAndCacheRoute(
+    List<LatLng> waypoints,
+    String key,
+  ) async {
     final watch = Stopwatch()..start();
     debugPrint('[RoutePreview] prefetch_start key=$key');
 
