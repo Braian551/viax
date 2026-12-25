@@ -90,9 +90,68 @@ class DriverRouteProgress {
   final List<({int index, double offset})> _maneuvers = [];
   int _segment = 0;
   double _progress = 0;
+  LatLng? _lastAcceptedPosition;
   int? nextManeuverIndex;
   double? nextManeuverMeters;
   LatLng? snappedPosition;
+  double? distanceToRoute;
+
+  double get lengthMeters => _lengths.last;
+  double get progressMeters => _progress;
+  double get progressFraction => lengthMeters > 0
+      ? (_progress / lengthMeters).clamp(0.0, 1.0).toDouble()
+      : 0;
+
+  double? maneuverOffset(int index) {
+    for (final maneuver in _maneuvers) {
+      if (maneuver.index == index) return maneuver.offset;
+    }
+    return null;
+  }
+
+  /// Interpola sobre la vía sin suavizar ni cortar sus curvas.
+  LatLng pointAt(double meters) {
+    if (_geometry.isEmpty) throw StateError('Ruta vacía');
+    if (_geometry.length == 1 || meters <= 0) return _geometry.first;
+    if (meters >= lengthMeters) return _geometry.last;
+    final low = _segmentAt(meters);
+    final high = low + 1;
+    final span = _lengths[high] - _lengths[low];
+    final t = span == 0 ? 0.0 : (meters - _lengths[low]) / span;
+    final a = _geometry[low];
+    final b = _geometry[high];
+    return LatLng(a.latitude + (b.latitude - a.latitude) * t,
+        a.longitude + (b.longitude - a.longitude) * t);
+  }
+
+  int _segmentAt(double meters) {
+    var low = 0;
+    var high = _lengths.length - 1;
+    while (high - low > 1) {
+      final mid = (low + high) ~/ 2;
+      if (_lengths[mid] <= meters) {
+        low = mid;
+      } else {
+        high = mid;
+      }
+    }
+    return low;
+  }
+
+  List<LatLng> section(double start, double end) {
+    if (_geometry.length < 2 || end <= start) return [];
+    final from = start.clamp(0.0, lengthMeters).toDouble();
+    final to = end.clamp(from, lengthMeters).toDouble();
+    if (to <= from) return [];
+    return [
+      pointAt(from),
+      for (var i = _segmentAt(from) + 1;
+          i < _geometry.length - 1 && _lengths[i] < to;
+          i++)
+        if (_lengths[i] > from && _lengths[i] < to) _geometry[i],
+      pointAt(to),
+    ];
+  }
 
   static double _distance(LatLng a, LatLng b) =>
       const Distance().as(LengthUnit.Meter, a, b);
@@ -140,6 +199,7 @@ class DriverRouteProgress {
     double? speed,
   }) {
     snappedPosition = null;
+    distanceToRoute = null;
     nextManeuverIndex = null;
     nextManeuverMeters = null;
     if (!accuracy.isFinite ||
@@ -155,13 +215,19 @@ class DriverRouteProgress {
       math.max(0, _segment - 3),
       math.min(_geometry.length - 2, _segment + 50),
     );
+    distanceToRoute = match?.distance;
     if (match == null ||
         match.distance > math.min(35, math.max(15, accuracy * 1.5)) ||
         match.offset < _progress - 12) {
       return;
     }
+    // Un cruce cercano no debe adelantar el progreso a otra vuelta de la ruta.
+    final previous = _lastAcceptedPosition ?? _geometry.first;
+    final displacement = _distance(previous, position);
+    if (match.offset - _progress > displacement * 2 + 40) return;
     _segment = math.max(_segment, match.segment);
     _progress = math.max(_progress, match.offset);
+    _lastAcceptedPosition = position;
     // Solo acercar la vista a la vía con precisión y rumbo suficientes.
     if (accuracy <= 6 &&
         speed != null &&
@@ -210,9 +276,9 @@ class DriverRouteProgress {
       }
     }
     for (final maneuver in _maneuvers) {
-      if (maneuver.offset > _progress + 8) {
+      if (maneuver.offset > _progress - 5) {
         nextManeuverIndex = maneuver.index;
-        nextManeuverMeters = maneuver.offset - _progress;
+        nextManeuverMeters = math.max(0.0, maneuver.offset - _progress);
         break;
       }
     }
