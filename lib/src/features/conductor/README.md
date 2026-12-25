@@ -214,6 +214,8 @@ del zoom. El progreso confirmado recorta la línea recorrida mediante
 etiquetas se anclan a sus maniobras. Mapbox gestiona la colocación de símbolos
 para reducir las superposiciones. La recogida y el destino tienen símbolos
 distintos y el marcador de destino recibe un énfasis leve al acercarse.
+El aviso de recogida usa verde esmeralda con texto y borde blancos para
+distinguirse de la línea azul incluso cuando ambos coinciden en el mapa.
 Los símbolos personalizados se registran como PNG para Mapbox en iOS y Android.
 Si una imagen falla, un círculo nativo conserva el punto visible y las capas
 de ruta siguen disponibles.

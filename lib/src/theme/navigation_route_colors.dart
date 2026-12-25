@@ -9,7 +9,7 @@ abstract final class NavigationRouteColors {
   static const int maneuver = 0xFFFFFFFF;
   static const int moderateTraffic = 0xFFFFA726;
   static const int heavyTraffic = 0xFFE53935;
-  static const int pickup = 0xFF008F65;
+  static const int pickup = 0xFF007A55;
   static const int destination = 0xFF263445;
   static final int label = fill;
   static const int labelText = 0xFFFFFFFF;

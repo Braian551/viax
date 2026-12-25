@@ -167,7 +167,10 @@ class DriverRouteRenderer {
     }
     await _tryAddImage(_pickupIcon, _marker(false));
     await _tryAddImage(_destinationIcon, _marker(true));
-    await _tryAddImage(_pickupLabel, _label('Punto de recogida'));
+    await _tryAddImage(
+      _pickupLabel,
+      _label('Punto de recogida', background: NavigationRouteColors.pickup),
+    );
     await _tryAddImage(_destinationLabel, _label('Destino'));
     await style.addLayer(
       LineLayer(
@@ -317,7 +320,7 @@ class DriverRouteRenderer {
           ['to-color', _color(NavigationRouteColors.destination)],
         ],
         circleStrokeColor: 0xFFFFFFFF,
-        circleStrokeWidth: 2,
+        circleStrokeWidth: 3,
       ),
     );
     await style.addLayer(
@@ -730,7 +733,7 @@ class DriverRouteRenderer {
     );
     canvas.drawCircle(
       const ui.Offset(18, 18),
-      13,
+      12,
       ui.Paint()
         ..color = ui.Color(
           destination
@@ -764,6 +767,7 @@ class DriverRouteRenderer {
     String text, {
     String? modifier,
     String? maneuver,
+    int? background,
   }) {
     final painter = TextPainter(
       text: TextSpan(
@@ -790,7 +794,28 @@ class DriverRouteRenderer {
     final width = (painter.width + (hasArrow ? 40 : 20)).ceil().clamp(38, 190);
     final recorder = ui.PictureRecorder();
     final canvas = ui.Canvas(recorder)..scale(2);
-    final paint = ui.Paint()..color = ui.Color(NavigationRouteColors.label);
+    // El borde blanco separa la recogida de la ruta cuando coinciden.
+    if (background != null) {
+      canvas.translate(2, 2);
+      final border = ui.Paint()..color = const ui.Color(0xFFFFFFFF);
+      canvas.drawRRect(
+        ui.RRect.fromRectAndRadius(
+          ui.Rect.fromLTWH(-1.5, -1.5, width + 3.0, 33),
+          const ui.Radius.circular(11.5),
+        ),
+        border,
+      );
+      canvas.drawPath(
+        ui.Path()
+          ..moveTo(width / 2 - 8, 28)
+          ..lineTo(width / 2, 37)
+          ..lineTo(width / 2 + 8, 28)
+          ..close(),
+        border,
+      );
+    }
+    final paint = ui.Paint()
+      ..color = ui.Color(background ?? NavigationRouteColors.label);
     canvas.drawRRect(
       ui.RRect.fromRectAndRadius(
         ui.Rect.fromLTWH(0, 0, width.toDouble(), 30),
@@ -814,7 +839,11 @@ class DriverRouteRenderer {
       ui.Offset(hasArrow ? 30 : 10, (30 - painter.height) / 2),
     );
     painter.dispose();
-    return (width: width * 2, height: 70, picture: recorder.endRecording());
+    return (
+      width: (width + (background == null ? 0 : 4)) * 2,
+      height: background == null ? 70 : 78,
+      picture: recorder.endRecording(),
+    );
   }
 
   // El símbolo resume el tipo de instrucción recibido de Directions.
