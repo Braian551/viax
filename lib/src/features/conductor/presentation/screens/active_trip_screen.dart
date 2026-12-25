@@ -22,6 +22,7 @@ import '../../../../global/services/local_notification_service.dart';
 import '../widgets/active_trip/active_trip_widgets.dart';
 import '../widgets/common/floating_button.dart';
 import '../widgets/active_trip/navigation_mode_sheet.dart';
+import '../widgets/active_trip/navigation_preferences_sheet.dart';
 import '../../services/driver_navigation_mode.dart';
 import '../controllers/active_trip_controller.dart';
 import 'package:viax/src/global/services/trip_persistence_service.dart';
@@ -860,6 +861,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
+      _controller.pauseNavigationVoice();
       _controller.positionStream?.pause();
     } else if (state == AppLifecycleState.resumed) {
       _controller.positionStream?.resume();
@@ -1451,6 +1453,10 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
           Navigator.pop(ctx);
           unawaited(_controller.fitRouteInView());
         },
+        onNavigationSettings: () {
+          Navigator.pop(ctx);
+          _showNavigationSettings();
+        },
         onCancel: () {
           Navigator.pop(ctx);
           _showCancelDialog(isDark);
@@ -1653,11 +1659,32 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                       SpeedIndicator(
                         currentSpeed: _controller.currentSpeed,
                         isDark: isDark,
+                        speedLimit: _controller.currentSpeedLimit,
+                        showLimit: _controller.navigationPreferences.speedLimit,
+                        speedAlerts: _controller.navigationPreferences.speedAlerts,
                       ),
                       const Spacer(),
                       _buildMapControls(isDark, driving: _drivingMode),
                     ],
                   ),
+                  if (_controller.navigationPreferences.roadName &&
+                      !_controller.arrivedAtPickup && _controller.currentRoadName != null) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: isDark ? Colors.black54 : Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Text(
+                          _controller.currentRoadName!,
+                          style: TextStyle(color: isDark ? Colors.white : Colors.black87),
+                        ),
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 10),
                   Align(
                     alignment: Alignment.centerLeft,
@@ -1913,6 +1940,19 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     }
   }
 
+  void _showNavigationSettings() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (_) => NavigationPreferencesSheet(
+        preferences: _controller.navigationPreferences,
+        mode: _controller.navigationMode,
+        onModeChanged: (value) => unawaited(_controller.setNavigationMode(value)),
+        onChanged: (value) => unawaited(_controller.setNavigationPreferences(value)),
+      ),
+    );
+  }
+
   Future<void> _showNavigationModes() async {
     await _controller.preferencesReady;
     if (!mounted) return;
@@ -1943,26 +1983,31 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         maneuver.instruction.trim().isNotEmpty &&
         maneuverMeters != null && maneuverMeters.isFinite;
 
-    // Ambos modos comparten la distancia restante y el mismo tiempo estimado.
     final distanceText = waiting
         ? 'En espera'
-        : remaining != null
-            ? _formatNavigationDistance(remaining)
-            : straightDistance != null ? '≈ ${_formatNavigationDistance(straightDistance)}' : 'Sin ruta';
+        : hasInstruction
+            ? _formatNavigationDistance(maneuverMeters)
+            : remaining != null
+                ? 'En viaje'
+                : straightDistance != null ? 'Sin indicaciones' : 'Sin ruta';
     return NavigationCard(
       distanceText: distanceText,
-      etaMinutes: waiting ? null : _controller.remainingRouteMinutes,
       toPickup: _controller.toPickup,
-      isDark: isDark,
       hasLocation: waiting || location != null,
       instruction: waiting
           ? 'Esperando al pasajero'
           : hasInstruction
-              ? 'En ${_formatNavigationDistance(maneuverMeters)}, ${maneuver.instruction}'
+              ? maneuver.instruction
               : _controller.toPickup ? 'hacia el punto de recogida' : 'hacia el destino',
       modifier: !waiting && hasInstruction ? maneuver.modifier : null,
+      maneuver: !waiting && hasInstruction ? maneuver.maneuver : null,
+      roadReference: !waiting && hasInstruction ? maneuver.roadReference : null,
+      roadName: !waiting && hasInstruction ? maneuver.name : null,
+      lanes: !waiting && hasInstruction && _controller.navigationPreferences.lanes &&
+          maneuverMeters <= 500 ? maneuver.lanes : const [],
     );
   }
+
 
   Widget _buildRecenterButton(bool isDark) {
     return Tooltip(
@@ -2033,8 +2078,9 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         ? _controller.distanceKm
         : fallbackDistance;
 
-    final arrivalTime = _controller.etaMinutes > 0
-        ? DateTime.now().add(Duration(minutes: _controller.etaMinutes))
+    final remainingMinutes = _controller.remainingRouteMinutes ?? _controller.etaMinutes;
+    final arrivalTime = remainingMinutes > 0
+        ? DateTime.now().add(Duration(minutes: remainingMinutes))
         : null;
 
     final arrivalLabel = arrivalTime != null
@@ -2062,8 +2108,9 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       estimatedFare: widget.estimatedFare,
       pickupAddress: widget.direccionOrigen,
       destinationAddress: widget.direccionDestino,
-      etaMinutes: _controller.etaMinutes,
-      distanceKm: displayDistance,
+      etaMinutes: remainingMinutes,
+      distanceKm: (_controller.remainingRouteMeters ?? displayDistance * 1000) / 1000,
+      progressFraction: _controller.routeProgressFraction,
       arrivalTime: arrivalLabel,
       isLoading: _isProcessingAction || _controller.loadingRoute,
       onArrivedPickup: _onArrivedPickup,
@@ -2091,12 +2138,14 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
 class _OptionsSheet extends StatelessWidget {
   final bool isDark;
   final VoidCallback onOverview;
+  final VoidCallback onNavigationSettings;
   final VoidCallback onCancel;
   final VoidCallback onSupport;
 
   const _OptionsSheet({
     required this.isDark,
     required this.onOverview,
+    required this.onNavigationSettings,
     required this.onCancel,
     required this.onSupport,
   });
@@ -2126,6 +2175,13 @@ class _OptionsSheet extends StatelessWidget {
             label: 'Vista general de la ruta',
             isDark: isDark,
             onTap: onOverview,
+          ),
+          const SizedBox(height: 8),
+          _OptionItem(
+            icon: Icons.tune_rounded,
+            label: 'Ajustes de navegación',
+            isDark: isDark,
+            onTap: onNavigationSettings,
           ),
           const SizedBox(height: 8),
           _OptionItem(

@@ -1,4 +1,5 @@
 import AuthenticationServices
+import AVFoundation
 import Flutter
 import LocalAuthentication
 import UIKit
@@ -8,6 +9,8 @@ import UserNotifications
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let appleSignIn = AppleSignInCoordinator()
   private var appleChannel: FlutterMethodChannel?
+  private let navigationVoice = NavigationVoiceCoordinator()
+  private var navigationVoiceChannel: FlutterMethodChannel?
   private var biometricChannel: FlutterMethodChannel?
 
   override func application(
@@ -20,6 +23,32 @@ import UserNotifications
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    let voiceChannel = FlutterMethodChannel(
+      name: "com.viax.app/navigation_voice",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    voiceChannel.setMethodCallHandler { [weak self] call, result in
+      guard let voice = self?.navigationVoice else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      switch call.method {
+      case "speak":
+        guard let args = call.arguments as? [String: Any],
+              let text = args["text"] as? String else {
+          result(FlutterError(code: "invalid_text", message: "Texto inválido.", details: nil))
+          return
+        }
+        voice.speak(text)
+        result(nil)
+      case "stop":
+        voice.stop()
+        result(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    navigationVoiceChannel = voiceChannel
     let biometric = FlutterMethodChannel(
       name: "com.viax.app/biometric_enrollment",
       binaryMessenger: engineBridge.applicationRegistrar.messenger()
@@ -124,5 +153,70 @@ private final class AppleSignInCoordinator: NSObject,
     controller = nil
     anchor = nil
     callback?(value)
+  }
+}
+
+// La sesión de voz respeta las interrupciones del sistema y la salida de audio activa.
+private final class NavigationVoiceCoordinator: NSObject, AVSpeechSynthesizerDelegate {
+  private let synthesizer = AVSpeechSynthesizer()
+  private var current: AVSpeechUtterance?
+  private var interrupted = false
+
+  override init() {
+    super.init()
+    synthesizer.delegate = self
+    NotificationCenter.default.addObserver(
+      self, selector: #selector(audioInterrupted(_:)),
+      name: AVAudioSession.interruptionNotification, object: nil
+    )
+  }
+
+  @objc private func audioInterrupted(_ notification: Notification) {
+    guard let type = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
+    interrupted = type == AVAudioSession.InterruptionType.began.rawValue
+    if interrupted { stop() }
+  }
+
+  func speak(_ text: String) {
+    guard !interrupted, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+    current = nil
+    synthesizer.stopSpeaking(at: .immediate)
+    let session = AVAudioSession.sharedInstance()
+    do {
+      try session.setCategory(.playback, mode: .voicePrompt, options: [.duckOthers, .allowBluetoothA2DP])
+      try session.setActive(true)
+    } catch {
+      return
+    }
+    let utterance = AVSpeechUtterance(string: text)
+    utterance.voice = AVSpeechSynthesisVoice(language: "es-CO")
+      ?? AVSpeechSynthesisVoice(language: "es-ES")
+    current = utterance
+    synthesizer.speak(utterance)
+  }
+
+  func stop() {
+    guard current != nil || synthesizer.isSpeaking else { return }
+    current = nil
+    synthesizer.stopSpeaking(at: .immediate)
+    releaseSession()
+  }
+
+  private func releaseSession() {
+    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+  }
+
+  func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+    if current === utterance {
+      current = nil
+      releaseSession()
+    }
+  }
+
+  func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+    if current === utterance {
+      current = nil
+      releaseSession()
+    }
   }
 }

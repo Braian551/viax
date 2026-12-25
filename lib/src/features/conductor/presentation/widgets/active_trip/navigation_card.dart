@@ -1,28 +1,47 @@
 import 'package:flutter/material.dart';
+import 'package:viax/src/global/services/mapbox_service.dart';
 import 'package:viax/src/theme/app_colors.dart';
 
-/// Tarjeta de navegación con distancia, indicación y tiempo.
-///
-/// Diseño estilo DiDi/Uber con información de la siguiente maniobra.
+/// Próxima maniobra y carriles proporcionados por Directions.
 class NavigationCard extends StatelessWidget {
   final String distanceText;
-  final int? etaMinutes;
   final bool toPickup;
-  final bool isDark;
+  final bool hasLocation;
   final String? instruction;
   final String? modifier;
-  final bool hasLocation;
+  final String? maneuver;
+  final String? roadReference;
+  final String? roadName;
+  final List<MapboxLane> lanes;
 
   const NavigationCard({
     super.key,
     required this.distanceText,
-    required this.etaMinutes,
     required this.toPickup,
-    required this.isDark,
+    this.hasLocation = true,
     this.instruction,
     this.modifier,
-    this.hasLocation = true,
+    this.maneuver,
+    this.roadReference,
+    this.roadName,
+    this.lanes = const [],
   });
+
+  static IconData directionIcon(String? direction, [String? type]) {
+    if (type == 'roundabout' || type == 'rotary' || type == 'roundabout turn') {
+      return Icons.roundabout_right_rounded;
+    }
+    if (type == 'merge' || type == 'on ramp' || type == 'off ramp') {
+      return Icons.merge_rounded;
+    }
+    return switch (direction) {
+      'left' || 'sharp left' || 'slight left' => Icons.turn_left_rounded,
+      'right' || 'sharp right' || 'slight right' => Icons.turn_right_rounded,
+      'uturn' => Icons.u_turn_left_rounded,
+      'straight' => Icons.straight_rounded,
+      _ => Icons.place_outlined,
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -33,95 +52,118 @@ class NavigationCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.4),
-            blurRadius: 15,
-            offset: const Offset(0, 5),
+            color: AppColors.primary.withValues(alpha: 0.3),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: Row(
-        children: [
-          _buildDirectionIcon(),
-          const SizedBox(width: 14),
-          Expanded(child: _buildDistanceInfo()),
-          if (etaMinutes != null) _buildTimeBadge(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDirectionIcon() {
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Icon(
-        switch (modifier) {
-          'left' || 'slight left' || 'sharp left' => Icons.turn_left_rounded,
-          'right' ||
-          'slight right' ||
-          'sharp right' => Icons.turn_right_rounded,
-          'uturn' => Icons.u_turn_left_rounded,
-          'straight' => Icons.straight_rounded,
-          _ => Icons.place_outlined,
-        },
-        color: Colors.white,
-        size: 24,
-      ),
-    );
-  }
-
-  Widget _buildDistanceInfo() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          hasLocation ? distanceText : 'Sin GPS',
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-            letterSpacing: -0.5,
-          ),
-        ),
-        Text(
-          instruction ??
-              (toPickup ? 'hacia el punto de recogida' : 'hacia el destino'),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.85),
-            fontSize: 12,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTimeBadge() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
+      child: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.schedule_rounded, color: Colors.white, size: 16),
-          const SizedBox(width: 4),
-          Text(
-            '$etaMinutes min',
-            style: const TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 14,
-            ),
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  directionIcon(modifier, maneuver),
+                  color: Colors.white,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      hasLocation ? distanceText : 'Sin GPS',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    if (roadName != null && roadName!.trim().isNotEmpty)
+                      Text(
+                        roadName!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    Text(
+                      [
+                        if (roadReference != null && roadReference!.isNotEmpty)
+                          roadReference!,
+                        instruction ??
+                            (toPickup
+                                ? 'hacia el punto de recogida'
+                                : 'hacia el destino'),
+                      ].join(' · '),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
+          if (lanes.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                for (final lane in lanes)
+                  Semantics(
+                    label:
+                        'Carril ${lane.valid ? "permitido" : "no recomendado"}: ${lane.indications.join(", ")}',
+                    child: ExcludeSemantics(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: lane.valid
+                              ? Colors.white.withValues(alpha: 0.18)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final direction in [
+                              if (lane.validIndication != null)
+                                lane.validIndication!
+                              else
+                                ...lane.indications,
+                            ])
+                              Icon(
+                                directionIcon(direction),
+                                size: 22,
+                                color: lane.valid
+                                    ? Colors.white
+                                    : Colors.white38,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

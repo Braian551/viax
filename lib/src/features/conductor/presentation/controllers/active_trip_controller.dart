@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:viax/src/features/conductor/services/driver_navigation_mode.dart';
+import 'package:viax/src/features/conductor/services/driver_navigation_preferences.dart';
+import 'package:viax/src/features/conductor/services/driver_navigation_provider.dart';
+import 'package:viax/src/features/conductor/services/driver_navigation_voice.dart';
 import 'package:viax/src/features/conductor/services/driver_route_renderer.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import 'package:latlong2/latlong.dart' as ll;
@@ -37,6 +40,10 @@ class ActiveTripController {
   bool mapReady = false;
   bool mapError = false;
   DriverNavigationMode navigationMode = DriverNavigationMode.navigation;
+  DriverNavigationPreferences navigationPreferences = const DriverNavigationPreferences();
+  final DriverNavigationProvider _navigationProvider = const MapboxDriverNavigationProvider();
+  final DriverNavigationVoice _voice = DriverNavigationVoice();
+  List<double>? _remainingSecondsFromSegment;
   late final Future<void> _preferenceReady;
   Future<void> get preferencesReady => _preferenceReady;
   DriverRouteProgress? _routeProgress;
@@ -57,8 +64,16 @@ class ActiveTripController {
 
   /// Estima el tiempo restante en proporción al recorrido pendiente.
   int? get remainingRouteMinutes {
+    final progress = _routeProgress;
+    final segment = progress?.matchedSegment;
+    final seconds = _remainingSecondsFromSegment;
+    final durations = _visualRoute?.segmentDurations;
+    if (segment != null && progress != null && seconds != null && durations != null &&
+        segment < durations.length && segment < seconds.length) {
+      return ((seconds[segment] - durations[segment] * progress.segmentFraction) / 60).ceil();
+    }
     final remaining = remainingRouteMeters;
-    final length = _routeProgress?.lengthMeters;
+    final length = progress?.lengthMeters;
     final duration = _visualRoute?.duration;
     if (remaining == null || length == null || length <= 0 ||
         duration == null || !duration.isFinite || duration <= 0) {
@@ -68,6 +83,22 @@ class ActiveTripController {
   }
 
   double? get nextManeuverMeters => driverLocation == null ? null : _routeProgress?.nextManeuverMeters;
+  double? get currentSpeedLimit {
+    final index = _routeProgress?.reliableSegment;
+    final limits = _visualRoute?.speedLimitsKmh;
+    return index != null && limits != null && index < limits.length ? limits[index] : null;
+  }
+
+  String? get currentRoadName {
+    final index = _routeProgress?.currentStepIndex;
+    final steps = _routeSteps;
+    if (index == null || steps == null || index >= steps.length) return null;
+    final name = steps[index].name?.trim();
+    return name == null || name.isEmpty ? null : name;
+  }
+
+  double? get routeProgressFraction => _routeProgress?.progressFraction;
+
   MapboxStep? get nextManeuver {
     final index = _routeProgress?.nextManeuverIndex;
     final steps = _routeSteps;
@@ -102,6 +133,7 @@ class ActiveTripController {
   DriverRouteRenderer? _routeRenderer;
   MapboxRoute? _visualRoute;
   DateTime? _lastReroute;
+  int _rerouteFailures = 0;
   int _offRouteFixes = 0;
 
   bool get isFollowingDriver => _followingDriver;
@@ -159,6 +191,7 @@ class ActiveTripController {
 
   void dispose() {
     isDisposed = true;
+    _voice.stop();
     _styleLoadToken++;
     mapReady = false;
     _ornamentTimer?.cancel();
@@ -205,10 +238,28 @@ class ActiveTripController {
       final prefs = await SharedPreferences.getInstance();
       if (isDisposed) return;
       navigationMode = DriverNavigationMode.fromKey(prefs.getString(_navigationModeKey));
+      navigationPreferences = await DriverNavigationPreferences.load();
+      if (isDisposed) return;
       onStateChanged();
     } catch (e) {
       debugPrint('No se pudo leer la preferencia de navegación: $e');
     }
+  }
+
+  void pauseNavigationVoice() => _voice.stop();
+
+  Future<void> setNavigationPreferences(DriverNavigationPreferences value) async {
+    final trafficChanged = navigationPreferences.traffic != value.traffic;
+    navigationPreferences = value;
+    if (!value.voice) _voice.stop();
+    final renderer = _routeRenderer;
+    if (trafficChanged && renderer != null) {
+      renderer.showTraffic = value.traffic;
+      await renderer.setRoute(_visualRoute, _routeProgress);
+      _refreshRouteVisuals();
+    }
+    if (!isDisposed) onStateChanged();
+    await value.save();
   }
 
   /// Conserva la elección entre viajes y reinicios.
@@ -457,6 +508,7 @@ class ActiveTripController {
     if (isDisposed || styleToken != _styleLoadToken || mapboxMap == null) return;
     final renderer = DriverRouteRenderer(mapboxMap!.style);
     _routeRenderer = renderer;
+    renderer.showTraffic = navigationPreferences.traffic;
     await renderer.initialize(dark: _darkMap);
     if (isDisposed || styleToken != _styleLoadToken) return;
     await renderer.setRoute(_visualRoute, _routeProgress);
@@ -646,6 +698,13 @@ class ActiveTripController {
     }
     final raw = ll.LatLng(pos.latitude, pos.longitude);
     _routeProgress?.update(raw, pos.accuracy, heading: pos.heading, speed: pos.speed);
+    final maneuver = nextManeuver;
+    final meters = nextManeuverMeters;
+    final index = _routeProgress?.nextManeuverIndex;
+    if (navigationPreferences.voice && !arrivedAtPickup && maneuver != null &&
+        meters != null && index != null) {
+      _voice.maneuver(_routeRequestId, index, meters, maneuver.instruction);
+    }
     _refreshRouteVisuals();
     _checkOffRoute(pos);
     final snapped = _routeProgress?.snappedPosition;
@@ -667,8 +726,9 @@ class ActiveTripController {
     }
     _offRouteFixes++;
     final now = DateTime.now();
+    final retryDelay = Duration(seconds: math.min(300, 45 * (1 << math.min(_rerouteFailures, 3))));
     if (_offRouteFixes < 3 ||
-        (_lastReroute != null && now.difference(_lastReroute!) < const Duration(seconds: 45))) {
+        (_lastReroute != null && now.difference(_lastReroute!) < retryDelay)) {
       return;
     }
     _offRouteFixes = 0;
@@ -947,16 +1007,23 @@ class ActiveTripController {
     ];
 
     try {
-      final route = await MapboxService.getRoute(waypoints: waypoints, steps: true, forceRefresh: forceRefresh);
+      // Una solicitud por ruta o recálculo, sin consultas por cada posición GPS.
+      final route = await _navigationProvider.route(
+        waypoints,
+        refresh: forceRefresh,
+        isCurrent: () => !isDisposed && requestId == _routeRequestId,
+      );
       if (isDisposed || requestId != _routeRequestId) return;
 
       if (route == null) {
+        if (forceRefresh) _rerouteFailures++;
         loadingRoute = false;
         error = 'No se pudo calcular la ruta';
         onStateChanged();
         return;
       }
 
+      _rerouteFailures = 0;
       distanceKm = route.distanceKm;
       etaMinutes = route.durationMinutes.ceil();
       _routeGeometry = route.geometry;
@@ -970,6 +1037,20 @@ class ActiveTripController {
             heading: fix.heading, speed: fix.speed);
       }
       _visualRoute = route;
+      final durations = route.segmentDurations;
+      _remainingSecondsFromSegment = null;
+      if (durations != null) {
+        final remaining = List<double>.filled(durations.length, 0);
+        var total = 0.0;
+        for (var i = durations.length - 1; i >= 0; i--) {
+          total += durations[i];
+          remaining[i] = total;
+        }
+        if (total > 0) _remainingSecondsFromSegment = remaining;
+      }
+      if (forceRefresh && navigationPreferences.voice) {
+        _voice.message('Ruta recalculada');
+      }
       loadingRoute = false;
       onStateChanged();
 
@@ -978,6 +1059,7 @@ class ActiveTripController {
     } catch (e) {
       if (isDisposed || requestId != _routeRequestId) return;
       loadingRoute = false;
+      if (forceRefresh) _rerouteFailures++;
       error = 'Error al calcular la ruta';
       onStateChanged();
     }
@@ -1010,6 +1092,7 @@ class ActiveTripController {
     loadingRoute = false;
     toPickup = false;
     arrivedAtPickup = true;
+    if (navigationPreferences.voice) _voice.message('Has llegado al punto de recogida');
     onStateChanged();
 
     // Mantener el marcador de recogida y seguir al conductor durante la espera.

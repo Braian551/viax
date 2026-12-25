@@ -89,6 +89,7 @@ class DriverRouteProgress {
   final List<double> _lengths = [0];
   final List<({int index, double offset})> _maneuvers = [];
   int _segment = 0;
+  int? _matchedSegment;
   double _progress = 0;
   LatLng? _lastAcceptedPosition;
   int? nextManeuverIndex;
@@ -98,6 +99,25 @@ class DriverRouteProgress {
 
   double get lengthMeters => _lengths.last;
   double get progressMeters => _progress;
+  int? get matchedSegment => _matchedSegment;
+  int? get reliableSegment => snappedPosition == null ? null : _matchedSegment;
+
+  double get segmentFraction {
+    final index = _matchedSegment;
+    if (index == null) return 0;
+    final span = _lengths[index + 1] - _lengths[index];
+    return span > 0 ? ((_progress - _lengths[index]) / span).clamp(0.0, 1.0).toDouble() : 0;
+  }
+
+  int? get currentStepIndex {
+    if (reliableSegment == null) return null;
+    var index = 0;
+    for (final maneuver in _maneuvers) {
+      if (maneuver.offset > _progress) break;
+      index = maneuver.index;
+    }
+    return index;
+  }
   double get progressFraction => lengthMeters > 0
       ? (_progress / lengthMeters).clamp(0.0, 1.0).toDouble()
       : 0;
@@ -199,6 +219,7 @@ class DriverRouteProgress {
     double? speed,
   }) {
     snappedPosition = null;
+    _matchedSegment = null;
     distanceToRoute = null;
     nextManeuverIndex = null;
     nextManeuverMeters = null;
@@ -226,6 +247,7 @@ class DriverRouteProgress {
     final displacement = _distance(previous, position);
     if (match.offset - _progress > displacement * 2 + 40) return;
     _segment = math.max(_segment, match.segment);
+    _matchedSegment = _segment;
     _progress = math.max(_progress, match.offset);
     _lastAcceptedPosition = position;
     // Solo acercar la vista a la vía con precisión y rumbo suficientes.

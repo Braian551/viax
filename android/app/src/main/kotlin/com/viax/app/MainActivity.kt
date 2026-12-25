@@ -36,6 +36,7 @@ class MainActivity : FlutterFragmentActivity() {
         private const val REQUEST_OVERLAY_PERMISSION = 1001
     }
 
+    private var navigationVoice: NavigationVoice? = null
     private var methodChannel: MethodChannel? = null
     private var deviceCountryChannel: MethodChannel? = null
     private var pendingResult: MethodChannel.Result? = null
@@ -59,6 +60,26 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        navigationVoice?.close()
+        navigationVoice = NavigationVoice(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.viax.app/navigation_voice")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "speak" -> {
+                        val text = call.argument<String>("text")
+                        if (text == null) result.error("invalid_text", "Texto inválido.", null)
+                        else {
+                            navigationVoice?.speak(text)
+                            result.success(null)
+                        }
+                    }
+                    "stop" -> {
+                        navigationVoice?.stop()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.viax.app/biometric_enrollment")
             .setMethodCallHandler { call, result ->
@@ -295,6 +316,8 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        navigationVoice?.close()
+        navigationVoice = null
         super.onDestroy()
         try {
             unregisterReceiver(overlayReceiver)

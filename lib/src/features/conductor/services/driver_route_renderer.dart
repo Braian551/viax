@@ -18,6 +18,7 @@ class DriverRouteRenderer {
   DriverRouteRenderer(this.style);
 
   final StyleManager style;
+  bool showTraffic = true;
   static const _prefix = 'viax-navigation-';
   static const _route = '${_prefix}route';
   static const _traffic = '${_prefix}traffic';
@@ -377,7 +378,8 @@ class DriverRouteRenderer {
         );
         await _source(_traffic, _empty);
         await _source(_link, _empty);
-        final traffic = data?.congestion;
+        final traffic = showTraffic ? data?.congestion : null;
+        final numericTraffic = data?.congestionNumeric;
         if (traffic != null && traffic.length == points.length - 1) {
           var distance = 0.0;
           for (var i = 0; i < traffic.length; i++) {
@@ -386,7 +388,11 @@ class DriverRouteRenderer {
                 const Distance().as(LengthUnit.Meter, points[i], points[i + 1]);
             final color = switch (traffic[i]) {
               'moderate' => NavigationRouteColors.moderateTraffic,
-              'heavy' || 'severe' => NavigationRouteColors.heavyTraffic,
+              // El umbral separa visualmente los valores altos de la categoría elevada.
+              'heavy' => (numericTraffic != null && numericTraffic.length == traffic.length
+                  ? numericTraffic[i] ?? 0 : 0) >= 75
+                  ? NavigationRouteColors.intenseTraffic : NavigationRouteColors.heavyTraffic,
+              'severe' => NavigationRouteColors.severeTraffic,
               _ => 0,
             };
             if (color != 0 && end > distance) {

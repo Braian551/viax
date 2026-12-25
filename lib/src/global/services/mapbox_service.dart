@@ -98,7 +98,7 @@ class MapboxService {
         '${steps ? '&language=es' : ''}'
         '&geometries=geojson'
         '&overview=full'
-        '${profile == 'driving-traffic' ? '&annotations=congestion' : ''}'
+        '${profile == 'driving-traffic' ? (steps ? '&annotations=congestion,congestion_numeric,maxspeed,duration' : '&annotations=congestion') : profile == 'driving' && steps ? '&annotations=maxspeed,duration' : ''}'
         '&access_token=${AppSecretsService.instance.mapboxToken}',
       );
 
@@ -739,6 +739,9 @@ class MapboxRoute {
   final List<MapboxStep>? steps; // Instrucciones paso a paso
   final String? routeSummary;
   final List<String>? congestion; // Una categoría por segmento de la geometría.
+  final List<double?>? speedLimitsKmh;
+  final List<double?>? congestionNumeric;
+  final List<double>? segmentDurations;
 
   MapboxRoute({
     required this.distance,
@@ -747,6 +750,9 @@ class MapboxRoute {
     this.steps,
     this.routeSummary,
     this.congestion,
+    this.speedLimitsKmh,
+    this.congestionNumeric,
+    this.segmentDurations,
   });
 
   factory MapboxRoute.fromJson(Map<String, dynamic> json) {
@@ -775,6 +781,10 @@ class MapboxRoute {
 
     // Solo aceptar anotaciones que correspondan exactamente a los segmentos.
     final congestion = <String>[];
+    final speedLimits = <double?>[];
+    final numericTraffic = <double?>[];
+    final durations = <double>[];
+    var validDurations = true;
     final legs = json['legs'];
     if (legs is List) {
       for (final leg in legs) {
@@ -783,11 +793,36 @@ class MapboxRoute {
         if (values is List) {
           congestion.addAll(values.map((value) => value?.toString() ?? 'unknown'));
         }
+        final numeric = annotation is Map ? annotation['congestion_numeric'] : null;
+        if (numeric is List) {
+          numericTraffic.addAll(numeric.map((v) =>
+              v is num && v.isFinite && v >= 0 && v <= 100 ? v.toDouble() : null));
+        }
+        final limits = annotation is Map ? annotation['maxspeed'] : null;
+        if (limits is List) {
+          for (final limit in limits) {
+            final speed = limit is Map ? limit['speed'] : null;
+            final unit = limit is Map ? limit['unit'] : null;
+            final value = speed is num ? speed.toDouble() : null;
+            speedLimits.add(value != null && value.isFinite && value > 0
+                ? unit == 'km/h' ? value : unit == 'mph' ? value * 1.609344 : null
+                : null);
+          }
+        }
+        final times = annotation is Map ? annotation['duration'] : null;
+        if (times is List && times.every((v) => v is num && v.isFinite && v >= 0)) {
+          durations.addAll(times.map((v) => (v as num).toDouble()));
+        } else {
+          validDurations = false;
+        }
       }
     }
 
     return MapboxRoute(
-      congestion: congestion.length == geometry.length - 1 ? congestion : null,
+      congestion: geometry.length > 1 && congestion.length == geometry.length - 1 ? congestion : null,
+      congestionNumeric: geometry.length > 1 && numericTraffic.length == geometry.length - 1 ? numericTraffic : null,
+      speedLimitsKmh: geometry.length > 1 && speedLimits.length == geometry.length - 1 ? speedLimits : null,
+      segmentDurations: validDurations && geometry.length > 1 && durations.length == geometry.length - 1 ? durations : null,
       distance: (json['distance'] as num?)?.toDouble() ?? 0.0,
       duration: (json['duration'] as num?)?.toDouble() ?? 0.0,
       geometry: geometry,
@@ -810,6 +845,9 @@ class MapboxRoute {
       steps: steps ?? this.steps,
       routeSummary: routeSummary ?? this.routeSummary,
       congestion: geometry == null ? congestion : null,
+      speedLimitsKmh: geometry == null ? speedLimitsKmh : null,
+      congestionNumeric: geometry == null ? congestionNumeric : null,
+      segmentDurations: geometry == null ? segmentDurations : null,
     );
   }
 
@@ -898,6 +936,7 @@ class MapboxStep {
   final String? maneuver;
   final String? modifier;
   final LatLng? location;
+  final List<MapboxLane> lanes;
 
   MapboxStep({
     required this.distance,
@@ -908,11 +947,18 @@ class MapboxStep {
     this.maneuver,
     this.modifier,
     this.location,
+    this.lanes = const [],
   });
 
   factory MapboxStep.fromJson(Map<String, dynamic> json) {
     final location = json['maneuver']?['location'];
+    final intersections = json['intersections'];
+    final first = intersections is List && intersections.isNotEmpty ? intersections.first : null;
+    final lanes = first is Map ? first['lanes'] : null;
     return MapboxStep(
+      lanes: lanes is List
+          ? lanes.whereType<Map>().map(MapboxLane.fromJson).toList()
+          : const [],
       distance: (json['distance'] as num?)?.toDouble() ?? 0.0,
       duration: (json['duration'] as num?)?.toDouble() ?? 0.0,
       instruction: json['maneuver']?['instruction'] ?? '',
@@ -926,6 +972,30 @@ class MapboxStep {
           : null,
     );
   }
+}
+
+/// Carriles indicados por Directions, ordenados de izquierda a derecha.
+class MapboxLane {
+  final bool valid;
+  final bool active;
+  final String? validIndication;
+  final List<String> indications;
+
+  const MapboxLane({
+    required this.valid,
+    required this.active,
+    required this.indications,
+    this.validIndication,
+  });
+
+  factory MapboxLane.fromJson(Map json) => MapboxLane(
+    valid: json['valid'] == true,
+    active: json['active'] == true,
+    validIndication: json['valid_indication'] is String ? json['valid_indication'] as String : null,
+    indications: json['indications'] is List
+        ? (json['indications'] as List).whereType<String>().toList()
+        : const [],
+  );
 }
 
 /// Matriz de distancias y tiempos

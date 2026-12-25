@@ -26,6 +26,7 @@ class TripBottomPanel extends StatefulWidget {
   final String destinationAddress;
   final int etaMinutes;
   final double distanceKm;
+  final double? progressFraction;
   final String arrivalTime;
   final bool isLoading;
   final VoidCallback onArrivedPickup;
@@ -57,6 +58,7 @@ class TripBottomPanel extends StatefulWidget {
     required this.destinationAddress,
     required this.etaMinutes,
     required this.distanceKm,
+    this.progressFraction,
     required this.arrivalTime,
     required this.isLoading,
     required this.onArrivedPickup,
@@ -426,6 +428,18 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
             ),
             const SizedBox(height: 8),
             _buildStatsRow(),
+            if (widget.progressFraction != null) ...[
+              const SizedBox(height: 10),
+              Semantics(
+                label: 'Progreso del recorrido',
+                child: LinearProgressIndicator(
+                  value: widget.progressFraction!.clamp(0.0, 1.0).toDouble(),
+                  minHeight: 4,
+                  color: AppColors.primary,
+                  backgroundColor: widget.isDark ? Colors.white24 : Colors.grey[200],
+                ),
+              ),
+            ],
             if (widget.arrivalTime != '--:--' &&
                 widget.arrivalTime.isNotEmpty) ...[
               const SizedBox(height: 8),
