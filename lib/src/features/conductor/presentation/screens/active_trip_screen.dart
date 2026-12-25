@@ -121,10 +121,11 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     super.didChangeDependencies();
     // Refuerza el estado visible para evitar falsos positivos del FAB flotante
     ActiveTripNavigationService().setOnTripScreen(true);
+    _controller.updateViewportHeight(MediaQuery.sizeOf(context).height);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     if (_lastIsDark != isDark) {
       _lastIsDark = isDark;
-      // Si el mapa ya está listo, actualizar el estilo
+      unawaited(_controller.updateStyle(isDark));
       if (_controller.mapReady) {
         _triggerMapRenderRefresh();
       }
@@ -1417,6 +1418,10 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       backgroundColor: Colors.transparent,
       builder: (ctx) => _OptionsSheet(
         isDark: isDark,
+        onOverview: () {
+          Navigator.pop(ctx);
+          unawaited(_controller.fitRouteInView());
+        },
         onCancel: () {
           Navigator.pop(ctx);
           _showCancelDialog(isDark);
@@ -1701,6 +1706,8 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         androidHostingMode: AndroidPlatformViewHostingMode.TLHC_HC,
         onStyleLoadedListener: (_) => _onMapStyleLoaded(),
         onMapLoadErrorListener: _controller.onMapLoadError,
+        onScrollListener: (_) => _controller.onUserMapGesture(),
+        onZoomListener: (_) => _controller.onUserMapGesture(),
       ),
     );
   }
@@ -1785,17 +1792,24 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   Widget _buildMapControls(bool isDark) {
     return Column(
       children: [
-        FloatingButton(
-          icon: Icons.my_location_rounded,
-          onTap: _controller.centerOnDriver,
-          isDark: isDark,
+        Tooltip(
+          message: 'Seguir al conductor',
+          child: FloatingButton(
+            icon: Icons.my_location_rounded,
+            onTap: _controller.centerOnDriver,
+            isDark: isDark,
+            isActive: !_controller.isFollowingDriver,
+          ),
         ),
         const SizedBox(height: 10),
-        FloatingButton(
-          icon: _controller.is3DMode ? Icons.view_in_ar : Icons.map_outlined,
-          onTap: _controller.toggle3DMode,
-          isDark: isDark,
-          isActive: _controller.is3DMode,
+        Tooltip(
+          message: _controller.is3DMode ? 'Cambiar a 2D' : 'Cambiar a 3D',
+          child: FloatingButton(
+            icon: _controller.is3DMode ? Icons.view_in_ar : Icons.map_outlined,
+            onTap: _controller.toggle3DMode,
+            isDark: isDark,
+            isActive: _controller.is3DMode,
+          ),
         ),
       ],
     );
@@ -1906,11 +1920,13 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
 
 class _OptionsSheet extends StatelessWidget {
   final bool isDark;
+  final VoidCallback onOverview;
   final VoidCallback onCancel;
   final VoidCallback onSupport;
 
   const _OptionsSheet({
     required this.isDark,
+    required this.onOverview,
     required this.onCancel,
     required this.onSupport,
   });
@@ -1935,6 +1951,13 @@ class _OptionsSheet extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 24),
+          _OptionItem(
+            icon: Icons.route_rounded,
+            label: 'Vista general de la ruta',
+            isDark: isDark,
+            onTap: onOverview,
+          ),
+          const SizedBox(height: 8),
           _OptionItem(
             icon: Icons.cancel_outlined,
             label: 'Cancelar viaje',

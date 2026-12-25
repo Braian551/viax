@@ -166,6 +166,20 @@ final disponible = conductorProvider.disponible;
 final estadisticas = conductorProvider.estadisticas;
 ```
 
+## Mapa del viaje activo
+
+El conductor utiliza Mapbox Standard con objetos 3D, terreno y la iluminación
+del tema claro u oscuro. La cámara sigue el rumbo del GPS durante la recogida
+y el viaje, con una perspectiva inclinada en 3D. El control 2D/3D cambia la
+perspectiva y el botón de ubicación recupera el seguimiento después de mover
+o ampliar el mapa. La vista general de la ruta está disponible en el menú del
+viaje. El detalle 3D depende de la cobertura de Mapbox en cada zona.
+
+La ruta se dibuja en la capa `middle` del estilo Standard. El logotipo y la
+atribución de Mapbox permanecen visibles sobre el panel inferior. Consulta
+la documentación de [estilos de Mapbox](https://docs.mapbox.com/flutter/maps/guides/styles/set-a-style/)
+y de [la cámara](https://docs.mapbox.com/flutter/maps/guides/camera-and-animation/camera/).
+
 ## Próximas Mejoras
 
 - [ ] Implementar pantalla de historial de viajes
