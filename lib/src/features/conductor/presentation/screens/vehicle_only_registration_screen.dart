@@ -1,6 +1,7 @@
 ﻿import 'dart:async';
 import 'dart:io';
 import 'dart:ui';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -81,11 +82,19 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
   File? _tarjetaPropiedadPhoto;
   String? _tarjetaPropiedadPhotoUrl;
 
+  VehicleModel? _savedVehicle;
+  String? _savedLicenseNumber;
+  String? _savedLicenseCategory;
+
   @override
   void initState() {
     super.initState();
     _currentStep = widget.initialStep;
     _loadExistingData();
+    final companyId = int.tryParse(_selectedCompany?['id']?.toString() ?? '');
+    _savedVehicle = widget.existingVehicle?.copyWith(empresaId: companyId);
+    _savedLicenseNumber = widget.existingLicense?.numero;
+    _savedLicenseCategory = widget.existingLicense?.categoria.value;
     unawaited(_loadSelectedCompanyDetails());
   }
 
@@ -574,8 +583,9 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
     }
   }
 
-  bool _validateCurrentStep() {
-    if (_currentStep == 0) { // Vehículo
+  bool _validateCurrentStep([int? step]) {
+    final currentStep = step ?? _currentStep;
+    if (currentStep == 0) { // Vehículo
       if (_marcaController.text.isEmpty || _modeloController.text.isEmpty || 
           _anioController.text.isEmpty || _colorController.text.isEmpty || 
           _placaController.text.isEmpty) {
@@ -590,12 +600,12 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
         CustomSnackbar.showError(context, message: 'Selecciona una empresa');
         return false;
       }
-    } else if (_currentStep == 1) { // Licencia
+    } else if (currentStep == 1) { // Licencia
       if (_licenseNumberController.text.isEmpty) {
         CustomSnackbar.showError(context, message: 'Ingresa tu número de licencia');
         return false;
       }
-    } else if (_currentStep == 2) { // Documentos
+    } else if (currentStep == 2) { // Documentos
       if (_soatNumberController.text.isEmpty || _soatVencimiento == null ||
           _tecnomecanicaNumberController.text.isEmpty || _tecnomecanicaVencimiento == null ||
           _tarjetaPropiedadController.text.isEmpty) {
@@ -632,20 +642,27 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
             : null,
       );
 
-      // Actualizar los datos básicos y los documentos del vehículo
-      final vehicleSuccess = await provider.updateVehicle(
-        conductorId: widget.conductorId,
-        vehicle: vehicle,
-      );
-      
-      if (!vehicleSuccess) throw Exception(provider.errorMessage ?? 'Error al vehículo');
+      // Evitar que una carga de fotos vuelva a escribir datos sin cambios.
+      final vehicleChanged = _savedVehicle == null ||
+          !mapEquals(_savedVehicle!.toJson(), vehicle.toJson());
+      if (vehicleChanged) {
+        if (!_validateCurrentStep(0)) {
+          if (mounted) setState(() => _currentStep = 0);
+          return;
+        }
+        final vehicleSuccess = await provider.updateVehicle(
+          conductorId: widget.conductorId,
+          vehicle: vehicle,
+        );
+        if (!vehicleSuccess) throw Exception(provider.errorMessage ?? 'No pudimos guardar el vehículo.');
+        _savedVehicle = vehicle;
+      }
 
       // Editar documentos del vehículo no debe sobrescribir la licencia existente.
       final existingLicense = widget.existingLicense;
       final licenseChanged = _licenseNumberController.text.trim().isNotEmpty &&
-          (existingLicense == null ||
-              _licenseNumberController.text.trim() != existingLicense.numero ||
-              _selectedCategory != existingLicense.categoria.value);
+          (_licenseNumberController.text.trim() != _savedLicenseNumber ||
+              _selectedCategory != _savedLicenseCategory);
       if (licenseChanged) {
         final licenseResult = await UserService.registerDriverLicense(
           userId: widget.conductorId,
@@ -657,39 +674,68 @@ class _VehicleOnlyRegistrationScreenState extends State<VehicleOnlyRegistrationS
         if (licenseResult['success'] != true) {
           throw Exception(licenseResult['message'] ?? 'No pudimos guardar la licencia.');
         }
+        _savedLicenseNumber = _licenseNumberController.text.trim();
+        _savedLicenseCategory = _selectedCategory;
       }
 
       // Subir fotografías
       // 1. Foto del vehículo
       if (_vehiclePhoto != null) {
          final result = await UserService.uploadVehiclePhoto(conductorId: widget.conductorId, filePath: _vehiclePhoto!.path);
-         if (result['success'] != true) throw Exception('No pudimos subir la foto del vehículo.');
+         if (result['success'] != true) {
+           throw Exception('Foto del vehículo: ${result['message'] ?? 'No pudimos subirla.'}');
+         }
+         if (!mounted) return;
+         setState(() {
+           _vehiclePhoto = null;
+           _vehiclePhotoUrl = UserService.getR2ImageUrl(result['path']?.toString());
+         });
       }
       
       // 2. Foto de la licencia
       if (_licensePhoto != null) {
         final result = await UserService.uploadDriverDocument(userId: widget.conductorId, docType: 'licencia_conduccion', filePath: _licensePhoto!.path);
         if (result['success'] != true) {
-          throw Exception(result['message'] ?? 'No pudimos subir la foto de la licencia.');
+          throw Exception('Licencia: ${result['message'] ?? 'No pudimos subir la foto.'}');
         }
+        if (!mounted) return;
+        setState(() {
+          _licensePhoto = null;
+          _licensePhotoUrl = UserService.getR2ImageUrl(result['data']?['url']?.toString());
+        });
       }
 
-      // 3. Documentos del vehículo
-      Map<String, String> docsToUpload = {};
-      if (_soatPhoto != null) docsToUpload['soat'] = _soatPhoto!.path;
-      if (_tecnomecanicaPhoto != null) docsToUpload['tecnomecanica'] = _tecnomecanicaPhoto!.path;
-      if (_tarjetaPropiedadPhoto != null) docsToUpload['tarjeta_propiedad'] = _tarjetaPropiedadPhoto!.path;
-
-      if (docsToUpload.isNotEmpty) {
-        final uploads = await provider.uploadVehicleDocuments(
-          conductorId: widget.conductorId,
-          soatFotoPath: docsToUpload['soat'],
-          tecnomecanicaFotoPath: docsToUpload['tecnomecanica'],
-          tarjetaPropiedadFotoPath: docsToUpload['tarjeta_propiedad'],
+      // Conservar las cargas exitosas si otro documento falla.
+      final documents = [
+        (type: 'soat', label: 'SOAT', file: _soatPhoto),
+        (type: 'tecnomecanica', label: 'Tecnomecánica', file: _tecnomecanicaPhoto),
+        (type: 'tarjeta_propiedad', label: 'Tarjeta de propiedad', file: _tarjetaPropiedadPhoto),
+      ];
+      for (final document in documents) {
+        if (document.file == null) continue;
+        final result = await UserService.uploadDriverDocument(
+          userId: widget.conductorId,
+          docType: document.type,
+          filePath: document.file!.path,
         );
-        if (docsToUpload.keys.any((type) => uploads[type] == null)) {
-          throw Exception('No pudimos subir todos los documentos. Inténtalo de nuevo.');
+        if (result['success'] != true) {
+          throw Exception('${document.label}: ${result['message'] ?? 'No pudimos guardar el documento.'}');
         }
+        if (!mounted) return;
+        final url = UserService.getR2ImageUrl(result['data']?['url']?.toString());
+        setState(() {
+          switch (document.type) {
+            case 'soat':
+              _soatPhoto = null;
+              _soatPhotoUrl = url;
+            case 'tecnomecanica':
+              _tecnomecanicaPhoto = null;
+              _tecnomecanicaPhotoUrl = url;
+            case 'tarjeta_propiedad':
+              _tarjetaPropiedadPhoto = null;
+              _tarjetaPropiedadPhotoUrl = url;
+          }
+        });
       }
       
       if (mounted) {

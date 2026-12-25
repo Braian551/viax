@@ -78,7 +78,7 @@ class UserService {
       if (response.statusCode == 200) {
         return jsonDecode(response.body);
       } else {
-        // Include response body in error to help debugging
+        // Incluir el cuerpo de respuesta para facilitar la depuración
         throw Exception('Error del servidor ${response.statusCode}: ${response.body}');
       }
     } catch (e) {
@@ -279,13 +279,13 @@ class UserService {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body) as Map<String, dynamic>;
-        // If backend wraps user/location under data, flatten it for callers
+        // Si el servidor agrupa usuario y ubicación en data, facilitar el acceso a sus campos
         if (data.containsKey('data') && data['data'] is Map<String, dynamic>) {
           final inner = data['data'] as Map<String, dynamic>;
           final Map<String, dynamic> flattened = {
             'success': data['success'],
             'message': data['message'],
-            // prefer inner keys if present
+            // Preferir las claves internas cuando estén presentes
             'user': inner['user'],
             'location': inner['location'],
           };
@@ -345,7 +345,7 @@ class UserService {
     }
   }
 
-  // Session helpers using SharedPreferences (legacy keys migrated to Viax)
+  // Funciones de sesión con SharedPreferences y migración de claves antiguas a Viax
   static const String _legacyUserEmail = 'viax_user_email';
   static const String _legacyUserId = 'viax_user_id';
   static const String _legacyUserType = 'viax_user_type';
@@ -1295,23 +1295,32 @@ class UserService {
     required String filePath,
   }) async {
     try {
+      final filename = await DocumentUploadFile.filenameFor(filePath);
+      if (filename.endsWith('.pdf')) {
+        return {'success': false, 'message': 'Selecciona una imagen JPG, PNG o WEBP.'};
+      }
       final uri = Uri.parse('${AppConfig.conductorServiceUrl}/upload_vehicle_photo.php');
       final response = await authorizedRequest((authHeaders) async {
         final request = http.MultipartRequest('POST', uri)
           ..headers.addAll(authHeaders)
           ..fields['conductor_id'] = conductorId.toString();
-        request.files.add(await http.MultipartFile.fromPath('image', filePath));
+        request.files.add(await http.MultipartFile.fromPath('image', filePath, filename: filename));
         return http.Response.fromStream(await request.send());
-      });
+      }).timeout(const Duration(seconds: 60));
 
       if (response.statusCode == 200) {
         return jsonDecode(response.body) as Map<String, dynamic>;
-      } else {
-        return {'success': false, 'message': 'Error ${response.statusCode}: ${response.body}'};
       }
-    } catch (e) {
-      print('Error uploading vehicle photo: $e');
-      return {'success': false, 'message': e.toString()};
+      final message = switch (response.statusCode) {
+        401 => 'Tu sesión venció. Inicia sesión de nuevo.',
+        403 => 'No tienes permiso para guardar la foto.',
+        _ => 'No pudimos guardar la foto del vehículo. Inténtalo de nuevo.',
+      };
+      return {'success': false, 'message': message};
+    } on DocumentFileException catch (e) {
+      return {'success': false, 'message': e.message};
+    } catch (_) {
+      return {'success': false, 'message': 'No pudimos subir la foto. Revisa tu conexión e inténtalo de nuevo.'};
     }
   }
 
@@ -1523,7 +1532,7 @@ class UserService {
 
 
 
-  // Upload Driver Document
+  // Subir documento del conductor
   static Future<Map<String, dynamic>> uploadDriverDocument({
     required int userId,
     required String docType,
@@ -1542,7 +1551,7 @@ class UserService {
           'documento', filePath, filename: filename,
         ));
         return http.Response.fromStream(await request.send());
-      });
+      }).timeout(const Duration(seconds: 60));
 
       Map<String, dynamic>? body;
       try {
@@ -1565,6 +1574,7 @@ class UserService {
           'FILE_TOO_LARGE' => 'El archivo supera el tamaño permitido.',
           'UNSUPPORTED_FORMAT' => 'Usa una imagen JPG, PNG, WEBP o un PDF válido.',
           'STORAGE_UNAVAILABLE' => 'No se pudo almacenar el documento. Inténtalo de nuevo.',
+          'DOCUMENT_CONFIGURATION_REQUIRED' => 'El servicio de documentos requiere una actualización. Contacta a soporte.',
           _ => 'No pudimos guardar el documento. Inténtalo de nuevo.',
         },
       };
@@ -1664,7 +1674,7 @@ class UserService {
           if (currentSession != null) {
             final mergedSession = {
               ...currentSession,
-              // Merge all fields from updatedUser, including foto_perfil
+              // Combinar los campos de updatedUser, incluida foto_perfil
               ...updatedUser,
             };
             await saveSession(mergedSession);
@@ -1719,7 +1729,7 @@ class UserService {
       } catch (_) {}
     }
     
-    // If already a valid full URL (not legacy localhost/192.168), return it
+    // Si la URL completa es válida y no es local, devolverla
     if (finalKey.startsWith('http') && 
         !finalKey.contains('192.168.') && 
         !finalKey.contains('localhost') &&
@@ -1727,7 +1737,7 @@ class UserService {
       return finalKey;
     }
     
-    // If it's a legacy full URL, extract just the path
+    // Si es una URL antigua, extraer solo la ruta
     if (finalKey.startsWith('http')) {
       final uri = Uri.tryParse(finalKey);
       if (uri != null && uri.path.isNotEmpty) {
@@ -1745,7 +1755,7 @@ class UserService {
     // Eliminar la barra inicial si está presente
     final cleanKey = finalKey.startsWith('/') ? finalKey.substring(1) : finalKey;
     
-    // Build URL through r2_proxy.php
+    // Construir la URL mediante r2_proxy.php
     return '${AppConfig.baseUrl}/r2_proxy.php?key=${Uri.encodeComponent(cleanKey)}';
   }
 }

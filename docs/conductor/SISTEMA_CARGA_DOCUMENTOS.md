@@ -443,6 +443,13 @@ await _picker.pickImage(
 
 ---
 
+## Guardado desde el perfil
+
+Al editar documentos, la aplicación guarda los datos del vehículo cuando cambian
+y carga cada archivo por separado. Si una carga falla, muestra el documento afectado
+y conserva las cargas completadas para el siguiente intento. Los cambios requieren
+una nueva revisión antes de volver a trabajar.
+
 ## ✨ Créditos
 
 **Implementado:** 25 de Octubre, 2025
