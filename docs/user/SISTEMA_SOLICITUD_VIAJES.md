@@ -291,3 +291,5 @@ Al ampliar el panel se muestran el estado y el radio de búsqueda, el tiempo tra
 El medio de pago predeterminado es efectivo, de acuerdo con la creación actual de solicitudes. Si se proporciona un medio específico, el panel muestra su nombre.
 
 El botón para salir usa una superficie neutral con contraste sobre el mapa. El resumen de tarifa destaca el importe y agrupa servicio, pago y empresa con colores adaptados al tema. El encabezado compacto evita repetir el mismo mensaje de búsqueda.
+
+La etiqueta de tarifa y los iconos del resumen usan el azul de marca. Las etiquetas secundarias mantienen un tono más suave para distinguirlas de sus valores.

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:viax/src/theme/app_colors.dart';
 
 import '../searching_driver_state.dart';
 
@@ -274,7 +275,10 @@ class _TripSummary extends StatelessWidget {
                     Text(
                       'Tarifa estimada',
                       style: theme.textTheme.labelLarge?.copyWith(
-                        color: colors.onSurfaceVariant,
+                        color: theme.brightness == Brightness.dark
+                            ? colors.primary
+                            : AppColors.primaryDark,
+                        fontWeight: FontWeight.w600,
                         letterSpacing: 0,
                       ),
                     ),
@@ -346,11 +350,7 @@ class _TripSummary extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  Icons.apartment_outlined,
-                  size: 20,
-                  color: colors.onSurfaceVariant,
-                ),
+                Icon(Icons.apartment_outlined, size: 20, color: colors.primary),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Wrap(
@@ -360,7 +360,7 @@ class _TripSummary extends StatelessWidget {
                       Text(
                         'Empresa',
                         style: theme.textTheme.labelMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
+                          color: colors.onSurface.withValues(alpha: 0.64),
                           letterSpacing: 0,
                         ),
                       ),
@@ -404,7 +404,7 @@ class _SummaryField extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 2),
-          child: Icon(icon, size: 20, color: colors.onSurfaceVariant),
+          child: Icon(icon, size: 20, color: colors.primary),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -414,7 +414,7 @@ class _SummaryField extends StatelessWidget {
               Text(
                 label,
                 style: theme.textTheme.labelMedium?.copyWith(
-                  color: colors.onSurfaceVariant,
+                  color: colors.onSurface.withValues(alpha: 0.64),
                   letterSpacing: 0,
                 ),
               ),
