@@ -311,7 +311,10 @@ class TripRequestService {
           '$baseUrl/user/get_trip_status.php',
         ).replace(queryParameters: queryParams);
         final url = uri.toString();
-        print('🌐 [TripRequestService] GET: $url');
+        // Evitar repetir la misma URL en cada consulta de estado.
+        if (lastSignature == null || lastSignature.isEmpty) {
+          print('🌐 [TripRequestService] GET: $url');
+        }
 
         final result = await _network.getJson(
           url: uri,

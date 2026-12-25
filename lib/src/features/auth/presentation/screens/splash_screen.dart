@@ -6,6 +6,7 @@ import 'package:viax/src/routes/route_names.dart';
 import 'package:viax/src/theme/app_colors.dart';
 import 'package:viax/src/features/auth/presentation/widgets/logo_transition.dart';
 import 'package:viax/src/global/services/trip_persistence_service.dart';
+import 'package:viax/src/global/services/pending_search_recovery_service.dart';
 import 'package:viax/src/features/user/services/trip_request_service.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/global/services/trip_status_navigation_service.dart';
@@ -396,6 +397,15 @@ class _SplashScreenState extends State<SplashScreen>
       // 4. Procesar la redirección si se encontró un viaje
       if (tripToRecover != null && userRole != null) {
         final trip = Map<String, dynamic>.from(tripToRecover);
+        if (userRole == 'cliente' && sessionUserId != null &&
+            await PendingSearchRecoveryService.cancelIfAbandoned(trip, sessionUserId)) {
+          if (savedTrip != null) await TripPersistenceService().clearActiveTrip();
+          if (!mounted || !_isCurrentRoute) return;
+          final decision = await _resolveStartupRouteDecision(resolvedSession: session);
+          _navigateToStartupDecision(decision);
+          return;
+        }
+
         final recoveredTripId = int.tryParse(trip['id']?.toString() ?? '') ?? 0;
         debugPrint(
           '[TripRecovery] ts=${DateTime.now().toIso8601String()} tripId=$recoveredTripId '

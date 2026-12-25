@@ -8,6 +8,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../../../global/services/mapbox_service.dart';
+import '../../../../global/services/pending_search_recovery_service.dart';
 import '../../../../global/services/route_preview_cache.dart';
 import '../../../../global/widgets/map_retry_wrapper.dart';
 import '../../../../routes/route_names.dart';
@@ -142,6 +143,10 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
 
   void _handleControllerEvent(SearchingDriverEvent event) {
     if (!mounted) return;
+    if (event.type == 'navigate' || event.type == 'go_home' ||
+        event.type == 'cancelled_by_system') {
+      unawaited(PendingSearchRecoveryService.clear(widget.solicitudIdAsInt));
+    }
 
     // La navegación recibida durante la confirmación conserva prioridad.
     if (_cancelDialogOpen && event.type != 'error') {

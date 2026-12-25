@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:viax/src/global/services/pending_search_recovery_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -363,6 +364,10 @@ class _PickupSelectionScreenState extends State<PickupSelectionScreen>
 
       if (result['success'] == true) {
         final solicitudId = result['solicitud_id'];
+        await PendingSearchRecoveryService.mark(
+          int.tryParse(solicitudId?.toString() ?? '') ?? 0, userId,
+        );
+        if (!mounted) return;
 
         // Navegar a pantalla de búsqueda de conductor
         Navigator.pushReplacement(

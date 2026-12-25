@@ -13,6 +13,7 @@ import 'package:viax/src/global/widgets/draggable_nav_bar.dart';
 import 'package:viax/src/features/user/presentation/widgets/location_input.dart';
 import 'package:viax/src/global/services/mapbox_service.dart';
 import 'package:viax/src/global/services/active_trip_navigation_service.dart';
+import 'package:viax/src/global/services/pending_search_recovery_service.dart';
 import 'package:viax/src/routes/route_names.dart';
 import 'package:viax/src/features/user/presentation/screens/user_profile_screen.dart';
 import 'package:viax/src/features/user/presentation/screens/trip_history_screen.dart';
@@ -309,7 +310,7 @@ class _HomeUserScreenState extends State<HomeUserScreen>
         return;
       }
 
-      final hasRemoteActive = await _hasRemoteActiveTrip();
+      final hasRemoteActive = await _hasRemoteActiveTrip(cancelAbandonedSearch: true);
       if (!mounted || _userId == null || !hasRemoteActive) {
         return;
       }
@@ -347,8 +348,9 @@ class _HomeUserScreenState extends State<HomeUserScreen>
     }
   }
 
-  Future<bool> _hasRemoteActiveTrip() async {
-    if (_userId == null) return false;
+  Future<bool> _hasRemoteActiveTrip({bool cancelAbandonedSearch = false}) async {
+    final userId = _userId;
+    if (userId == null) return false;
     try {
       final result = await TripRequestService.checkActiveTrip(
         userId: _userId!,
@@ -356,7 +358,14 @@ class _HomeUserScreenState extends State<HomeUserScreen>
       );
 
       if (result['success'] == true) {
-        return result['has_active'] == true || result['trip'] != null;
+        final trip = result['trip'];
+        if (cancelAbandonedSearch && trip is Map &&
+            await PendingSearchRecoveryService.cancelIfAbandoned(
+              Map<String, dynamic>.from(trip), userId,
+            )) {
+          return false;
+        }
+        return result['has_active'] == true || trip != null;
       }
     } catch (_) {}
     return false;
