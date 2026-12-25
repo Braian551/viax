@@ -279,3 +279,7 @@ Si tienes problemas o preguntas sobre la implementación, revisa:
 ## Presentación de listas
 
 La lista de favoritos del selector de destino utiliza una superficie Material propia para mostrar la respuesta visual al seleccionar un lugar.
+
+## Icono del vehículo durante la búsqueda
+
+El indicador de búsqueda muestra el icono correspondiente al tipo de vehículo seleccionado, incluidos carro, moto, mototaxi y taxi. Si el tipo es desconocido, muestra un icono genérico.

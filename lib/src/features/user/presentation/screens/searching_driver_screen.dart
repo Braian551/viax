@@ -333,7 +333,11 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen> {
   }
 
   String _vehicleLabel() {
-    switch (widget.tipoVehiculo.toLowerCase().trim()) {
+    final normalized = widget.tipoVehiculo.toLowerCase().trim().replaceAll(
+      RegExp(r'[\s_-]+'),
+      '',
+    );
+    switch (normalized) {
       case 'moto':
         return 'Moto';
       case 'mototaxi':
@@ -342,9 +346,25 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen> {
         return 'Taxi';
       case 'carro':
       case 'auto':
+      case 'sedan':
         return 'Carro';
       default:
         return widget.tipoVehiculo;
+    }
+  }
+
+  IconData _vehicleIcon() {
+    switch (_vehicleLabel()) {
+      case 'Moto':
+        return Icons.two_wheeler_rounded;
+      case 'Mototaxi':
+        return Icons.electric_rickshaw_rounded;
+      case 'Taxi':
+        return Icons.local_taxi_rounded;
+      case 'Carro':
+        return Icons.directions_car_rounded;
+      default:
+        return Icons.directions_rounded;
     }
   }
 
@@ -1027,7 +1047,7 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen> {
                                   ),
                                 ),
                                 _HeaderChip(
-                                  icon: Icons.two_wheeler_rounded,
+                                  icon: _vehicleIcon(),
                                   label:
                                       '${_vehicleLabel()} · ${state.searchMode == 'azar' ? 'Al azar' : 'Empresa'}',
                                 ),
