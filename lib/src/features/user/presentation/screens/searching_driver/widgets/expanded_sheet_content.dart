@@ -28,6 +28,7 @@ class ExpandedSheetContent extends StatelessWidget {
   final String vehicleLabel;
   final String? priceLabel;
   final String paymentLabel;
+  final VoidCallback? onAuthorizeExtension;
   final VoidCallback onCancel;
   final VoidCallback? onFareSelected;
   final VoidCallback? onReviewServices;
@@ -39,6 +40,7 @@ class ExpandedSheetContent extends StatelessWidget {
     required this.destinationLabel,
     required this.vehicleLabel,
     required this.paymentLabel,
+    this.onAuthorizeExtension,
     required this.onCancel,
     this.priceLabel,
     this.onFareSelected,
@@ -79,6 +81,16 @@ class ExpandedSheetContent extends StatelessWidget {
             child: FilledButton(
               onPressed: onFareSelected,
               child: const Text('Confirmar servicio'),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        if (state.experience?.authorizationRequired == true && onAuthorizeExtension != null) ...[
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: onAuthorizeExtension,
+              child: const Text('Continuar buscando'),
             ),
           ),
           const SizedBox(height: 8),

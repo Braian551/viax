@@ -177,6 +177,16 @@ class TripRequestService {
     }
   }
 
+  static Future<bool> authorizeSearchExtension(int id) async {
+    final result = await _network.postJson(
+      url: Uri.parse('$baseUrl/user/authorize_search_extension.php'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'solicitud_id': id}),
+      timeout: AppConfig.connectionTimeout,
+    );
+    return result.success && result.json?['success'] == true;
+  }
+
   /// Actualizar el radio de búsqueda activo de una solicitud.
   static Future<Map<String, dynamic>> updateTripSearchRadius({
     required int solicitudId,

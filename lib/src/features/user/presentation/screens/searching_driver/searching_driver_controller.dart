@@ -133,6 +133,13 @@ class SearchingDriverController extends ChangeNotifier {
     unawaited(_pollTripStatus());
   }
 
+  Future<void> authorizeSearchExtension() async {
+    final ok = await TripRequestService.authorizeSearchExtension(solicitudId);
+    if (_disposed || _tripClosed) return;
+    if (!ok) _emit(SearchingDriverEvent.error('No se pudo autorizar la extensión.'));
+    await _pollTripStatus();
+  }
+
   void setFlowState(SearchFlowState flowState) {
     if (_state.flowState == flowState) return;
 

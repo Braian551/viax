@@ -1069,6 +1069,7 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                   vehicleLabel: _vehicleLabel(),
                   priceLabel: widget.estimatedPriceLabel,
                   paymentLabel: widget.paymentLabel,
+                  onAuthorizeExtension: _controller.authorizeSearchExtension,
                   onCancel: _showCancelDialog,
                   onFareSelected: _handleFareSelected,
                   onReviewServices: () {

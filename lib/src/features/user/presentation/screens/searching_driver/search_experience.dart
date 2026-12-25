@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 /// Resumen agregado de la búsqueda confirmado por el servidor.
 @immutable
 class SearchExperience {
+  final bool authorizationRequired;
   final int version;
   final int round;
   final String phase;
@@ -17,6 +18,7 @@ class SearchExperience {
   final int expiresAt;
 
   const SearchExperience({
+    this.authorizationRequired = false,
     required this.version,
     required this.round,
     required this.phase,
@@ -41,6 +43,7 @@ class SearchExperience {
     final end = integer(value['expires_at']);
     if (version == null || start == null || end == null) return null;
     return SearchExperience(
+      authorizationRequired: value['authorization_required'] == true,
       version: version,
       round: integer(value['round']) ?? 0,
       phase: value['phase']?.toString() ?? 'searching',
