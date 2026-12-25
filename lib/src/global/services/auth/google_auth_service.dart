@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:viax/src/core/config/app_config.dart';
 import 'package:viax/src/core/network/network_request_executor.dart';
@@ -65,11 +66,37 @@ class GoogleAuthService {
   static Future<Map<String, dynamic>?> credentialForLinking() async {
     final signIn = await _getGoogleSignIn();
     await signIn.signOut();
-    final account = await signIn.signIn();
+    final account = await _requestAccount(signIn);
     if (account == null) return null;
     final token = (await account.authentication).idToken;
     if (token == null || token.isEmpty) return null;
     return {'id_token': token};
+  }
+
+  /// Reconoce la cancelación o el rechazo explícito del consentimiento.
+  static bool isSignInCancellation(PlatformException error) {
+    final code = error.code.trim().toLowerCase();
+    if (const {
+      'sign_in_canceled',
+      'sign_in_cancelled',
+      'access_denied',
+    }.contains(code)) {
+      return true;
+    }
+    if (code != 'sign_in_failed') return false;
+    final details = error.details;
+    return (details is String && details.trim().toLowerCase() == 'access_denied') ||
+        error.message?.trim().toLowerCase() == 'access_denied';
+  }
+
+  // El SDK puede informar una cancelación como excepción en iOS.
+  static Future<GoogleSignInAccount?> _requestAccount(GoogleSignIn signIn) async {
+    try {
+      return await signIn.signIn();
+    } on PlatformException catch (error) {
+      if (isSignInCancellation(error)) return null;
+      rethrow;
+    }
   }
 
   /// Inicia sesión con Google usando el SDK nativo
@@ -85,7 +112,7 @@ class GoogleAuthService {
       await googleSignIn.signOut();
 
       // Iniciar flujo de Google Sign-In
-      final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
+      final GoogleSignInAccount? googleUser = await _requestAccount(googleSignIn);
 
       if (googleUser == null) {
         // Usuario canceló el login
@@ -122,10 +149,20 @@ class GoogleAuthService {
       }
 
       return result;
+    } on PlatformException catch (error) {
+      debugPrint('Error de Google Sign-In: ${error.code}');
+      return {
+        'success': false,
+        'message': 'No pudimos iniciar sesión con Google. Inténtalo nuevamente.',
+      };
     } catch (e) {
-      debugPrint('Error en Google Sign-In: $e');
+      debugPrint('Error en Google Sign-In: ${e.runtimeType}');
       final networkError = AppNetworkException.fromError(e);
-      return {'success': false, 'message': networkError.userMessage};
+      final message = networkError.type == AppNetworkErrorType.business ||
+              networkError.type == AppNetworkErrorType.unknown
+          ? 'No pudimos iniciar sesión con Google. Inténtalo nuevamente.'
+          : networkError.userMessage;
+      return {'success': false, 'message': message};
     }
   }
 
