@@ -136,16 +136,14 @@ class TripTrackingService {
 
   // Configuración
   static const Duration _trackingInterval = Duration(seconds: 2);
-  static const Duration _batchSyncInterval = Duration(seconds: 4);
   static const double _minDistanceToRegisterMeters = 5.0;
   static const double _minMovementMetersToSend = 5.0;
   static const double _minHeadingChangeToSend = 10.0;
   static const double _minSpeedDeltaToSend = 4.0;
-  static const Duration _maxSendInterval = Duration(seconds: 3);
+  static const Duration _maxSendInterval = Duration(seconds: 10);
   static const double _maxAcceptedAccuracyMeters = 80.0;
   static const double _maxPlausibleSpeedKmh = 140.0;
   static const double _maxJumpMetersWithoutDelta = 120.0;
-  static const int _maxBatchSize = 20;
 
   // Estado del tracking
   bool _isTracking = false;
@@ -162,13 +160,12 @@ class TripTrackingService {
   // Stream de posición
   StreamSubscription<Position>? _positionSubscription;
   Timer? _syncTimer;
-  DateTime _lastBatchSync = DateTime.fromMillisecondsSinceEpoch(0);
-  bool _isSyncingBatch = false;
-  bool _syncBlockedByPricingConfig = false;
-  DateTime? _lastSentAt;
-  Position? _lastSentPosition;
-  double _lastSentSpeedKmh = 0.0;
-  double _lastSentHeading = 0.0;
+  Future<void>? _syncInFlight;
+  bool _syncBlocked = false;
+  bool _isFinalizing = false;
+  DateTime? _nextRequestAt;
+  int _consecutiveFailures = 0;
+  TrackingPoint? _lastQueuedPoint;
 
   // Cola de puntos pendientes (para modo offline)
   final List<TrackingPoint> _pendingPoints = [];
@@ -208,13 +205,12 @@ class TripTrackingService {
       _startTime = startTime ?? DateTime.now();
       _ultimaPosicion = null;
       _pendingPoints.clear(); // Limpiar cola
-      _lastBatchSync = DateTime.now();
-      _isSyncingBatch = false;
-      _syncBlockedByPricingConfig = false;
-      _lastSentAt = null;
-      _lastSentPosition = null;
-      _lastSentSpeedKmh = 0.0;
-      _lastSentHeading = 0.0;
+      _syncInFlight = null;
+      _syncBlocked = false;
+      _isFinalizing = false;
+      _nextRequestAt = null;
+      _consecutiveFailures = 0;
+      _lastQueuedPoint = null;
       _isTracking = true;
 
       debugPrint('🚀 [Tracking] Iniciando tracking para viaje $solicitudId');
@@ -259,7 +255,7 @@ class TripTrackingService {
 
   /// Sincronización periódica - envía posición actual aunque no haya movimiento
   Future<void> _periodicSync() async {
-    if (!_isTracking || _solicitudId == null) return;
+    if (!_isTracking || _isFinalizing || _solicitudId == null) return;
 
     // Registrar punto actual para mantener tiempo actualizado.
     // El filtro decide si se envía (máximo 10s entre envíos).
@@ -268,16 +264,7 @@ class TripTrackingService {
       _notifyUpdate(_ultimaPosicion!);
     }
 
-    if (_syncBlockedByPricingConfig) {
-      // Seguimos emitiendo estado local para UI, pero sin insistir en backend.
-      return;
-    }
-
-    final shouldFlush =
-        _pendingPoints.length >= _maxBatchSize ||
-        DateTime.now().difference(_lastBatchSync) >= _batchSyncInterval;
-
-    if (shouldFlush) {
+    if (!_syncBlocked) {
       await _syncPendingPoints();
     }
   }
@@ -290,7 +277,7 @@ class TripTrackingService {
 
     _isTracking = false;
 
-    _positionSubscription?.cancel();
+    await _positionSubscription?.cancel();
     _positionSubscription = null;
     _syncTimer?.cancel();
     _syncTimer = null;
@@ -314,14 +301,22 @@ class TripTrackingService {
 
     try {
       debugPrint('📊 [Tracking] Finalizando tracking y calculando precio');
+      // Detener productores antes de vaciar la cola evita envíos simultáneos al cerrar.
+      _isFinalizing = true;
+      _syncTimer?.cancel();
+      _syncTimer = null;
+      await _positionSubscription?.cancel();
+      _positionSubscription = null;
 
       // Registrar último punto
       if (_ultimaPosicion != null) {
         await _registrarPunto(_ultimaPosicion!, evento: 'fin', forceSync: true);
       }
 
-      // Asegurar flush final antes del cálculo de tarifa
-      await _syncPendingPoints();
+      // Intentar sincronizar sin ignorar una cuota agotada.
+      final inFlight = _syncInFlight;
+      if (inFlight != null) await inFlight;
+      await _syncPendingPoints(finishing: true);
 
       // Usar tiempo real del conductor si se proporciona, sino el del tracking
       final tiempoFinalSeg = tiempoRealSegundos ?? tiempoSegundos;
@@ -414,7 +409,7 @@ class TripTrackingService {
   // =========================================================================
 
   void _onPositionUpdate(Position position) async {
-    if (!_isTracking) return;
+    if (!_isTracking || _isFinalizing) return;
 
     // IMPORTANTE:
     // Si la precisión es mala, no acumulamos distancia para evitar saltos GPS.
@@ -487,7 +482,7 @@ class TripTrackingService {
     bool forceSync = false,
   }) async {
     if (_solicitudId == null || _conductorId == null) return;
-    if (_syncBlockedByPricingConfig) return;
+    if (_syncBlocked) return;
 
     final punto = TrackingPoint(
       latitud: position.latitude,
@@ -511,54 +506,26 @@ class TripTrackingService {
       return;
     }
 
-    final sent = await _enviarPunto(punto);
-    if (!sent) {
-      _pendingPoints.add(punto);
-      return;
-    }
-
-    _markPointAsSent(position, punto);
+    _pendingPoints.add(punto);
+    _lastQueuedPoint = punto;
+    await _syncPendingPoints();
   }
 
   bool _shouldSendUpdate(Position position, TrackingPoint punto, bool force) {
     if (force) return true;
+    final previous = _lastQueuedPoint;
+    if (previous == null) return true;
 
-    final now = DateTime.now();
-    if (_lastSentAt == null || _lastSentPosition == null) {
-      return true;
-    }
-
-    final elapsed = now.difference(_lastSentAt!);
-    if (elapsed >= _maxSendInterval) {
-      return true;
-    }
-
-    final minInterval = _resolveAdaptiveInterval(punto.velocidad);
+    final elapsed = punto.timestamp.difference(previous.timestamp);
+    if (elapsed >= _maxSendInterval) return true;
+    if (elapsed < _resolveAdaptiveInterval(punto.velocidad)) return false;
 
     final distance = Geolocator.distanceBetween(
-      _lastSentPosition!.latitude,
-      _lastSentPosition!.longitude,
-      position.latitude,
-      position.longitude,
+      previous.latitud, previous.longitud, position.latitude, position.longitude,
     );
-
-    final headingDelta = _headingDeltaDeg(_lastSentHeading, punto.bearing);
-    final speedDelta = (punto.velocidad - _lastSentSpeedKmh).abs();
-
-    final significantChange =
-        distance >= _minMovementMetersToSend ||
-        headingDelta >= _minHeadingChangeToSend ||
-        speedDelta >= _minSpeedDeltaToSend;
-
-    if (significantChange) {
-      return true;
-    }
-
-    if (elapsed < minInterval) {
-      return false;
-    }
-
-    return true;
+    return distance >= _minMovementMetersToSend ||
+        _headingDeltaDeg(previous.bearing, punto.bearing) >= _minHeadingChangeToSend ||
+        (punto.velocidad - previous.velocidad).abs() >= _minSpeedDeltaToSend;
   }
 
   Duration _resolveAdaptiveInterval(double speedKmh) {
@@ -572,13 +539,6 @@ class TripTrackingService {
     return delta.abs();
   }
 
-  void _markPointAsSent(Position position, TrackingPoint punto) {
-    _lastSentAt = DateTime.now();
-    _lastSentPosition = position;
-    _lastSentSpeedKmh = punto.velocidad;
-    _lastSentHeading = punto.bearing;
-    _lastBatchSync = _lastSentAt!;
-  }
 
   Future<bool> _enviarPunto(TrackingPoint punto) async {
     if (_solicitudId == null || _conductorId == null) return false;
@@ -630,44 +590,70 @@ class TripTrackingService {
               serverDistance.toDouble() > _distanciaAcumuladaKm) {
             _distanciaAcumuladaKm = serverDistance.toDouble();
           }
-          debugPrint(
-            '✅ [Tracking] Punto registrado. Precio actual: \$$nuevoPrecio',
-          );
+          _consecutiveFailures = 0;
+          _nextRequestAt = DateTime.now().add(const Duration(seconds: 1));
           return true;
         } else {
-          debugPrint('⚠️ [Tracking] Respuesta sin éxito: ${data['message']}');
+          _scheduleRetry();
+          debugPrint('⚠️ [Tracking] El servidor no confirmó el punto.');
         }
       } else {
-        debugPrint(
-          '❌ [Tracking] HTTP ${response.statusCode}: ${response.body}',
-        );
+        final message = _extractBackendMessage(response.body);
+        if (response.statusCode == 429) {
+          _scheduleRetry(int.tryParse(response.headers['retry-after'] ?? '') ?? 60);
+        } else if (response.statusCode >= 500) {
+          _scheduleRetry();
+        } else if (_isMissingPricingConfigError(response.statusCode, message)) {
+          _handleMissingPricingConfig(message);
+        } else if (response.statusCode >= 400) {
+          _syncBlocked = true;
+          onError?.call('No se pudo sincronizar el viaje. Revisa tu sesión o intenta nuevamente.');
+        } else {
+          _scheduleRetry();
+        }
+        debugPrint('⚠️ [Tracking] Punto rechazado: HTTP ${response.statusCode}');
       }
 
       return false;
     } catch (e) {
-      debugPrint('⚠️ [Tracking] Error enviando punto: $e');
+      _scheduleRetry();
+      debugPrint('⚠️ [Tracking] Error enviando punto: ${e.runtimeType}');
       return false;
     }
   }
 
-  Future<void> _syncPendingPoints() async {
-    if (_pendingPoints.isEmpty || _isSyncingBatch) return;
-    if (_solicitudId == null || _conductorId == null) return;
+  void _scheduleRetry([int? retryAfter]) {
+    _consecutiveFailures = (_consecutiveFailures + 1).clamp(1, 6).toInt();
+    final backoff = 1 << _consecutiveFailures;
+    final seconds = (retryAfter ?? backoff).clamp(backoff, 300).toInt();
+    _nextRequestAt = DateTime.now().add(Duration(seconds: seconds));
+  }
 
-    _isSyncingBatch = true;
-    try {
-      while (_pendingPoints.isNotEmpty) {
-        final next = _pendingPoints.first;
-        final enviado = await _enviarPunto(next);
-        if (!enviado) {
-          break;
-        }
+  Future<void> _syncPendingPoints({bool finishing = false}) {
+    final running = _syncInFlight;
+    if (running != null) return running;
+    if (_pendingPoints.isEmpty || _syncBlocked || _solicitudId == null || _conductorId == null) {
+      return Future<void>.value();
+    }
+    final operation = _drainPendingPoints(finishing: finishing);
+    _syncInFlight = operation;
+    return operation.whenComplete(() {
+      if (identical(_syncInFlight, operation)) _syncInFlight = null;
+    });
+  }
 
-        _pendingPoints.removeAt(0);
-        _lastBatchSync = DateTime.now();
+  Future<void> _drainPendingPoints({required bool finishing}) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (_pendingPoints.isNotEmpty && !_syncBlocked) {
+      final next = _nextRequestAt;
+      if (next != null && DateTime.now().isBefore(next)) {
+        if (!finishing || next.isAfter(deadline)) return;
+        await Future<void>.delayed(next.difference(DateTime.now()));
       }
-    } finally {
-      _isSyncingBatch = false;
+      if (_solicitudId == null || _conductorId == null) return;
+      if (!await _enviarPunto(_pendingPoints.first)) return;
+      _pendingPoints.removeAt(0);
+      if (!finishing || DateTime.now().isAfter(deadline)) return;
     }
   }
 
@@ -695,9 +681,9 @@ class TripTrackingService {
   }
 
   void _handleMissingPricingConfig(String? backendMessage) {
-    if (_syncBlockedByPricingConfig) return;
+    if (_syncBlocked) return;
 
-    _syncBlockedByPricingConfig = true;
+    _syncBlocked = true;
     _pendingPoints.clear();
 
     final message =

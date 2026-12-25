@@ -345,3 +345,11 @@ Si aún no hay ruta, la distancia en línea recta se identifica como aproximada.
 La vista general muestra el recorrido hasta la recogida o el destino y reserva
 espacio para la tarjeta inferior. Al abrirla se pausa el seguimiento de la
 cámara. El botón de centrar vuelve a seguir al conductor.
+
+### Finalización y seguimiento
+
+El seguimiento serializa los envíos GPS y reduce los puntos estacionarios.
+Ante una respuesta 429 respeta `Retry-After` y reintenta con espera progresiva.
+Al finalizar se detienen los productores de puntos y se intenta sincronizar
+la cola antes del cierre. La duración de cierre se envía en segundos y la
+pantalla espera la confirmación del estado y la liquidación del servidor.

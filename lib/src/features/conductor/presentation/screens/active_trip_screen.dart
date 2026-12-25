@@ -510,7 +510,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         });
         _stopPendingFinishRetry();
         _showStatus(
-          'Finalización sincronizada. Confirmando estado...',
+          'Consultando la confirmación del viaje...',
           AppColors.success,
         );
         unawaited(_checkTripStatus());
@@ -1079,7 +1079,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     // Este es el tiempo REAL que el conductor usó para el viaje
     final tiempoRealSeg = _tripStartTime != null
         ? DateTime.now().difference(_tripStartTime!).inSeconds
-        : 0;
+        : _controller.tiempoTranscurridoSeg;
 
     debugPrint(
       '⏱️ [Conductor] Tiempo real cronómetro: ${tiempoRealSeg}s (${(tiempoRealSeg / 60).toStringAsFixed(2)} min)',
@@ -1112,6 +1112,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         'trip_state': 'completed',
         'distancia_recorrida': distanciaKm,
         'tiempo_transcurrido': duracionMin,
+        'tiempo_final_seg': tiempoRealSeg,
       };
 
       final finalizeResult = await TripCommandExecutor.instance
@@ -1143,8 +1144,8 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
 
         _showStatus(
           finalizeResult.pending
-              ? 'Sin conexión estable. Se reintentará automáticamente al reconectar.'
-              : 'Error al confirmar finalización. Intenta nuevamente.',
+              ? 'El cierre quedó pendiente. Se reintentará automáticamente.'
+              : finalizeResult.message,
           AppColors.warning,
         );
         return;

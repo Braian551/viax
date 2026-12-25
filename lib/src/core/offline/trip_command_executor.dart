@@ -32,6 +32,8 @@ class TripCommandExecutor {
   static const int _maxRetries = 10;
 
   bool _flushInProgress = false;
+  final Map<int, Future<TripCommandExecutionResult>> _inFlight = {};
+  final Map<int, DateTime> _retryNotBefore = {};
 
   Future<TripCommandExecutionResult> enqueueAndTryNow({
     required int tripId,
@@ -54,6 +56,13 @@ class TripCommandExecutor {
       );
     }
 
+    if (!_isDueForRetry(command)) {
+      return const TripCommandExecutionResult(
+        success: false,
+        pending: true,
+        message: 'El cambio sigue pendiente de sincronización.',
+      );
+    }
     final result = await _tryExecuteCommand(command);
 
     _log(
@@ -103,7 +112,18 @@ class TripCommandExecutor {
     }
   }
 
-  Future<TripCommandExecutionResult> _tryExecuteCommand(TripCommand command) async {
+  Future<TripCommandExecutionResult> _tryExecuteCommand(TripCommand command) {
+    final id = command.id!;
+    final existing = _inFlight[id];
+    if (existing != null) return existing;
+    final operation = _executeCommand(command);
+    _inFlight[id] = operation;
+    return operation.whenComplete(() {
+      if (identical(_inFlight[id], operation)) _inFlight.remove(id);
+    });
+  }
+
+  Future<TripCommandExecutionResult> _executeCommand(TripCommand command) async {
     final startedAt = DateTime.now();
 
     try {
@@ -118,6 +138,7 @@ class TripCommandExecutor {
       );
 
       if (ok) {
+        _retryNotBefore.remove(command.id);
         await TripCommandQueue.instance.removeById(command.id!);
 
         _log(
@@ -140,6 +161,18 @@ class TripCommandExecutor {
       final serverMessage = parsed?['message']?.toString() ?? '';
       final invalidTransition = response.statusCode == 400 &&
           serverMessage.startsWith('Transición de estado inválida:');
+      if (command.commandType == 'finish_trip' && invalidTransition) {
+        final completed = await _confirmCompletedStateFromServer(command.tripId);
+        _retryNotBefore.remove(command.id);
+        await TripCommandQueue.instance.removeById(command.id!);
+        return TripCommandExecutionResult(
+          success: completed,
+          pending: false,
+          message: completed
+              ? 'El viaje ya estaba finalizado.'
+              : 'El estado del viaje cambió. Actualiza el viaje antes de continuar.',
+        );
+      }
       if (command.commandType == 'driver_arrived' &&
           (response.statusCode == 401 || response.statusCode == 403 ||
               invalidTransition)) {
@@ -161,6 +194,11 @@ class TripCommandExecutor {
         );
       }
 
+      if (response.statusCode == 429) {
+        final seconds = (int.tryParse(response.headers['retry-after'] ?? '') ?? 60)
+            .clamp(1, 300).toInt();
+        _retryNotBefore[command.id!] = DateTime.now().add(Duration(seconds: seconds));
+      }
       final nextRetry = command.retryCount + 1;
       await _onAttemptFailed(command: command, nextRetry: nextRetry);
 
@@ -216,6 +254,7 @@ class TripCommandExecutor {
     required int nextRetry,
   }) async {
     if (nextRetry >= _maxRetries) {
+      _retryNotBefore.remove(command.id);
       await TripCommandQueue.instance.removeById(command.id!);
       return;
     }
@@ -228,6 +267,8 @@ class TripCommandExecutor {
   }
 
   bool _isDueForRetry(TripCommand command) {
+    final notBefore = _retryNotBefore[command.id];
+    if (notBefore != null && DateTime.now().isBefore(notBefore)) return false;
     if (command.retryCount <= 0 || command.lastAttemptAt == null) {
       return true;
     }
@@ -292,7 +333,8 @@ class TripCommandExecutor {
       return true;
     }
 
-    final stateRaw = (payload['trip_state'] ?? payload['estado'] ?? payload['status'])
+    final stateRaw = (payload['trip_state'] ?? payload['nuevo_estado'] ??
+            payload['estado'] ?? payload['status'])
         ?.toString()
         .toLowerCase();
 
