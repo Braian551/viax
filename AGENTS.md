@@ -3,7 +3,7 @@
 ## Git
 
 - Publica los cambios móviles y las reglas del repositorio principal en `origin/main`, la rama de producción del móvil. Para el backend publica únicamente en `origin/mac` de su repositorio independiente.
-- En macOS, todos los cambios de móvil y de las reglas del repositorio principal se realizan exclusivamente en `main`. Está prohibido crear o usar ramas de trabajo para móvil. Si la carpeta actual está en otra rama o contiene cambios ajenos, usa un árbol de trabajo sobre `main` existente y conserva la carpeta actual.
+- Trabaja únicamente en el repositorio original de VIAX, ubicado en `/Users/braian/Flutter/viax` en macOS. Está estrictamente prohibido clonar, copiar o duplicar el proyecto o crear árboles de trabajo de Git, incluso temporalmente o en `/tmp`. Esto incluye los repositorios independientes dentro de la raíz. Si la rama actual tiene cambios ajenos, consérvalos y usa un índice temporal de Git basado en la rama de destino para publicar solo los cambios propios sin duplicar el proyecto ni cambiar la rama activa.
 - Al terminar cada cambio solicitado, crea un commit con los archivos propios y súbelo a la rama correspondiente, salvo que el usuario indique lo contrario.
 - Revisa el estado y las referencias remotas antes de subir. Conserva los cambios ajenos y evita los pushes forzados.
 - Para `backend/`, usa exclusivamente la rama existente `mac` de su repositorio independiente. Está prohibido crear o usar otras ramas de trabajo para backend.

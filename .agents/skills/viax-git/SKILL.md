@@ -24,8 +24,8 @@ En el reporte final, identifica cada publicación con estos datos:
 
 ## Integración
 
-1. Usa exclusivamente `main` para móvil y `mac` para backend. Si la carpeta actual tiene cambios ajenos o está en otra rama, utiliza un árbol de trabajo sobre la rama existente. No crees ramas ni fuerces el cambio de rama de una carpeta activa.
-2. Actualiza referencias con `git fetch` y revisa las diferencias antes de integrar. Si el árbol tiene cambios ajenos, usa un árbol de trabajo separado sobre la rama existente cuando sea necesario.
+1. Usa únicamente el repositorio original de VIAX. Está prohibido crear clones, copias del proyecto o árboles de trabajo de Git, incluso temporales. Publica en `main` para móvil y reglas y en `mac` para backend.
+2. Actualiza referencias con `git fetch`. Si la rama activa contiene cambios ajenos, usa un índice temporal basado en la rama de destino y crea el commit con los archivos propios sin cambiar la rama activa. Conserva el índice y los archivos existentes.
 3. Revisa los contratos entre componentes antes de integrar cambios relacionados. Resuelve conflictos revisando ambos lados.
 4. Elimina ramas redundantes únicamente después de comprobar que sus commits están integrados y que ningún árbol de trabajo las utiliza. Conserva ramas sin integrar y las usadas por árboles de trabajo activos. Al cerrar cada tarea, compara las ramas locales y remotas con `main` o `mac` según el repositorio y aplica la limpieza autorizada en [AGENTS.md](../../../AGENTS.md). Antes de borrar una rama remota, confirma que su referencia sigue integrada y sin trabajo activo.
 
