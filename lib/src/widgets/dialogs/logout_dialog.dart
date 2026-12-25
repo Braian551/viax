@@ -36,10 +36,10 @@ class LogoutDialog extends StatelessWidget {
         clipBehavior: Clip.none,
         alignment: Alignment.topCenter,
         children: [
-          // Main Container
+          // Contenedor principal
           Container(
             padding: const EdgeInsets.only(
-              top: 50, // Space for the icon
+              top: 50, // Espacio para el icono
               bottom: 24,
               left: 24,
               right: 24,
@@ -62,7 +62,7 @@ class LogoutDialog extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Title
+                // Título
                 Text(
                   title,
                   style: TextStyle(
@@ -75,7 +75,7 @@ class LogoutDialog extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 
-                // Message
+                // Mensaje
                 Text(
                   message,
                   style: TextStyle(
@@ -87,10 +87,10 @@ class LogoutDialog extends StatelessWidget {
                 ),
                 const SizedBox(height: 32),
                 
-                // Buttons
+                // Botones
                 Row(
                   children: [
-                    // Cancel Button
+                    // Botón para cancelar
                     Expanded(
                       child: TextButton(
                         onPressed: () => Navigator.of(context).pop(false),
@@ -114,44 +114,26 @@ class LogoutDialog extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    // Logout Button
+                    // Botón para cerrar sesión
                     Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
-                          gradient: LinearGradient(
-                            colors: [
-                              AppColors.primary,
-                              AppColors.primaryDark,
-                            ],
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
+                      child: ElevatedButton(
+                        onPressed: onConfirm,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: Colors.white,
+                          surfaceTintColor: Colors.transparent,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shadowColor: AppColors.primary.withValues(alpha: 0.3),
+                          elevation: 4,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppColors.primary.withValues(alpha: 0.3),
-                              blurRadius: 12,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
                         ),
-                        child: ElevatedButton(
-                          onPressed: onConfirm,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.transparent,
-                            foregroundColor: Colors.white,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shadowColor: Colors.transparent,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          child: const Text(
-                            'Sí, cerrar',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                            ),
+                        child: const Text(
+                          'Sí, cerrar',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15,
                           ),
                         ),
                       ),
@@ -162,9 +144,9 @@ class LogoutDialog extends StatelessWidget {
             ),
           ),
 
-          // Floating Icon
+          // Icono flotante
           Positioned(
-            top: -20, // Half sticking out
+            top: -20, // Sobresale la mitad del icono
             child: Container(
               width: 56,
               height: 56,

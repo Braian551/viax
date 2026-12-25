@@ -17,6 +17,7 @@
 - Protege cambios existentes, incluidos archivos sin seguimiento. Modifica solo archivos relacionados con la tarea.
 - No expongas secretos, credenciales ni contenido de archivos de entorno reales.
 - No despliegues ni modifiques producción sin autorización explícita.
+- No se permiten degradados en las interfaces de la app. Usa colores sólidos del tema o de la marca para botones, fondos, iconos y demás componentes.
 - Documenta cambios con impacto observable en la documentación del módulo. Escribe comentarios y documentación en español. Al modificar código, traduce los comentarios en inglés del archivo afectado.
 - Usa comprobaciones ligeras y reporta únicamente acciones y resultados reales. Elimina solo los temporales creados por la tarea.
 
