@@ -396,6 +396,8 @@ class _PickerColors {
       dark ? AppColors.darkTextPrimary : AppColors.lightTextPrimary;
   static Color secondary(bool dark) =>
       dark ? AppColors.darkTextSecondary : const Color(0xFF595959);
+  static Color selectedCard(bool dark) =>
+      dark ? AppColors.darkCard : const Color(0xFFEAF5FF);
   static Color pressed(bool dark) =>
       dark ? AppColors.darkCard : AppColors.lightDivider;
   static Color available(bool dark) =>
@@ -420,14 +422,16 @@ class _OptionCard extends StatelessWidget {
     return Semantics(
       selected: isSelected,
       child: Material(
-        color: _PickerColors.card(isDark),
+        color: isSelected
+            ? _PickerColors.selectedCard(isDark)
+            : _PickerColors.card(isDark),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(
             color: isSelected
                 ? AppColors.primary
                 : _PickerColors.border(isDark),
-            width: isSelected ? 2 : 1,
+            width: isSelected ? 1.5 : 1,
           ),
         ),
         clipBehavior: Clip.antiAlias,
@@ -497,18 +501,20 @@ class _RandomCompanyItem extends StatelessWidget {
                     fontSize: 13,
                   ),
                 ),
+                if (isSelected) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Seleccionada',
+                    style: TextStyle(
+                      color: _PickerColors.text(isDark),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
-          if (isSelected)
-            const Padding(
-              padding: EdgeInsets.only(left: 6),
-              child: Icon(
-                Icons.check_circle_rounded,
-                color: AppColors.primary,
-                size: 22,
-              ),
-            ),
           IconButton(
             tooltip: 'Información sobre Al azar',
             onPressed: onInfoTap,
@@ -593,12 +599,25 @@ class _CompanyItem extends StatelessWidget {
                   children: [
                     Text(
                       company.nombre,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: _PickerColors.text(isDark),
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                    if (isSelected) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        'Seleccionada',
+                        style: TextStyle(
+                          color: _PickerColors.text(isDark),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                     if (company.calificacion > 0) ...[
                       const SizedBox(height: 3),
                       Row(
@@ -641,8 +660,6 @@ class _CompanyItem extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
-          Divider(height: 1, color: _PickerColors.border(isDark)),
-          const SizedBox(height: 10),
           Wrap(
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -678,28 +695,13 @@ class _CompanyItem extends StatelessWidget {
                   ),
                 ],
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    formatCurrency(company.tarifaTotal),
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Icon(
-                    isSelected
-                        ? Icons.check_circle_rounded
-                        : Icons.radio_button_unchecked_rounded,
-                    color: isSelected
-                        ? AppColors.primary
-                        : _PickerColors.secondary(isDark),
-                    size: 20,
-                  ),
-                ],
+              Text(
+                formatCurrency(company.tarifaTotal),
+                style: const TextStyle(
+                  color: AppColors.primary,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ],
           ),
