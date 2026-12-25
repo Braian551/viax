@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:viax/src/core/config/app_config.dart';
+import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/global/services/admin/admin_service.dart';
 import 'package:viax/src/features/company/presentation/widgets/drivers/company_driver_avatar.dart';
 import 'package:viax/src/features/user/presentation/widgets/trip_preview/trip_price_formatter.dart';
@@ -62,7 +63,10 @@ class _CompanyDriverDetailsSheetState extends State<CompanyDriverDetailsSheet> {
       final url = Uri.parse(
         '${AppConfig.baseUrl}/company/get_conductor_transactions.php?conductor_id=$conductorId',
       );
-      final response = await http.get(url);
+      final response = await UserService.authorizedRequest(
+        (headers) => http.get(url, headers: {'Accept': 'application/json', ...headers})
+            .timeout(AppConfig.connectionTimeout),
+      );
       if (!mounted) return;
 
       if (response.statusCode == 200) {

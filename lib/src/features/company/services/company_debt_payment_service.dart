@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:viax/src/core/config/app_config.dart';
+import 'package:viax/src/global/services/auth/user_service.dart';
 
 class CompanyDebtPaymentService {
   static Future<Map<String, dynamic>> getReports({
@@ -13,7 +14,10 @@ class CompanyDebtPaymentService {
         '${AppConfig.baseUrl}/company/debt_payment_reports.php?empresa_id=$empresaId&conductor_id=$conductorId&limit=20',
       );
 
-      final response = await http.get(uri, headers: {'Accept': 'application/json'});
+      final response = await UserService.authorizedRequest(
+        (headers) => http.get(uri, headers: {'Accept': 'application/json', ...headers})
+            .timeout(AppConfig.connectionTimeout),
+      );
       if (response.statusCode == 200) {
         return json.decode(response.body) as Map<String, dynamic>;
       }
@@ -47,13 +51,16 @@ class CompanyDebtPaymentService {
         if ((motivo ?? '').trim().isNotEmpty) 'motivo': motivo,
       };
 
-      final response = await http.post(
-        uri,
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-        },
-        body: json.encode(payload),
+      final response = await UserService.authorizedRequest(
+        (headers) => http.post(
+          uri,
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            ...headers,
+          },
+          body: json.encode(payload),
+        ).timeout(AppConfig.connectionTimeout),
       );
 
       if (response.body.isNotEmpty) {

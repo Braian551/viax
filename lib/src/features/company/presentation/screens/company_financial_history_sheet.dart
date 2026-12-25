@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:viax/src/core/config/app_config.dart';
+import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/features/company/services/company_debt_payment_service.dart';
 import 'package:viax/src/features/user/presentation/widgets/trip_preview/trip_price_formatter.dart';
 import 'package:viax/src/theme/app_colors.dart';
@@ -124,7 +125,10 @@ class _DriverFinancialHistorySheetState extends State<DriverFinancialHistoryShee
     try {
       final conductorId = widget.driver['id'];
       final url = Uri.parse('${AppConfig.baseUrl}/company/get_conductor_transactions.php?conductor_id=$conductorId');
-      final response = await http.get(url);
+      final response = await UserService.authorizedRequest(
+        (headers) => http.get(url, headers: {'Accept': 'application/json', ...headers})
+            .timeout(AppConfig.connectionTimeout),
+      );
 
       if (response.statusCode == 200) {
         final data = json.decode(response.body);

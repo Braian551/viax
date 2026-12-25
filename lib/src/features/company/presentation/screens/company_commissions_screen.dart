@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:shimmer/shimmer.dart';
 import 'package:viax/src/core/config/app_config.dart';
+import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/features/company/presentation/widgets/drivers/company_driver_avatar.dart';
 import 'package:viax/src/theme/app_colors.dart';
 import 'company_financial_history_sheet.dart';
@@ -59,7 +60,10 @@ class _CompanyCommissionsScreenState extends State<CompanyCommissionsScreen> {
       final url = Uri.parse(
         '${AppConfig.baseUrl}/company/get_debtors.php?empresa_id=$empresaId',
       );
-      final response = await http.get(url);
+      final response = await UserService.authorizedRequest(
+        (headers) => http.get(url, headers: {'Accept': 'application/json', ...headers})
+            .timeout(AppConfig.connectionTimeout),
+      );
 
       if (!mounted) return;
 
