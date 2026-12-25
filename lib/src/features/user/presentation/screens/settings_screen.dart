@@ -1,3 +1,4 @@
+import 'package:viax/src/widgets/shared/app_version.dart';
 import 'package:viax/src/features/auth/presentation/screens/access_methods_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -433,6 +434,21 @@ class _SettingsScreenState extends State<SettingsScreen>
                     _buildSettingsSection(
                       title: 'Acerca de',
                       children: [
+                        AppVersionBuilder(
+                          builder: (context, version) {
+                            if (!_matchesSettingsQuery(
+                                'Versión de la App', version)) {
+                              return const SizedBox.shrink();
+                            }
+                            return SettingsItem(
+                              icon: Icons.info_rounded,
+                              title: 'Versión de la App',
+                              subtitle: version,
+                              animationIndex: 10,
+                              trailing: const SizedBox.shrink(),
+                            );
+                          },
+                        ),
                         if (_matchesSettingsQuery(
                           'Ayuda y Soporte',
                           'Centro de ayuda y tickets',

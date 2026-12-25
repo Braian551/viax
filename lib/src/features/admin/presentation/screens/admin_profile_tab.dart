@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:viax/src/widgets/shared/app_version.dart';
 import 'package:viax/src/features/notifications/presentation/screens/notifications_screen.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
 import 'package:viax/src/global/services/legal/legal_links_service.dart';
@@ -518,8 +519,8 @@ class _AdminProfileTabState extends State<AdminProfileTab>
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Text(
-                    'Versión 1.0.0',
+                  AppVersionText(
+                    prefix: 'Versión ',
                     style: TextStyle(
                       color: Theme.of(context)
                           .colorScheme

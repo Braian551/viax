@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:viax/src/widgets/shared/app_version.dart';
 import '../../../../theme/app_colors.dart';
 import '../../../../global/services/auth/user_service.dart';
 import '../../../../routes/route_names.dart';
@@ -165,7 +166,7 @@ class _ConductorDrawerState extends State<ConductorDrawer> {
             child: SafeArea(
               child: Column(
                 children: [
-                  // Header del drawer con información del conductor
+                  // Encabezado del menú lateral con información del conductor
                   _buildDrawerHeader(context, isDark),
                   
                   const SizedBox(height: 8),
@@ -342,7 +343,7 @@ class _ConductorDrawerState extends State<ConductorDrawer> {
                           title: 'Cerrar Sesión',
                           isDestructive: true,
                           onTap: () async {
-                            // Capturar el navigator antes de cerrar el drawer (que desmonta el widget)
+                            // Capturar el navegador antes de cerrar el menú lateral (que desmonta el widget)
                             final navigator = Navigator.of(context);
                             navigator.pop(); 
                             
@@ -351,7 +352,7 @@ class _ConductorDrawerState extends State<ConductorDrawer> {
                             final shouldLogout = await LogoutDialog.show(context);
                             debugPrint('DEBUG: Logout confirmado? $shouldLogout');
                             
-                            // Ya no verificamos context.mounted porque sabemos que el drawer fue cerrado
+                            // Ya no verificamos context.mounted porque sabemos que el menú lateral fue cerrado
                             if (shouldLogout == true) {
                               debugPrint('DEBUG: Limpiando sesión...');
                               await UserService.clearSession();
@@ -370,7 +371,7 @@ class _ConductorDrawerState extends State<ConductorDrawer> {
                     ),
                   ),
                   
-                  // Footer con versión
+                  // Pie con versión
                   _buildDrawerFooter(isDark),
                 ],
               ),
@@ -592,8 +593,8 @@ class _ConductorDrawerState extends State<ConductorDrawer> {
                 height: 20,
               ),
               const SizedBox(width: 8),
-              Text(
-                'Viax Driver v1.0.0',
+              AppVersionText(
+                prefix: 'Viax Driver v',
                 style: TextStyle(
                   color: isDark 
                       ? Colors.white.withValues(alpha: 0.5)

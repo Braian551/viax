@@ -1,3 +1,4 @@
+import 'package:viax/src/widgets/shared/app_version.dart';
 import 'package:viax/src/features/auth/presentation/screens/access_methods_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -369,13 +370,20 @@ class _ConductorSettingsScreenState extends State<ConductorSettingsScreen>
                             );
                           },
                         ),
-                        if (_matchesSettingsQuery('Versión de la App', '1.0.0'))
-                        SettingsItem(
-                          icon: Icons.info_rounded,
-                          title: 'Versión de la App',
-                          subtitle: '1.0.0',
-                          animationIndex: 9,
-                          trailing: const SizedBox.shrink(),
+                        AppVersionBuilder(
+                          builder: (context, version) {
+                            if (!_matchesSettingsQuery(
+                                'Versión de la App', version)) {
+                              return const SizedBox.shrink();
+                            }
+                            return SettingsItem(
+                              icon: Icons.info_rounded,
+                              title: 'Versión de la App',
+                              subtitle: version,
+                              animationIndex: 9,
+                              trailing: const SizedBox.shrink(),
+                            );
+                          },
                         ),
                         if (_matchesSettingsQuery('Términos y Condiciones'))
                         SettingsItem(

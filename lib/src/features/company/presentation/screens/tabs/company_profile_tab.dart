@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:viax/src/widgets/shared/app_version.dart';
 import 'package:viax/src/features/company/presentation/providers/company_provider.dart';
 import 'package:viax/src/theme/app_colors.dart';
 import 'package:viax/src/global/services/auth/user_service.dart';
@@ -212,6 +213,13 @@ class _CompanyProfileTabState extends State<CompanyProfileTab> {
                 const SizedBox(height: 12),
                 const SizedBox(height: 20),
                 _buildLogoutButton(isDark),
+                const SizedBox(height: 20),
+                Center(
+                  child: AppVersionText(
+                    prefix: 'Versión de la App ',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
                 const SizedBox(height: 80),
               ],
             ),
