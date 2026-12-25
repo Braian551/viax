@@ -11,4 +11,4 @@ en App Store. Las marcas pertenecen a sus respectivos titulares.
 El panel usa el azul VIAX sólido para navegación, llamadas, mensajes y acciones
 del viaje. Los estados conservan sus colores semánticos y los iconos mantienen
 sus marcas.
-Los botones conservan el contraste de texto e iconos en modo claro y oscuro.
+Los botones usan `AppColors.primary` y texto neutro para mantener el contraste en ambos temas.

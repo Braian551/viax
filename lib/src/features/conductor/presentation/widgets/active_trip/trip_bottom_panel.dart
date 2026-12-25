@@ -223,7 +223,7 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
       width: 48,
       height: 48,
       decoration: BoxDecoration(
-        color: widget.isDark ? const Color(0xFF173A57) : AppColors.blue50,
+        color: AppColors.primary,
         borderRadius: BorderRadius.circular(14),
       ),
       child: widget.passengerPhoto != null
@@ -234,12 +234,12 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
                 fit: BoxFit.cover,
                 errorBuilder: (_, _, _) => Icon(
                   Icons.person_rounded,
-                  color: widget.isDark ? AppColors.blue200 : AppColors.blue800,
+                  color: Colors.white,
                   size: 26,
                 ),
               ),
             )
-          : Icon(Icons.person_rounded, color: widget.isDark ? AppColors.blue200 : AppColors.blue800, size: 26),
+          : Icon(Icons.person_rounded, color: Colors.white, size: 26),
     );
   }
 
@@ -549,8 +549,8 @@ class _TripBottomPanelState extends State<TripBottomPanel> {
                   buttonAction();
                 },
           style: ElevatedButton.styleFrom(
-            backgroundColor: AppColors.primaryDark,
-            foregroundColor: Colors.white,
+            backgroundColor: AppColors.primary,
+            foregroundColor: AppColors.lightTextPrimary,
             disabledBackgroundColor: const Color(0xFF56616F),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
@@ -684,7 +684,7 @@ class _QuickActionButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.primaryDark,
+      color: AppColors.primary,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: () {
@@ -748,12 +748,15 @@ class _StatCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF17334D) : AppColors.blue50,
+        color: isDark ? AppColors.darkCard : Colors.white,
+        border: Border.all(
+          color: isDark ? AppColors.darkDivider : AppColors.lightDivider,
+        ),
         borderRadius: BorderRadius.circular(14),
       ),
       child: Row(
         children: [
-          Icon(icon, color: isDark ? AppColors.blue200 : AppColors.blue800, size: 24),
+          Icon(icon, color: AppColors.primary, size: 24),
           const SizedBox(width: 10),
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -775,7 +778,7 @@ class _StatCard extends StatelessWidget {
                     child: Text(
                       unit,
                       style: TextStyle(
-                        color: isDark ? AppColors.blue200 : AppColors.blue800,
+                        color: isDark ? Colors.white : AppColors.lightTextPrimary,
                         fontWeight: FontWeight.w600,
                         fontSize: 12,
                       ),
@@ -813,7 +816,7 @@ class _NavigationButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.primaryDark,
+      color: AppColors.primary,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap,
@@ -830,7 +833,7 @@ class _NavigationButton extends StatelessWidget {
                   label,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: Colors.white,
+                    color: AppColors.lightTextPrimary,
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
