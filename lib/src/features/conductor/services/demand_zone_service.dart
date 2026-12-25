@@ -23,6 +23,9 @@ class DemandZoneService {
   static double? _currentLatitude;
   static double? _currentLongitude;
   static int _consecutiveEmptyResponses = 0;
+  static int _consecutiveFailures = 0;
+  static int _refreshGeneration = 0;
+  static DateTime? _retryNotBefore;
   static bool _locationDirty = false;
   static int _serverSuggestedRefreshSeconds = refreshIntervalSeconds;
   
@@ -63,8 +66,11 @@ class DemandZoneService {
         debugPrint('🔥 ${zonesResponse.zones.length} zonas de demanda obtenidas');
         return zonesResponse;
       } else {
-        debugPrint('Error HTTP ${response.statusCode} al consultar zonas de demanda.');
-        return DemandZonesResponse.error('Error del servidor: ${response.statusCode}');
+        return DemandZonesResponse.error(
+          response.statusCode == 404
+              ? 'El servicio de zonas de demanda no está disponible (404).'
+              : 'Error del servidor: ${response.statusCode}',
+        );
       }
     } catch (e) {
       debugPrint('❌ Error al obtener zonas de demanda: $e');
@@ -166,6 +172,7 @@ class DemandZoneService {
   /// Detener actualización automática
   static void stopAutoRefresh() {
     _isRefreshing = false;
+    _refreshGeneration++;
     _isFetchInProgress = false;
     _refreshTimer?.cancel();
     _refreshTimer = null;
@@ -192,6 +199,8 @@ class DemandZoneService {
     _lastUpdate = null;
     _lastFetchAt = null;
     _consecutiveEmptyResponses = 0;
+    _consecutiveFailures = 0;
+    _retryNotBefore = null;
     _locationDirty = false;
     _serverSuggestedRefreshSeconds = refreshIntervalSeconds;
   }
@@ -203,43 +212,58 @@ class DemandZoneService {
   ) async {
     if (!_isRefreshing || _isFetchInProgress) return;
 
-    final latitude = _currentLatitude;
-    final longitude = _currentLongitude;
-    if (latitude == null || longitude == null) {
+    final retryAt = _retryNotBefore;
+    if (retryAt != null && DateTime.now().isBefore(retryAt)) {
+      _scheduleNextRefresh(onZonesUpdated, onError);
       return;
     }
 
+    final latitude = _currentLatitude;
+    final longitude = _currentLongitude;
+    if (latitude == null || longitude == null) return;
+
+    final generation = _refreshGeneration;
     _isFetchInProgress = true;
     _lastFetchAt = DateTime.now();
 
-    final dynamicRadius = _consecutiveEmptyResponses >= 4 ? 15.0 : 10.0;
-
-    final response = await getDemandZones(
-      latitude: latitude,
-      longitude: longitude,
-      radiusKm: dynamicRadius,
-      includeDemo: false,
-    );
-
-    if (response.success) {
-      _serverSuggestedRefreshSeconds = response.refreshIntervalSeconds.clamp(
-        minRefreshIntervalSeconds,
-        60,
+    try {
+      final dynamicRadius = _consecutiveEmptyResponses >= 4 ? 15.0 : 10.0;
+      final response = await getDemandZones(
+        latitude: latitude,
+        longitude: longitude,
+        radiusKm: dynamicRadius,
+        includeDemo: false,
       );
-      _locationDirty = false;
-      if (response.zones.isEmpty) {
-        _consecutiveEmptyResponses++;
-      } else {
-        _consecutiveEmptyResponses = 0;
-      }
-      onZonesUpdated(response.zones);
-    } else if (onError != null) {
-      onError(response.message ?? 'Error desconocido');
-    }
 
-    _isFetchInProgress = false;
-    if (_isRefreshing) {
-      _scheduleNextRefresh(onZonesUpdated, onError);
+      if (!_isRefreshing || generation != _refreshGeneration) return;
+
+      if (response.success) {
+        _consecutiveFailures = 0;
+        _retryNotBefore = null;
+        _serverSuggestedRefreshSeconds = response.refreshIntervalSeconds.clamp(
+          minRefreshIntervalSeconds,
+          60,
+        );
+        _locationDirty = false;
+        if (response.zones.isEmpty) {
+          _consecutiveEmptyResponses++;
+        } else {
+          _consecutiveEmptyResponses = 0;
+        }
+        onZonesUpdated(response.zones);
+      } else {
+        // Evitar solicitudes repetidas cuando la ruta no está disponible.
+        _consecutiveFailures++;
+        final exponent = math.min(_consecutiveFailures - 1, 4);
+        final delay = math.min(300, refreshIntervalSeconds * (1 << exponent));
+        _retryNotBefore = DateTime.now().add(Duration(seconds: delay));
+        onError?.call(response.message ?? 'Error desconocido');
+      }
+    } finally {
+      if (generation == _refreshGeneration) {
+        _isFetchInProgress = false;
+        if (_isRefreshing) _scheduleNextRefresh(onZonesUpdated, onError);
+      }
     }
   }
 
@@ -272,7 +296,9 @@ class DemandZoneService {
       nextSeconds = baseRefresh;
     }
 
-    _refreshTimer = Timer(Duration(seconds: nextSeconds), () {
+    final normalDelay = Duration(seconds: nextSeconds);
+    final retryDelay = _retryNotBefore?.difference(now) ?? Duration.zero;
+    _refreshTimer = Timer(retryDelay > normalDelay ? retryDelay : normalDelay, () {
       if (_isRefreshing) {
         unawaited(_fetchAndNotify(onZonesUpdated, onError));
       }

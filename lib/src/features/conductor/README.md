@@ -179,3 +179,5 @@ La edición envía la sesión al guardar el vehículo y subir documentos. Cada
 archivo fallido se informa al usuario. Los selectores de empresas y vehículos
 usan una superficie Material para sus controles de lista. Las zonas de demanda
 requieren la sesión del conductor.
+
+Cuando la consulta de zonas falla, la aplicación aumenta progresivamente el tiempo entre reintentos hasta cinco minutos. Al recuperarse el servicio, vuelve al intervalo habitual.
