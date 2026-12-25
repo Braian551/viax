@@ -6,7 +6,7 @@ import 'package:viax/src/theme/app_colors.dart';
 /// Diseño estilo DiDi/Uber con información de la siguiente maniobra.
 class NavigationCard extends StatelessWidget {
   final String distanceText;
-  final int etaMinutes;
+  final int? etaMinutes;
   final bool toPickup;
   final bool isDark;
   final String? instruction;
@@ -44,7 +44,7 @@ class NavigationCard extends StatelessWidget {
           _buildDirectionIcon(),
           const SizedBox(width: 14),
           Expanded(child: _buildDistanceInfo()),
-          _buildTimeBadge(),
+          if (etaMinutes != null) _buildTimeBadge(),
         ],
       ),
     );

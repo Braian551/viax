@@ -20,7 +20,6 @@ import '../../../../global/services/auth/user_service.dart';
 import '../../../../global/services/local_notification_service.dart';
 import '../widgets/active_trip/active_trip_widgets.dart';
 import '../widgets/common/floating_button.dart';
-import '../widgets/active_trip/driving_trip_summary.dart';
 import '../widgets/active_trip/navigation_mode_sheet.dart';
 import '../../services/driver_navigation_mode.dart';
 import '../controllers/active_trip_controller.dart';
@@ -1676,19 +1675,40 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                           excluding: !_drivingMode,
                           child: Padding(
                             padding: const EdgeInsets.only(bottom: 10),
-                            child: DrivingTripSummary(
-                              toPickup: _controller.toPickup,
-                              waiting: _controller.arrivedAtPickup,
-                              remainingMeters: _controller.remainingRouteMeters,
-                              remainingMinutes: _controller.remainingRouteMinutes,
-                              speedKmh: _controller.driverLocation == null
-                                  ? null : _controller.currentSpeed,
-                              maneuverInstruction: _controller.nextManeuver?.instruction,
-                              maneuverMeters: _controller.nextManeuverMeters,
-                              maneuverModifier: _controller.nextManeuver?.modifier,
-                              isDark: isDark,
-                              unreadCount: _unreadCount,
-                              onMessage: _openChat,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                                  child: _buildNavigationCard(isDark, driving: true),
+                                ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    SpeedIndicator(
+                                      currentSpeed: _controller.currentSpeed,
+                                      isDark: isDark,
+                                    ),
+                                    const Spacer(),
+                                    _buildRecenterButton(isDark),
+                                    const SizedBox(width: 10),
+                                    Badge(
+                                      isLabelVisible: _unreadCount > 0,
+                                      label: Text(_unreadCount > 99 ? '99+' : '$_unreadCount'),
+                                      child: Tooltip(
+                                        message: 'Mensajes',
+                                        child: FloatingButton(
+                                          icon: Icons.message_rounded,
+                                          onTap: _openChat,
+                                          isDark: isDark,
+                                          isActive: true,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -1956,7 +1976,34 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     if (mode != null && mounted) await _controller.setNavigationMode(mode);
   }
 
-  Widget _buildNavigationCard(bool isDark) {
+  String _formatNavigationDistance(double meters) => meters < 1000
+      ? '${meters.round()} m'
+      : '${(meters / 1000).toStringAsFixed(1)} km';
+
+  Widget _buildNavigationCard(bool isDark, {bool driving = false}) {
+    if (driving) {
+      final remaining = _controller.remainingRouteMeters;
+      final maneuver = _controller.nextManeuver;
+      final maneuverMeters = _controller.nextManeuverMeters;
+      final waiting = _controller.arrivedAtPickup;
+      final hasInstruction = maneuver != null &&
+          maneuver.instruction.trim().isNotEmpty &&
+          maneuverMeters != null && maneuverMeters.isFinite;
+      return NavigationCard(
+        distanceText: waiting
+            ? 'En espera'
+            : remaining == null ? 'Sin ruta' : _formatNavigationDistance(remaining),
+        etaMinutes: waiting ? null : _controller.remainingRouteMinutes,
+        toPickup: _controller.toPickup,
+        isDark: isDark,
+        hasLocation: waiting || _controller.driverLocation != null,
+        instruction: waiting
+            ? 'Esperando al pasajero'
+            : hasInstruction
+                ? 'En ${_formatNavigationDistance(maneuverMeters)}, ${maneuver.instruction}'
+                : _controller.toPickup ? 'hacia el punto de recogida' : 'hacia el destino',
+      );
+    }
     final target = _controller.toPickup || _controller.arrivedAtPickup
         ? _controller.pickup : _controller.dropoff;
     final dist = _controller.driverLocation != null
@@ -1980,20 +2027,24 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     );
   }
 
+  Widget _buildRecenterButton(bool isDark) {
+    return Tooltip(
+      message: 'Seguir al conductor',
+      child: FloatingButton(
+        icon: Icons.my_location_rounded,
+        onTap: _controller.centerOnDriver,
+        isDark: isDark,
+        isActive: !_controller.isFollowingDriver,
+        accentWhenInactive: true,
+      ),
+    );
+  }
+
   Widget _buildMapControls(bool isDark) {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Tooltip(
-          message: 'Seguir al conductor',
-          child: FloatingButton(
-            icon: Icons.my_location_rounded,
-            onTap: _controller.centerOnDriver,
-            isDark: isDark,
-            isActive: !_controller.isFollowingDriver,
-            accentWhenInactive: true,
-          ),
-        ),
+        _buildRecenterButton(isDark),
         const SizedBox(width: 10),
         Tooltip(
           message: 'Vista del mapa',

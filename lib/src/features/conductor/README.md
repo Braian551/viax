@@ -325,9 +325,9 @@ El perfil agrupa los pasos de vehículo, licencia y documentos en una lista desp
 
 ## Modo de conducción
 
-La vista despejada muestra la distancia restante sobre la ruta, el tiempo
-estimado, la velocidad y el acceso al chat con el contador de mensajes sin leer.
-La distancia usa el avance confirmado sobre la geometría de navegación. El tiempo
-se estima proporcionalmente a la distancia pendiente. Durante la espera se
-muestra el estado del pasajero. Cuando hay instrucciones disponibles se muestra
-la próxima maniobra con su distancia. La acción principal del viaje permanece disponible.
+La vista despejada reutiliza la tarjeta de navegación y el indicador de velocidad.
+Los botones independientes permiten centrar el mapa y abrir el chat, que muestra
+el contador de mensajes sin leer. La tarjeta muestra la distancia restante sobre
+la ruta y el tiempo estimado proporcional al recorrido pendiente. Si hay una
+maniobra disponible, indica su distancia en el texto. Durante la espera muestra
+el estado del pasajero. La acción principal del viaje permanece disponible.
