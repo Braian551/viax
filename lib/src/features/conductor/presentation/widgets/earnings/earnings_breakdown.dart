@@ -153,15 +153,47 @@ class _EarningsBreakdownItemState extends State<EarningsBreakdownItem>
 }
 
 /// Sección completa de desglose de ganancias
-class EarningsBreakdownSection extends StatelessWidget {
+class EarningsBreakdownSection extends StatefulWidget {
   final double total;
   final List<EarningsDayModel>? dailyBreakdown;
+  final bool showHistory;
 
   const EarningsBreakdownSection({
     super.key,
     required this.total,
     this.dailyBreakdown,
+    this.showHistory = false,
   });
+
+  @override
+  State<EarningsBreakdownSection> createState() => _EarningsBreakdownSectionState();
+}
+
+class _EarningsBreakdownSectionState extends State<EarningsBreakdownSection> {
+  static const _daysPerPage = 30;
+  final _historyStart = GlobalKey();
+  int _page = 0;
+
+  void _changePage(int page) {
+    setState(() => _page = page);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final context = _historyStart.currentContext;
+      if (context == null) return;
+      Scrollable.ensureVisible(
+        context,
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 200),
+      );
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant EarningsBreakdownSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.dailyBreakdown != widget.dailyBreakdown ||
+        oldWidget.showHistory != widget.showHistory) {
+      _page = 0;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -170,7 +202,7 @@ class EarningsBreakdownSection extends StatelessWidget {
     final textColor = isDark ? Colors.white : AppColors.lightTextPrimary;
 
     // Calcular porcentajes del total (solo viajes completados en efectivo)
-    final viajesAmount = total;
+    final viajesAmount = widget.total;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -194,7 +226,7 @@ class EarningsBreakdownSection extends StatelessWidget {
             index: 0,
           ),
           // Si hay desglose diario, mostrarlo
-          if (dailyBreakdown != null && dailyBreakdown!.isNotEmpty) ...[
+          if (widget.dailyBreakdown != null && widget.dailyBreakdown!.isNotEmpty) ...[
             const SizedBox(height: 8),
             _buildDailyBreakdown(isDark, textColor),
           ],
@@ -204,12 +236,19 @@ class EarningsBreakdownSection extends StatelessWidget {
   }
 
   Widget _buildDailyBreakdown(bool isDark, Color textColor) {
+    final days = widget.dailyBreakdown!;
+    // El histórico se pagina en pantalla para mantener liviana la lista.
+    final visibleDays = widget.showHistory
+        ? days.skip(_page * _daysPerPage).take(_daysPerPage).toList()
+        : days.take(5).toList();
+    final pageCount = (days.length / _daysPerPage).ceil();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 16),
         Text(
-          'Últimos días',
+          widget.showHistory ? 'Historial por día' : 'Últimos días',
+          key: _historyStart,
           style: TextStyle(
             color: textColor.withValues(alpha: 0.7),
             fontSize: 14,
@@ -217,7 +256,7 @@ class EarningsBreakdownSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 12),
-        ...dailyBreakdown!.take(5).toList().asMap().entries.map((entry) {
+        ...visibleDays.asMap().entries.map((entry) {
           final index = entry.key;
           final day = entry.value;
           return _DailyEarningsItem(
@@ -228,6 +267,26 @@ class EarningsBreakdownSection extends StatelessWidget {
             isDark: isDark,
           );
         }),
+        if (widget.showHistory && pageCount > 1)
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TextButton(
+                onPressed: _page > 0 ? () => _changePage(_page - 1) : null,
+                child: const Text('Más recientes'),
+              ),
+              Text('${_page + 1} de $pageCount'),
+              TextButton(
+                onPressed: _page + 1 < pageCount ? () => _changePage(_page + 1) : null,
+                child: const Text('Más antiguos'),
+              ),
+              TextButton(
+                onPressed: _page + 1 < pageCount ? () => _changePage(pageCount - 1) : null,
+                child: const Text('Ir al inicio'),
+              ),
+            ],
+          ),
       ],
     );
   }

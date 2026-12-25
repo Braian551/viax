@@ -236,6 +236,7 @@ class _ConductorEarningsScreenState extends State<ConductorEarningsScreen>
       builder: (context, provider, _) {
         return EarningsPeriodSelector(
           selectedPeriod: _mapPeriodToType(provider.selectedPeriod),
+          includeHistory: true,
           onPeriodChanged: (type) {
             final period = _mapTypeToPeriod(type);
             provider.setPeriod(period, widget.conductorId);
@@ -248,12 +249,12 @@ class _ConductorEarningsScreenState extends State<ConductorEarningsScreen>
   Widget _buildBody(bool isDark) {
     return Consumer<ConductorEarningsProvider>(
       builder: (context, provider, _) {
-        // Loading state
+        // Estado de carga
         if (provider.isLoading && provider.earnings == null) {
           return const EarningsShimmer();
         }
 
-        // Error state
+        // Estado de error
         if (provider.errorMessage != null && provider.earnings == null) {
           return EarningsEmptyState(
             isError: true,
@@ -264,7 +265,7 @@ class _ConductorEarningsScreenState extends State<ConductorEarningsScreen>
 
         final earnings = provider.earnings;
 
-        // Empty state
+        // Estado vacío
         if (earnings == null || (earnings.total == 0 && earnings.totalViajes == 0)) {
           return RefreshIndicator(
             onRefresh: _loadEarnings,
@@ -280,7 +281,7 @@ class _ConductorEarningsScreenState extends State<ConductorEarningsScreen>
           );
         }
 
-        // Success state
+        // Estado con resultados
         return RefreshIndicator(
           onRefresh: _loadEarnings,
           color: AppColors.primary,
@@ -317,6 +318,7 @@ class _ConductorEarningsScreenState extends State<ConductorEarningsScreen>
                 EarningsBreakdownSection(
                   total: earnings.total,
                   dailyBreakdown: earnings.desgloseDiario,
+                  showHistory: provider.selectedPeriod == EarningsPeriod.history,
                 ),
                 const SizedBox(height: 40),
               ],
@@ -335,6 +337,8 @@ class _ConductorEarningsScreenState extends State<ConductorEarningsScreen>
         return 'Esta semana';
       case EarningsPeriod.month:
         return 'Este mes';
+      case EarningsPeriod.history:
+        return 'Desde el inicio';
     }
   }
 
@@ -346,6 +350,8 @@ class _ConductorEarningsScreenState extends State<ConductorEarningsScreen>
         return EarningsPeriodType.week;
       case EarningsPeriod.month:
         return EarningsPeriodType.month;
+      case EarningsPeriod.history:
+        return EarningsPeriodType.history;
     }
   }
 
@@ -357,6 +363,8 @@ class _ConductorEarningsScreenState extends State<ConductorEarningsScreen>
         return EarningsPeriod.week;
       case EarningsPeriodType.month:
         return EarningsPeriod.month;
+      case EarningsPeriodType.history:
+        return EarningsPeriod.history;
     }
   }
 

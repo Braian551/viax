@@ -1,164 +1,105 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import '../services/conductor_earnings_service.dart';
 
-enum EarningsPeriod { today, week, month }
+enum EarningsPeriod { today, week, month, history }
 
 class ConductorEarningsProvider with ChangeNotifier {
   EarningsModel? _earnings;
   bool _isLoading = false;
   String? _errorMessage;
   EarningsPeriod _selectedPeriod = EarningsPeriod.today;
-  // These fields are intentionally kept to remember the custom range and may be read by UI later.
-  // ignore: unused_field
-  DateTime? _customStart;
-  // ignore: unused_field
-  DateTime? _customEnd;
+  int _requestVersion = 0;
 
   EarningsModel? get earnings => _earnings;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   EarningsPeriod get selectedPeriod => _selectedPeriod;
 
-  /// Cargar ganancias segÃºn el perÃ­odo seleccionado
-  Future<void> loadEarnings(int conductorId) async {
+  /// Descarta respuestas anteriores si el usuario cambia de período durante la consulta.
+  Future<void> _load(Future<Map<String, dynamic>> Function() request) async {
+    final version = ++_requestVersion;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      Map<String, dynamic> response;
-
-      switch (_selectedPeriod) {
-        case EarningsPeriod.today:
-          response = await ConductorEarningsService.getTodayEarnings(
-            conductorId: conductorId,
-          );
-          break;
-        case EarningsPeriod.week:
-          response = await ConductorEarningsService.getWeekEarnings(
-            conductorId: conductorId,
-          );
-          break;
-        case EarningsPeriod.month:
-          response = await ConductorEarningsService.getMonthEarnings(
-            conductorId: conductorId,
-          );
-          break;
-      }
-
-      if (response['success'] == true) {
-        _earnings = response['ganancias'];
-        _errorMessage = null;
+      final response = await request();
+      if (version != _requestVersion) return;
+      if (response['success'] == true &&
+          response['ganancias'] is EarningsModel) {
+        _earnings = response['ganancias'] as EarningsModel;
       } else {
-        _errorMessage = response['message'] ?? 'Error al cargar ganancias';
-        _earnings = EarningsModel(
-          total: 0,
-          totalViajes: 0,
-          promedioPorViaje: 0,
-          desgloseDiario: [],
-        );
+        _earnings = null;
+        _errorMessage =
+            response['message']?.toString() ?? 'Error al cargar ganancias';
       }
-    } catch (e) {
-      _errorMessage = 'Error de conexiÃ³n: $e';
-      _earnings = EarningsModel(
-        total: 0,
-        totalViajes: 0,
-        promedioPorViaje: 0,
-        desgloseDiario: [],
-      );
-      print('Error en loadEarnings: $e');
+    } catch (_) {
+      if (version != _requestVersion) return;
+      _earnings = null;
+      _errorMessage = 'No pudimos consultar las ganancias. Inténtalo de nuevo.';
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (version == _requestVersion) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
-  /// Cargar ganancias con fechas personalizadas
+  Future<void> loadEarnings(int conductorId) {
+    return _load(
+      () => switch (_selectedPeriod) {
+        EarningsPeriod.today => ConductorEarningsService.getTodayEarnings(
+          conductorId: conductorId,
+        ),
+        EarningsPeriod.week => ConductorEarningsService.getWeekEarnings(
+          conductorId: conductorId,
+        ),
+        EarningsPeriod.month => ConductorEarningsService.getMonthEarnings(
+          conductorId: conductorId,
+        ),
+        EarningsPeriod.history =>
+          ConductorEarningsService.getHistoricalEarnings(
+            conductorId: conductorId,
+          ),
+      },
+    );
+  }
+
+  /// Cargar ganancias con fechas personalizadas.
   Future<void> loadCustomEarnings(
     int conductorId,
     DateTime start,
     DateTime end,
-  ) async {
-    _isLoading = true;
-    _errorMessage = null;
-    _customStart = start;
-    _customEnd = end;
-    notifyListeners();
-
-    try {
-      final response = await ConductorEarningsService.getEarnings(
+  ) {
+    return _load(
+      () => ConductorEarningsService.getEarnings(
         conductorId: conductorId,
         fechaInicio: start,
         fechaFin: end,
-      );
-
-      if (response['success'] == true) {
-        _earnings = response['ganancias'];
-        _errorMessage = null;
-      } else {
-        _errorMessage = response['message'] ?? 'Error al cargar ganancias';
-        _earnings = EarningsModel(
-          total: 0,
-          totalViajes: 0,
-          promedioPorViaje: 0,
-          desgloseDiario: [],
-        );
-      }
-    } catch (e) {
-      _errorMessage = 'Error de conexiÃ³n: $e';
-      _earnings = EarningsModel(
-        total: 0,
-        totalViajes: 0,
-        promedioPorViaje: 0,
-        desgloseDiario: [],
-      );
-      print('Error en loadCustomEarnings: $e');
-    } finally {
-      _isLoading = false;
-      notifyListeners();
-    }
+      ),
+    );
   }
 
-  /// Cambiar perÃ­odo seleccionado
   void setPeriod(EarningsPeriod period, int conductorId) {
-    if (_selectedPeriod != period) {
-      _selectedPeriod = period;
-      _customStart = null;
-      _customEnd = null;
-      notifyListeners();
-      loadEarnings(conductorId);
-    }
+    if (_selectedPeriod == period) return;
+    _selectedPeriod = period;
+    _earnings = null;
+    loadEarnings(conductorId);
   }
 
-  /// Obtener ganancias de hoy
-  double get todayEarnings {
-    if (_earnings == null) return 0;
-    if (_selectedPeriod != EarningsPeriod.today) return 0;
-    return _earnings!.total;
-  }
+  double get todayEarnings =>
+      _selectedPeriod == EarningsPeriod.today ? _earnings?.total ?? 0 : 0;
+  double get weekEarnings =>
+      _selectedPeriod == EarningsPeriod.week ? _earnings?.total ?? 0 : 0;
+  double get monthEarnings =>
+      _selectedPeriod == EarningsPeriod.month ? _earnings?.total ?? 0 : 0;
 
-  /// Obtener ganancias de la semana
-  double get weekEarnings {
-    if (_earnings == null) return 0;
-    if (_selectedPeriod != EarningsPeriod.week) return 0;
-    return _earnings!.total;
-  }
-
-  /// Obtener ganancias del mes
-  double get monthEarnings {
-    if (_earnings == null) return 0;
-    if (_selectedPeriod != EarningsPeriod.month) return 0;
-    return _earnings!.total;
-  }
-
-  /// Limpiar datos
   void clear() {
+    _requestVersion++;
     _earnings = null;
     _isLoading = false;
     _errorMessage = null;
     _selectedPeriod = EarningsPeriod.today;
-    _customStart = null;
-    _customEnd = null;
     notifyListeners();
   }
 }

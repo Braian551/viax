@@ -96,6 +96,7 @@ class ConductorEarningsService {
     required int conductorId,
     DateTime? fechaInicio,
     DateTime? fechaFin,
+    bool allHistory = false,
   }) async {
     try {
       // Las fechas se envían en formato de calendario.
@@ -104,8 +105,13 @@ class ConductorEarningsService {
       final fin = fechaFin?.toIso8601String().split('T')[0] ?? 
                   DateTime.now().toIso8601String().split('T')[0];
 
-      final url = Uri.parse(
-        '$_baseUrl/conductor/get_ganancias.php?conductor_id=$conductorId&fecha_inicio=$inicio&fecha_fin=$fin',
+      final url = Uri.parse('$_baseUrl/conductor/get_ganancias.php').replace(
+        queryParameters: {
+          'conductor_id': conductorId.toString(),
+          if (allHistory) 'periodo': 'todos',
+          if (!allHistory) 'fecha_inicio': inicio,
+          if (!allHistory) 'fecha_fin': fin,
+        },
       );
 
       // La sesión puede renovarse y la consulta se reintenta una sola vez si vence.
@@ -155,8 +161,7 @@ class ConductorEarningsService {
               : 'No pudimos consultar tus comisiones. Inténtalo de nuevo.',
         };
       }
-    } catch (e) {
-      print('Error en getEarnings: $e');
+    } catch (_) {
       return {
         'success': false,
         'ganancias': EarningsModel(
@@ -165,7 +170,7 @@ class ConductorEarningsService {
           promedioPorViaje: 0,
           desgloseDiario: [],
         ),
-        'message': 'Error de conexiÃ³n: $e',
+        'message': 'No pudimos consultar las ganancias. Inténtalo de nuevo.',
       };
     }
   }
@@ -207,4 +212,9 @@ class ConductorEarningsService {
       fechaFin: now,
     );
   }
+
+  /// Consulta todos los días con ganancias registradas hasta hoy.
+  static Future<Map<String, dynamic>> getHistoricalEarnings({
+    required int conductorId,
+  }) => getEarnings(conductorId: conductorId, allHistory: true);
 }

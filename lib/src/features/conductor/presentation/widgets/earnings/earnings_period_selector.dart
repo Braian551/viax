@@ -2,11 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../../theme/app_colors.dart';
 
 /// Tipos de período para filtrar ganancias
-enum EarningsPeriodType {
-  today,
-  week,
-  month,
-}
+enum EarningsPeriodType { today, week, month, history }
 
 /// Configuración de un período
 class EarningsPeriodConfig {
@@ -37,17 +33,25 @@ class EarningsPeriodConfig {
       description: 'Últimos 30 días',
     ),
   ];
+
+  static const history = EarningsPeriodConfig(
+    type: EarningsPeriodType.history,
+    label: 'Histórico',
+    description: 'Desde el inicio',
+  );
 }
 
 /// Selector de período con animaciones
 class EarningsPeriodSelector extends StatelessWidget {
   final EarningsPeriodType selectedPeriod;
   final ValueChanged<EarningsPeriodType> onPeriodChanged;
+  final bool includeHistory;
 
   const EarningsPeriodSelector({
     super.key,
     required this.selectedPeriod,
     required this.onPeriodChanged,
+    this.includeHistory = false,
   });
 
   @override
@@ -70,15 +74,31 @@ class EarningsPeriodSelector extends StatelessWidget {
           width: 1,
         ),
       ),
-      child: Row(
-        children: EarningsPeriodConfig.periods.map((period) {
-          return _PeriodButton(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final periods = [
+            ...EarningsPeriodConfig.periods,
+            if (includeHistory) EarningsPeriodConfig.history,
+          ];
+          Widget button(EarningsPeriodConfig period) => _PeriodButton(
             config: period,
             isSelected: selectedPeriod == period.type,
             isDark: isDark,
             onTap: () => onPeriodChanged(period.type),
           );
-        }).toList(),
+          // En pantallas estrechas se conservan etiquetas legibles.
+          if (includeHistory &&
+              (constraints.maxWidth < 320 ||
+                  MediaQuery.textScalerOf(context).scale(14) > 18)) {
+            return Column(
+              children: [
+                Row(children: periods.take(2).map(button).toList()),
+                Row(children: periods.skip(2).map(button).toList()),
+              ],
+            );
+          }
+          return Row(children: periods.map(button).toList());
+        },
       ),
     );
   }
@@ -113,9 +133,10 @@ class _PeriodButtonState extends State<_PeriodButton>
       duration: const Duration(milliseconds: 100),
       vsync: this,
     );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: 0.95).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
+    _scaleAnimation = Tween<double>(
+      begin: 1.0,
+      end: 0.95,
+    ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
   }
 
   @override
@@ -127,49 +148,58 @@ class _PeriodButtonState extends State<_PeriodButton>
   @override
   Widget build(BuildContext context) {
     return Expanded(
-      child: GestureDetector(
-        onTapDown: (_) => _controller.forward(),
-        onTapUp: (_) => _controller.reverse(),
-        onTapCancel: () => _controller.reverse(),
-        onTap: widget.onTap,
-        child: AnimatedBuilder(
-          animation: _scaleAnimation,
-          builder: (context, child) {
-            return Transform.scale(
-              scale: _scaleAnimation.value,
-              child: child,
-            );
-          },
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: BoxDecoration(
-              color: widget.isSelected
-                  ? AppColors.primary
-                  : Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
-              boxShadow: widget.isSelected
-                  ? [
-                      BoxShadow(
-                        color: AppColors.primary.withValues(alpha: 0.3),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Text(
-              widget.config.label,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: widget.isSelected
-                    ? Colors.white
-                    : widget.isDark
+      child: Semantics(
+        button: true,
+        selected: widget.isSelected,
+        child: Tooltip(
+          message: widget.config.description,
+          child: GestureDetector(
+            onTapDown: (_) => _controller.forward(),
+            onTapUp: (_) => _controller.reverse(),
+            onTapCancel: () => _controller.reverse(),
+            onTap: widget.onTap,
+            child: AnimatedBuilder(
+              animation: _scaleAnimation,
+              builder: (context, child) {
+                return Transform.scale(
+                  scale: _scaleAnimation.value,
+                  child: child,
+                );
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                decoration: BoxDecoration(
+                  color: widget.isSelected
+                      ? AppColors.primary
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                  boxShadow: widget.isSelected
+                      ? [
+                          BoxShadow(
+                            color: AppColors.primary.withValues(alpha: 0.3),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Text(
+                  widget.config.label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: widget.isSelected
+                        ? Colors.white
+                        : widget.isDark
                         ? Colors.white70
                         : AppColors.lightTextSecondary,
-                fontSize: 14,
-                fontWeight: widget.isSelected ? FontWeight.bold : FontWeight.w500,
+                    fontSize: 14,
+                    fontWeight: widget.isSelected
+                        ? FontWeight.bold
+                        : FontWeight.w500,
+                  ),
+                ),
               ),
             ),
           ),

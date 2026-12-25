@@ -81,6 +81,12 @@ Todos los endpoints están en `http://10.0.2.2/viax/backend/conductor/`
 **Parámetros**: `conductor_id`, `fecha_inicio`, `fecha_fin`
 **Respuesta**: Ganancias por período con desglose diario
 
+La pantalla **Mis Ganancias** ofrece Hoy, Semana, Mes e Histórico. Histórico
+consulta los viajes completados desde el primer registro hasta hoy. El total
+incluye todo el período y el desglose diario se puede recorrer por páginas,
+incluida la primera fecha registrada. La consulta usa `periodo=todos` en
+`get_ganancias.php` y conserva los filtros de fecha para los demás períodos.
+
 La consulta requiere la sesión del conductor. La aplicación envía el token de acceso y, ante un 401, intenta renovar la sesión y repetir la consulta una vez. El servidor verifica que el conductor autenticado corresponda al identificador solicitado.
 
 #### POST /actualizar_disponibilidad.php

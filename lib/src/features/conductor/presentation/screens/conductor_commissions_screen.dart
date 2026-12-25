@@ -457,6 +457,8 @@ class _ConductorCommissionsScreenState extends State<ConductorCommissionsScreen>
         return CommissionPeriod.week;
       case EarningsPeriodType.month:
         return CommissionPeriod.month;
+      case EarningsPeriodType.history:
+        return _period;
     }
   }
 
