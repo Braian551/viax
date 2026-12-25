@@ -214,4 +214,4 @@ Al entrar al inicio del conductor y al intentar activar la disponibilidad, la ap
 
 ## Presentación de la activación del conductor
 
-El perfil agrupa los pasos de vehículo, licencia y documentos en una lista desplegable. El progreso indica cuántas secciones están completas y el primer paso pendiente se abre inicialmente. Cada sección conserva el acceso a su formulario y muestra los pendientes informados por el servidor.
+El perfil agrupa los pasos de vehículo, licencia y documentos en una lista desplegable. El progreso indica cuántas secciones están completas y el primer paso pendiente se abre inicialmente. Cada sección conserva el acceso a su formulario y muestra los pendientes informados por el servidor. La barra anuncia su porcentaje de avance a los lectores de pantalla.

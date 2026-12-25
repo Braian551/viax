@@ -472,7 +472,7 @@ class _ConductorProfileScreenState extends State<ConductorProfileScreen> with Si
             color: isDark ? AppColors.primaryLight : AppColors.primaryDark,
             backgroundColor: isDark ? AppColors.darkDivider : AppColors.lightDivider,
             semanticsLabel: 'Progreso de activación',
-            semanticsValue: '$completed de ${steps.length} secciones completas',
+            // Flutter calcula el valor accesible numérico a partir del progreso.
           ),
         ),
         const SizedBox(height: 16),
