@@ -184,7 +184,10 @@ El indicador del conductor se renderiza en Mapbox mediante `LocationPuck3D`.
 Los tres modos comparten el modelo local `assets/models/driver_navigation_puck.glb`.
 En 2D se observa desde arriba y en 2.5D y Super 3D se aprecia el bisel y la base.
 La escala de pantalla mantiene su tamaño al variar el zoom. Mapbox utiliza
-el rumbo de curso de su proveedor de ubicación y anima el indicador.
+el rumbo de curso de su proveedor de ubicación y anima el indicador. La
+rotación fija del modelo corrige el sentido de su punta respecto al rumbo
+que aplica Mapbox. En 2D el norte queda arriba y en seguimiento la cámara
+gira con el rumbo del conductor.
 
 La geometría se puede editar en `scripts/generate_driver_navigation_puck.py`.
 Ejecuta `python3 scripts/generate_driver_navigation_puck.py` para regenerarla

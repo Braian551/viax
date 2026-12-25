@@ -803,7 +803,9 @@ class ActiveTripController {
           // Escala en pantalla independiente del nivel de zoom.
           modelScaleMode: ModelScaleMode.VIEWPORT,
           modelScale: [58.0, 58.0, 58.0],
-          modelRotation: [0.0, 0.0, 90.0],
+          // El frente del GLB requiere medio giro respecto a su orientación
+          // anterior para coincidir con el rumbo de curso aplicado por Mapbox.
+          modelRotation: [0.0, 0.0, -90.0],
           modelTranslation: [0.0, 0.0, 0.0],
           modelElevationReference: ModelElevationReference.GROUND,
           modelCastShadows: true,
