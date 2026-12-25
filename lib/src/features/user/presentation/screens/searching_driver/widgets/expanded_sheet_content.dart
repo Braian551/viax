@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../searching_driver_state.dart';
 
@@ -43,28 +44,31 @@ class ExpandedSheetContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Omitir las etiquetas generales del servicio y conservar las específicas.
-    const generalFeatures = {
-      'seguimiento en tiempo real',
-      'asignacion continua',
-      'asignación continua',
-      'asignacion prioritaria',
-      'asignación prioritaria',
-      'cobertura ampliada',
-    };
-    final additionalFeatures = serviceFeatures
-        .map((feature) => feature.trim())
-        .where(
-          (feature) =>
-              feature.isNotEmpty &&
-              !generalFeatures.contains(feature.toLowerCase()),
+    final features = serviceFeatures
+        .map(
+          (feature) => feature.trim().replaceFirst('Asignacion', 'Asignación'),
         )
+        .where((feature) => feature.isNotEmpty)
         .toSet()
         .toList(growable: false);
+    final message = state.uiMessage.trim();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (state.flowState == SearchFlowState.searchingDriver) ...[
+          _SearchMetrics(state: state),
+          if (message.isNotEmpty && message != state.radiusLabel) ...[
+            const SizedBox(height: 12),
+            Text(
+              message,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
+        ],
         if (state.visibleDriver != null) ...[
           _DriverPreviewCard(driver: state.visibleDriver!),
           const SizedBox(height: 16),
@@ -73,23 +77,27 @@ class ExpandedSheetContent extends StatelessWidget {
           price: priceLabel,
           vehicle: vehicleLabel,
           payment: paymentLabel,
+          company: state.currentCompany?.name.trim().isNotEmpty == true
+              ? state.currentCompany!.name.trim()
+              : state.searchMode == 'azar'
+              ? 'Al azar'
+              : null,
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         _RouteDetail(origin: originLabel, destination: destinationLabel),
-        if (additionalFeatures.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          Text(
-            'Incluye',
-            style: Theme.of(context).textTheme.titleSmall
-                ?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            additionalFeatures.join(' · '),
-            style: Theme.of(context).textTheme.bodySmall,
+        if (features.isNotEmpty) ...[
+          const SizedBox(height: 24),
+          _SectionTitle(title: 'Incluye'),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: features
+                .map((feature) => _FeaturePill(label: feature))
+                .toList(),
           ),
         ],
-        const SizedBox(height: 16),
+        const SizedBox(height: 24),
         if (state.flowState == SearchFlowState.selectingFare &&
             onFareSelected != null) ...[
           SizedBox(
@@ -99,13 +107,22 @@ class ExpandedSheetContent extends StatelessWidget {
               child: const Text('Confirmar servicio'),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 8),
         ],
-        Center(
-          child: TextButton.icon(
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
             onPressed: state.isCancelling ? null : onCancel,
-            style: TextButton.styleFrom(
+            style: OutlinedButton.styleFrom(
               foregroundColor: Theme.of(context).colorScheme.error,
+              side: BorderSide(
+                color: Theme.of(context).colorScheme.error
+                    .withValues(alpha: 0.30),
+              ),
+              minimumSize: const Size(0, 48),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
             ),
             icon: const Icon(Icons.close_rounded, size: 18),
             label: Text(
@@ -122,16 +139,110 @@ class ExpandedSheetContent extends StatelessWidget {
   }
 }
 
+class _SearchMetrics extends StatelessWidget {
+  final SearchingDriverState state;
+
+  const _SearchMetrics({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final seconds = state.totalSecondsElapsed;
+    final minutes = (seconds ~/ 60).toString().padLeft(2, '0');
+    final remainder = (seconds % 60).toString().padLeft(2, '0');
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        _MetricPill(
+          icon: Icons.radar_rounded,
+          label: 'Radio · ' + state.currentRadiusKm.toString() + ' km',
+        ),
+        _MetricPill(
+          icon: Icons.schedule_rounded,
+          label: 'Tiempo · ' + minutes + ':' + remainder,
+        ),
+        if (state.nearbyDriverCount > 0)
+          _MetricPill(
+            icon: Icons.people_outline_rounded,
+            label: state.nearbyDriverCount == 1
+                ? '1 conductor cerca'
+                : state.nearbyDriverCount.toString() + ' conductores cerca',
+          ),
+      ],
+    );
+  }
+}
+
+class _MetricPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+
+  const _MetricPill({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: colors.primary),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _TripSummary extends StatelessWidget {
   final String? price;
   final String vehicle;
   final String payment;
+  final String? company;
 
   const _TripSummary({
     required this.price,
     required this.vehicle,
     required this.payment,
+    required this.company,
   });
+
+  String _formatPrice(String value) {
+    final match = RegExp(r'^\s*\$\s*(\d+)\s*$').firstMatch(value);
+    final amount = match == null ? null : int.tryParse(match.group(1)!);
+    if (amount == null) return value;
+    return r'$' + NumberFormat.decimalPattern('es_CO').format(amount);
+  }
+
+  IconData get _vehicleIcon {
+    switch (vehicle.toLowerCase().trim()) {
+      case 'moto':
+        return Icons.two_wheeler_rounded;
+      case 'mototaxi':
+        return Icons.electric_rickshaw_rounded;
+      case 'taxi':
+        return Icons.local_taxi_rounded;
+      case 'carro':
+      case 'auto':
+        return Icons.directions_car_rounded;
+      default:
+        return Icons.directions_rounded;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -140,39 +251,135 @@ class _TripSummary extends StatelessWidget {
     final hasPrice = price != null && price!.trim().isNotEmpty;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: _sheetPrimaryTint(context, lightAlpha: 0.06, darkAlpha: 0.12),
+        color: _sheetPrimaryTint(context, lightAlpha: 0.07, darkAlpha: 0.13),
         borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.primary.withValues(alpha: 0.16)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (hasPrice) ...[
-            Text(
-              'Tarifa estimada',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: _sheetMutedTextColor(context),
-              ),
-            ),
-            const SizedBox(height: 2),
-          ],
           Text(
-            hasPrice ? price! : vehicle,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              color: colors.onSurface,
-              fontWeight: FontWeight.w700,
+            'Tarifa estimada',
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: colors.onSurfaceVariant,
             ),
           ),
           const SizedBox(height: 4),
           Text(
-            hasPrice ? '$vehicle · $payment' : payment,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: _sheetMutedTextColor(context),
+            hasPrice ? _formatPrice(price!) : 'Por confirmar',
+            style: theme.textTheme.headlineMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: colors.onSurface,
             ),
           ),
+          const SizedBox(height: 12),
+          Divider(height: 1, color: colors.primary.withValues(alpha: 0.16)),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
+              final service = _SummaryField(
+                icon: _vehicleIcon,
+                label: 'Servicio',
+                value: vehicle,
+              );
+              final method = _SummaryField(
+                icon: Icons.account_balance_wallet_outlined,
+                label: 'Pago',
+                value: payment,
+              );
+              if (constraints.maxWidth < 300 || largeText) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [service, const SizedBox(height: 12), method],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: service),
+                  const SizedBox(width: 12),
+                  Expanded(child: method),
+                ],
+              );
+            },
+          ),
+          if (company != null && company!.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _SummaryField(
+              icon: Icons.apartment_rounded,
+              label: 'Empresa',
+              value: company!,
+            ),
+          ],
         ],
       ),
+    );
+  }
+}
+
+class _SummaryField extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+
+  const _SummaryField({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 20, color: colors.primary),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                value,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: colors.onSurface,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SectionTitle extends StatelessWidget {
+  final String title;
+
+  const _SectionTitle({required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      title,
+      style: Theme.of(context).textTheme.titleMedium
+          ?.copyWith(fontWeight: FontWeight.w700),
     );
   }
 }
@@ -185,20 +392,42 @@ class _RouteDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final colors = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Ruta',
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w700,
+        const _SectionTitle(title: 'Ruta'),
+        const SizedBox(height: 12),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: colors.outlineVariant.withValues(alpha: 0.65),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _RouteStop(label: 'Origen', address: origin, destination: false),
+              Padding(
+                padding: const EdgeInsets.only(left: 9, top: 4, bottom: 4),
+                child: SizedBox(
+                  width: 2,
+                  height: 16,
+                  child: ColoredBox(color: colors.outlineVariant),
+                ),
+              ),
+              _RouteStop(
+                label: 'Destino',
+                address: destination,
+                destination: true,
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 10),
-        _RouteStop(label: origin, isDestination: false),
-        const SizedBox(height: 12),
-        _RouteStop(label: destination, isDestination: true),
       ],
     );
   }
@@ -206,9 +435,14 @@ class _RouteDetail extends StatelessWidget {
 
 class _RouteStop extends StatelessWidget {
   final String label;
-  final bool isDestination;
+  final String address;
+  final bool destination;
 
-  const _RouteStop({required this.label, required this.isDestination});
+  const _RouteStop({
+    required this.label,
+    required this.address,
+    required this.destination,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -220,25 +454,70 @@ class _RouteStop extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: 2),
           child: Icon(
-            isDestination
+            destination
                 ? Icons.location_on_rounded
-                : Icons.trip_origin_rounded,
-            size: 18,
+                : Icons.radio_button_checked_rounded,
+            size: 20,
             color: colors.primary,
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 12),
         Expanded(
-          child: Text(
-            label,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: colors.onSurface,
-              fontWeight: FontWeight.w500,
-              height: 1.3,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                address,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  height: 1.3,
+                ),
+              ),
+            ],
           ),
         ),
       ],
+    );
+  }
+}
+
+class _FeaturePill extends StatelessWidget {
+  final String label;
+
+  const _FeaturePill({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerHighest.withValues(alpha: 0.55),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.check_rounded, size: 16, color: colors.primary),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: colors.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

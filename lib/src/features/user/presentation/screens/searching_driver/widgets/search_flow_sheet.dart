@@ -98,7 +98,7 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                 children: [
                   Center(
                     child: Container(
-                      width: 36,
+                      width: 40,
                       height: 4,
                       margin: const EdgeInsets.only(top: 12, bottom: 14),
                       decoration: BoxDecoration(
@@ -110,13 +110,19 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                     ),
                   ),
                   if (!isHandleOnly) ...[
-                    CompactSheetRow(
-                      leading: widget.leading,
-                      trailing: widget.trailing,
-                      messages: widget.headerMessages,
-                      currentMessageIndex: widget.state.dynamicMessageIndex,
-                      showLeading: !isExpanded,
-                    ),
+                    if (isExpanded)
+                      _ExpandedSheetHeader(
+                        state: widget.state,
+                        messages: widget.headerMessages,
+                        trailing: widget.trailing,
+                      )
+                    else
+                      CompactSheetRow(
+                        leading: widget.leading,
+                        trailing: widget.trailing,
+                        messages: widget.headerMessages,
+                        currentMessageIndex: widget.state.dynamicMessageIndex,
+                      ),
                     AnimatedSize(
                       duration: const Duration(milliseconds: 280),
                       curve: Curves.easeInOut,
@@ -167,6 +173,68 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
           );
         },
       ),
+    );
+  }
+}
+
+class _ExpandedSheetHeader extends StatelessWidget {
+  final SearchingDriverState state;
+  final List<FlowHeaderMessage> messages;
+  final Widget trailing;
+
+  const _ExpandedSheetHeader({
+    required this.state,
+    required this.messages,
+    required this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final searching = state.flowState == SearchFlowState.searchingDriver;
+    final message = messages.isEmpty ? null : messages.first;
+    final title = searching
+        ? (state.noDriverTerminal
+              ? 'Sin conductores disponibles'
+              : 'Buscando conductor')
+        : (message?.title ?? 'Detalles del viaje');
+    final subtitle = searching
+        ? (state.noDriverTerminal ? 'La búsqueda terminó' : state.radiusLabel)
+        : (message?.subtitle ?? '');
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: colors.onSurface,
+                ),
+              ),
+              if (subtitle.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        if (searching && state.noDriverTerminal)
+          Icon(Icons.search_off_rounded, color: colors.onSurfaceVariant)
+        else
+          ExcludeSemantics(child: trailing),
+      ],
     );
   }
 }

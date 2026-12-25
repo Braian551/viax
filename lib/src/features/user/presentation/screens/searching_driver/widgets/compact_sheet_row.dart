@@ -7,7 +7,6 @@ class CompactSheetRow extends StatelessWidget {
   final Widget trailing;
   final List<FlowHeaderMessage> messages;
   final int currentMessageIndex;
-  final bool showLeading;
 
   const CompactSheetRow({
     super.key,
@@ -15,7 +14,6 @@ class CompactSheetRow extends StatelessWidget {
     required this.trailing,
     required this.messages,
     required this.currentMessageIndex,
-    this.showLeading = true,
   });
 
   @override
@@ -25,16 +23,12 @@ class CompactSheetRow extends StatelessWidget {
     final isNarrow = MediaQuery.sizeOf(context).width < 360;
 
     return ConstrainedBox(
-      constraints: BoxConstraints(
-        minHeight: showLeading ? (isNarrow ? 82 : 72) : 56,
-      ),
+      constraints: BoxConstraints(minHeight: isNarrow ? 82 : 72),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (showLeading) ...[
-            Padding(padding: const EdgeInsets.only(top: 2), child: leading),
-            SizedBox(width: isNarrow ? 10 : 12),
-          ],
+          Padding(padding: const EdgeInsets.only(top: 2), child: leading),
+          SizedBox(width: isNarrow ? 10 : 12),
           Expanded(
             child: DynamicStatusHeader(
               messages: messages,
