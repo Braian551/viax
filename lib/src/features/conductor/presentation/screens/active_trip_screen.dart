@@ -1653,6 +1653,21 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: _buildNavigationCard(isDark),
                   ),
+                  if (!_controller.arrivedAtPickup &&
+                      _controller.driverLocation != null &&
+                      !_controller.loadingRoute &&
+                      _controller.remainingRouteMeters == null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _controller.retryRoute,
+                        icon: const Icon(Icons.refresh_rounded),
+                        label: const Text('Reintentar ruta'),
+                        style: TextButton.styleFrom(
+                          backgroundColor: Theme.of(context).colorScheme.surface,
+                        ),
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   Row(
                     children: [
@@ -1867,7 +1882,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         key: const ValueKey('persistent_conductor_trip_map'),
         cameraOptions: CameraOptions(
           center: _controller.driverLocation,
-          zoom: 16,
+          zoom: 18.5,
           // Comenzar sin pitch para evitar congelamientos en algunos GPUs
           pitch: 0,
           bearing: _controller.currentBearing,
@@ -1979,8 +1994,21 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         ? null : _controller.calculateDistance(location, target);
     final maneuver = _controller.nextManeuver;
     final maneuverMeters = _controller.nextManeuverMeters;
-    final hasInstruction = maneuver != null &&
-        maneuver.instruction.trim().isNotEmpty &&
+    final instruction = maneuver == null ? null : maneuver.instruction.trim().isNotEmpty
+        ? maneuver.instruction
+        : switch (maneuver.maneuver) {
+            'arrive' => 'Llegada al destino',
+            'roundabout' || 'rotary' => 'Entra en la glorieta',
+            'merge' => 'Incorpórate a la vía',
+            _ => switch (maneuver.modifier) {
+                'left' || 'sharp left' || 'slight left' => 'Gira a la izquierda',
+                'right' || 'sharp right' || 'slight right' => 'Gira a la derecha',
+                'straight' => 'Continúa recto',
+                'uturn' => 'Haz un retorno',
+                _ => null,
+              },
+          };
+    final hasInstruction = maneuver != null && instruction != null &&
         maneuverMeters != null && maneuverMeters.isFinite;
 
     final distanceText = waiting
@@ -1988,8 +2016,8 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         : hasInstruction
             ? _formatNavigationDistance(maneuverMeters)
             : remaining != null
-                ? 'En viaje'
-                : straightDistance != null ? 'Sin indicaciones' : 'Sin ruta';
+                ? _formatNavigationDistance(remaining)
+                : _controller.loadingRoute ? 'Calculando ruta' : 'Sin ruta';
     return NavigationCard(
       distanceText: distanceText,
       toPickup: _controller.toPickup,
@@ -1997,8 +2025,12 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       instruction: waiting
           ? 'Esperando al pasajero'
           : hasInstruction
-              ? maneuver.instruction
-              : _controller.toPickup ? 'hacia el punto de recogida' : 'hacia el destino',
+              ? instruction
+              : _controller.loadingRoute
+                  ? 'Calculando indicaciones'
+                  : remaining != null
+                      ? (_controller.hasRouteMatch ? 'Hacia el destino' : 'Ubicando al conductor en la ruta')
+                      : straightDistance != null ? 'Esperando indicaciones de ruta' : 'Esperando ubicación',
       modifier: !waiting && hasInstruction ? maneuver.modifier : null,
       maneuver: !waiting && hasInstruction ? maneuver.maneuver : null,
       roadReference: !waiting && hasInstruction ? maneuver.roadReference : null,

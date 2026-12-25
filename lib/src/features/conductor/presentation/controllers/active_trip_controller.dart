@@ -82,6 +82,8 @@ class ActiveTripController {
     return (duration * remaining / length / 60).ceil();
   }
 
+  bool get hasRouteMatch => _routeProgress?.matchedSegment != null;
+
   double? get nextManeuverMeters => driverLocation == null ? null : _routeProgress?.nextManeuverMeters;
   double? get currentSpeedLimit {
     final index = _routeProgress?.reliableSegment;
@@ -123,6 +125,8 @@ class ActiveTripController {
   double _safeBottom = 0;
   Timer? _ornamentTimer;
   Timer? _gpsRetryTimer;
+  Timer? _routeRetryTimer;
+  int _initialRouteFailures = 0;
   Timer? _cameraInsetTimer;
   Timer? _panelTransitionTimer;
   bool _startingLocation = false;
@@ -133,6 +137,7 @@ class ActiveTripController {
   DriverRouteRenderer? _routeRenderer;
   MapboxRoute? _visualRoute;
   DateTime? _lastReroute;
+  Point? _lastRerouteOrigin;
   int _rerouteFailures = 0;
   int _offRouteFixes = 0;
 
@@ -196,6 +201,7 @@ class ActiveTripController {
     mapReady = false;
     _ornamentTimer?.cancel();
     _gpsRetryTimer?.cancel();
+    _routeRetryTimer?.cancel();
     _cameraInsetTimer?.cancel();
     _panelTransitionTimer?.cancel();
     _stopLocationTracking();
@@ -526,12 +532,10 @@ class ActiveTripController {
     try {
       await Future.delayed(const Duration(milliseconds: 50));
       final center = _driverCameraCenter;
-      if (mapboxMap == null || isDisposed || center == null) return;
+      if (mapboxMap == null || isDisposed || center == null || !_followingDriver) return;
 
-      await mapboxMap!.setCamera(CameraOptions(
-        center: center, zoom: 14, pitch: 0,
-        padding: MbxEdgeInsets(top: 0, left: 0, bottom: 0, right: 0),
-      ));
+      // El calentamiento conserva el encuadre de conducción y respeta la vista general.
+      await mapboxMap!.setCamera(_navigationCamera(center));
     } catch (e) {
       debugPrint('Renderer warm-up omitido: $e');
     }
@@ -626,9 +630,8 @@ class ActiveTripController {
       if (isDisposed) return;
 
       _updateDriverPosition(pos);
-      await loadRoute();
-      await moveCameraToDriver();
-
+      // Enfocar antes de esperar Directions y mantener el GPS activo durante la consulta.
+      await _quickFocusOnDriver();
       if (isDisposed) return;
 
       // Iniciar stream de posición
@@ -650,6 +653,7 @@ class ActiveTripController {
             },
             cancelOnError: true,
           );
+      unawaited(loadRoute());
     } catch (e) {
       if (isDisposed) return;
       _setDefaultLocation('No se pudo obtener tu ubicación');
@@ -701,7 +705,8 @@ class ActiveTripController {
     final maneuver = nextManeuver;
     final meters = nextManeuverMeters;
     final index = _routeProgress?.nextManeuverIndex;
-    if (navigationPreferences.voice && !arrivedAtPickup && maneuver != null &&
+    if (navigationPreferences.voice && !arrivedAtPickup &&
+        _routeProgress?.matchedSegment != null && maneuver != null &&
         meters != null && index != null) {
       _voice.maneuver(_routeRequestId, index, meters, maneuver.instruction);
     }
@@ -719,8 +724,16 @@ class ActiveTripController {
     final distance = _routeProgress?.distanceToRoute;
     if (arrivedAtPickup || loadingRoute ||
         !position.accuracy.isFinite || position.accuracy <= 0 || position.accuracy > 25 ||
-        !position.speed.isFinite || position.speed < 1 || distance == null ||
-        distance < math.max(45, position.accuracy * 2)) {
+        distance == null || distance < math.max(45, position.accuracy * 2) ||
+        ((!position.speed.isFinite || position.speed < 1) && distance < 80)) {
+      _offRouteFixes = 0;
+      return;
+    }
+    // Si una vía no es accesible desde el GPS, evitar recalcular sin desplazamiento.
+    final origin = _lastRerouteOrigin;
+    final current = driverLocation;
+    if (origin != null && current != null && _rerouteFailures == 0 &&
+        calculateDistance(origin, current) < 30) {
       _offRouteFixes = 0;
       return;
     }
@@ -733,6 +746,7 @@ class ActiveTripController {
     }
     _offRouteFixes = 0;
     _lastReroute = now;
+    _lastRerouteOrigin = current;
     unawaited(loadRoute(forceRefresh: true));
   }
 
@@ -986,9 +1000,34 @@ class ActiveTripController {
   // RUTA
   // =========================================================================
 
+  // Recuperar una ruta inicial fallida aun cuando el conductor esté detenido.
+  void _scheduleInitialRouteRetry(int requestId) {
+    if (isDisposed || requestId != _routeRequestId ||
+        _visualRoute != null || arrivedAtPickup || _initialRouteFailures >= 3) {
+      return;
+    }
+    _routeRetryTimer?.cancel();
+    final delay = Duration(seconds: 10 * (1 << _initialRouteFailures));
+    _initialRouteFailures++;
+    _routeRetryTimer = Timer(delay, () {
+      _routeRetryTimer = null;
+      if (!isDisposed && requestId == _routeRequestId &&
+          _visualRoute == null && !arrivedAtPickup) {
+        unawaited(loadRoute());
+      }
+    });
+  }
+
+  Future<void> retryRoute() async {
+    if (isDisposed || loadingRoute || driverLocation == null) return;
+    _initialRouteFailures = 0;
+    await loadRoute();
+  }
+
   Future<void> loadRoute({bool forceRefresh = false}) async {
     if (driverLocation == null || isDisposed) return;
 
+    _routeRetryTimer?.cancel();
     final requestId = ++_routeRequestId;
     loadingRoute = true;
     error = null;
@@ -1010,20 +1049,22 @@ class ActiveTripController {
       // Una solicitud por ruta o recálculo, sin consultas por cada posición GPS.
       final route = await _navigationProvider.route(
         waypoints,
-        refresh: forceRefresh,
+        refresh: forceRefresh || _visualRoute == null,
         isCurrent: () => !isDisposed && requestId == _routeRequestId,
       );
       if (isDisposed || requestId != _routeRequestId) return;
 
-      if (route == null) {
+      if (route == null || route.geometry.length < 2) {
         if (forceRefresh) _rerouteFailures++;
         loadingRoute = false;
         error = 'No se pudo calcular la ruta';
+        _scheduleInitialRouteRetry(requestId);
         onStateChanged();
         return;
       }
 
       _rerouteFailures = 0;
+      _initialRouteFailures = 0;
       distanceKm = route.distanceKm;
       etaMinutes = route.durationMinutes.ceil();
       _routeGeometry = route.geometry;
@@ -1061,6 +1102,7 @@ class ActiveTripController {
       loadingRoute = false;
       if (forceRefresh) _rerouteFailures++;
       error = 'Error al calcular la ruta';
+      _scheduleInitialRouteRetry(requestId);
       onStateChanged();
     }
   }
@@ -1110,6 +1152,10 @@ class ActiveTripController {
     onStateChanged();
 
     // La ruta anterior corresponde a la recogida.
+    _initialRouteFailures = 0;
+    _lastRerouteOrigin = null;
+    _lastReroute = null;
+    _rerouteFailures = 0;
     _visualRoute = null;
     _routeGeometry = null;
     _routeProgress = null;

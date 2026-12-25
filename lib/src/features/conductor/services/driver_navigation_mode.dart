@@ -92,6 +92,7 @@ class DriverRouteProgress {
   int? _matchedSegment;
   double _progress = 0;
   LatLng? _lastAcceptedPosition;
+  DateTime? _lastMatchAt;
   int? nextManeuverIndex;
   double? nextManeuverMeters;
   LatLng? snappedPosition;
@@ -221,6 +222,8 @@ class DriverRouteProgress {
     snappedPosition = null;
     _matchedSegment = null;
     distanceToRoute = null;
+    final previousManeuver = nextManeuverIndex;
+    final previousMeters = nextManeuverMeters;
     nextManeuverIndex = null;
     nextManeuverMeters = null;
     if (!accuracy.isFinite ||
@@ -229,12 +232,25 @@ class DriverRouteProgress {
         !position.latitude.isFinite ||
         !position.longitude.isFinite ||
         _geometry.length < 2) {
+      // Una lectura imprecisa aislada no debe borrar la última indicación confirmada.
+      if (_lastMatchAt != null &&
+          DateTime.now().difference(_lastMatchAt!) < const Duration(seconds: 10)) {
+        nextManeuverIndex = previousManeuver;
+        nextManeuverMeters = previousMeters;
+      }
       return;
     }
+    // La ventana se mide en metros para rutas con muchos vértices próximos.
+    final displacement = _distance(_lastAcceptedPosition ?? _geometry.first, position);
+    final endOffset = math.min(lengthMeters, _progress + math.max(120, displacement * 2 + 40));
+    final lastSegment = math.min(
+      _geometry.length - 2,
+      math.min(_segment + 2000, math.max(_segment + 50, _segmentAt(endOffset))),
+    );
     final match = _nearest(
       position,
       math.max(0, _segment - 3),
-      math.min(_geometry.length - 2, _segment + 50),
+      lastSegment,
     );
     distanceToRoute = match?.distance;
     if (match == null ||
@@ -243,13 +259,12 @@ class DriverRouteProgress {
       return;
     }
     // Un cruce cercano no debe adelantar el progreso a otra vuelta de la ruta.
-    final previous = _lastAcceptedPosition ?? _geometry.first;
-    final displacement = _distance(previous, position);
     if (match.offset - _progress > displacement * 2 + 40) return;
     _segment = math.max(_segment, match.segment);
     _matchedSegment = _segment;
     _progress = math.max(_progress, match.offset);
     _lastAcceptedPosition = position;
+    _lastMatchAt = DateTime.now();
     // Solo acercar la vista a la vía con precisión y rumbo suficientes.
     if (accuracy <= 6 &&
         speed != null &&

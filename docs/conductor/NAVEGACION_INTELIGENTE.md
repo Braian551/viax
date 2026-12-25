@@ -22,6 +22,8 @@ Las preferencias se guardan en el dispositivo. Se accede a ellas desde el menú 
 
 El proveedor de navegación se puede sustituir mediante `DriverNavigationProvider`. Los datos asociados a la ruta mantienen el orden de los segmentos de Directions. No se usan anotaciones cuyo número no coincide con la geometría. La coincidencia sobre la ruta se limita por precisión, distancia, orden y desplazamiento. El indicador solo se ajusta a la vía con rumbo y precisión suficientes. Fuera de esa condición se conserva el GPS. La desviación requiere tres lecturas precisas y aplica una espera creciente tras errores.
 
+Al abrir el viaje, la cámara sigue al conductor antes de esperar la respuesta de Directions. La búsqueda de progreso usa distancia sobre la geometría y conserva brevemente la última indicación ante una lectura GPS imprecisa. Si falla la ruta inicial, se realizan hasta tres reintentos espaciados y se ofrece una acción manual. Un desvío grande confirmado puede recalcularse incluso con el vehículo detenido.
+
 ## Cobertura y límites
 
 | Funcionalidad | Estado | Límite |
