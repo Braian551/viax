@@ -8,6 +8,7 @@ import '../../../global/services/auth/user_service.dart';
 class TripRequestSearchService {
   static Timer? _searchTimer;
   static bool _isSearching = false;
+  static String? _lastSearchDiagnostic;
   static int? _conductorId;
   static double? _currentLat;
   static double? _currentLng;
@@ -35,6 +36,7 @@ class TripRequestSearchService {
       return;
     }
 
+    _lastSearchDiagnostic = null;
     print('Iniciando busqueda de solicitudes...');
     _isSearching = true;
 
@@ -168,12 +170,25 @@ class TripRequestSearchService {
           'latitud_actual': currentLat,
           'longitud_actual': currentLng,
           'radio_km': searchRadiusKm,
+          if (kDebugMode) 'include_search_diagnostics': true,
         },
       );
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         
+        if (kDebugMode) {
+          final diagnostic = data['search_diagnostics'];
+          final message = diagnostic is Map
+              ? 'presencia vigente=${diagnostic['presence_live']}, '
+                  'solicitud cercana sin oferta=${diagnostic['managed_waiting']}, '
+                  'señal reciente del despachador=${diagnostic['worker_signal_recent']}'
+              : 'servidor sin diagnóstico de búsqueda';
+          if (message != _lastSearchDiagnostic) {
+            debugPrint('[Búsqueda conductor] $message');
+            _lastSearchDiagnostic = message;
+          }
+        }
         if (data['success'] == true) {
           final solicitudes = List<Map<String, dynamic>>.from(
             data['solicitudes'] ?? [],
