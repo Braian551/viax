@@ -135,6 +135,32 @@ class TripCommandExecutor {
         );
       }
 
+      // Una llegada rechazada por sesión, acceso o estado requiere intervención.
+      // Evitar que la cola siga enviándola como si fuera una falla de conexión.
+      final serverMessage = parsed?['message']?.toString() ?? '';
+      final invalidTransition = response.statusCode == 400 &&
+          serverMessage.startsWith('Transición de estado inválida:');
+      if (command.commandType == 'driver_arrived' &&
+          (response.statusCode == 401 || response.statusCode == 403 ||
+              invalidTransition)) {
+        await TripCommandQueue.instance.removeById(command.id!);
+        _log(
+          tag: '[TripExecutor]',
+          tripId: command.tripId,
+          result: 'rejected_${command.commandType}_http_${response.statusCode}',
+          latencyMs: DateTime.now().difference(startedAt).inMilliseconds,
+        );
+        return TripCommandExecutionResult(
+          success: false,
+          pending: false,
+          message: response.statusCode == 401
+              ? 'Tu sesión venció. Inicia sesión nuevamente para confirmar la llegada.'
+              : response.statusCode == 403
+                  ? 'Tu cuenta no tiene acceso a este viaje.'
+                  : 'El estado del viaje cambió. Abre el viaje nuevamente para actualizarlo.',
+        );
+      }
+
       final nextRetry = command.retryCount + 1;
       await _onAttemptFailed(command: command, nextRetry: nextRetry);
 

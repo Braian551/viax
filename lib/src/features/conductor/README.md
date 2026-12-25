@@ -93,6 +93,8 @@ La consulta requiere la sesión del conductor. La aplicación envía el token de
 
 El botón «Llegué al punto» envía el cambio mediante la cola de viajes con la sesión del conductor. Si el token vence, la aplicación intenta renovar la sesión antes de repetir la petición. Las pulsaciones repetidas reutilizan el comando pendiente. El servidor reconoce una llegada ya confirmada y evita repetir la notificación al pasajero.
 
+Si el servidor rechaza la llegada por sesión, permisos o un cambio de estado, la aplicación retira ese comando de la cola e indica cómo continuar. Las fallas de conexión conservan el comando mientras queden reintentos.
+
 #### POST /actualizar_disponibilidad.php
 **Body**: `{ conductor_id, disponible, latitud?, longitud? }`
 **Respuesta**: Confirmación de actualización
