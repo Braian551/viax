@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../../../core/config/app_config.dart';
 import '../../../global/services/auth/user_service.dart';
@@ -249,11 +250,19 @@ class TripRequestSearchService {
         payload['timestamp_ms'] = timestampMsUtc;
       }
 
-      await _postWithFallback(
+      final response = await _postWithFallback(
         path: '/conductor/actualizar_ubicacion.php',
         body: payload,
         timeout: const Duration(seconds: 5),
       );
+      if (response.statusCode != 200) {
+        debugPrint('No se pudo confirmar la ubicación del conductor (HTTP ${response.statusCode}).');
+        return;
+      }
+      final data = jsonDecode(response.body);
+      if (data is! Map || data['success'] != true) {
+        debugPrint('No se pudo confirmar la ubicación del conductor.');
+      }
     } catch (e) {
       print('Error actualizando ubicacion: $e');
     }
