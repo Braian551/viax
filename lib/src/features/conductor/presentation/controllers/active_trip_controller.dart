@@ -286,7 +286,7 @@ class ActiveTripController {
     _panelExtent = extent;
     _scheduleOrnaments();
     final map = mapboxMap;
-    final center = arrivedAtPickup ? pickup : _cameraCenter ?? driverLocation;
+    final center = _driverCameraCenter;
     if (isDisposed || !_followingDriver || !mapReady || map == null || center == null) {
       return;
     }
@@ -297,7 +297,7 @@ class ActiveTripController {
     // Evitar que una actualización GPS interrumpa la animación nativa.
     _panelTransitionTimer = Timer(duration, () {
       _panelTransitionTimer = null;
-      final latestCenter = arrivedAtPickup ? pickup : _cameraCenter ?? driverLocation;
+      final latestCenter = _driverCameraCenter;
       if (!isDisposed && _followingDriver && mapReady &&
           identical(map, mapboxMap) && latestCenter != null) {
         unawaited(_updatePanelCamera(map, latestCenter));
@@ -328,7 +328,7 @@ class ActiveTripController {
       _cameraInsetTimer = Timer(const Duration(milliseconds: 64), () {
         _cameraInsetTimer = null;
         final map = mapboxMap;
-        final center = arrivedAtPickup ? pickup : _cameraCenter ?? driverLocation;
+        final center = _driverCameraCenter;
         if (!isDisposed && _followingDriver && mapReady && map != null && center != null) {
           unawaited(_updatePanelCamera(map, center));
         }
@@ -469,11 +469,10 @@ class ActiveTripController {
   Future<void> _wakeRenderer() async {
     if (mapboxMap == null || isDisposed) return;
 
-    final center = driverLocation ?? pickup;
-
     try {
       await Future.delayed(const Duration(milliseconds: 50));
-      if (mapboxMap == null || isDisposed) return;
+      final center = _driverCameraCenter;
+      if (mapboxMap == null || isDisposed || center == null) return;
 
       await mapboxMap!.setCamera(CameraOptions(
         center: center, zoom: 14, pitch: 0,
@@ -689,7 +688,7 @@ class ActiveTripController {
 
     if (now.difference(_lastCameraUpdate) < _cameraUpdateThrottle) return;
 
-    if (_followingDriver && !arrivedAtPickup && mapboxMap != null && mapReady) {
+    if (_followingDriver && mapboxMap != null && mapReady) {
       _lastCameraUpdate = now;
       await _updateFollowingCamera();
     }
@@ -765,6 +764,10 @@ class ActiveTripController {
   // CÁMARA
   // =========================================================================
 
+  // Durante la espera usar el GPS del conductor, sin ajustarlo al final de la ruta.
+  Point? get _driverCameraCenter =>
+      arrivedAtPickup ? driverLocation : _cameraCenter ?? driverLocation;
+
   // Situar al conductor dentro del mapa visible y dejar espacio para la vía.
   MbxEdgeInsets get _navigationPadding {
     final padding = DriverNavigationFraming.padding(_viewportHeight, _panelExtent);
@@ -783,8 +786,9 @@ class ActiveTripController {
     final map = mapboxMap;
     if (map == null || !mapReady || isDisposed) return;
     try {
-      final options = _followingDriver
-          ? _navigationCamera(arrivedAtPickup ? pickup : _cameraCenter ?? driverLocation ?? pickup)
+      final center = _driverCameraCenter;
+      final options = _followingDriver && center != null
+          ? _navigationCamera(center)
           : CameraOptions(
               pitch: navigationMode.pitch,
               bearing: navigationMode == DriverNavigationMode.twoD ? 0 : currentBearing,
@@ -802,9 +806,10 @@ class ActiveTripController {
 
   Future<void> _quickFocusOnDriver() async {
     final map = mapboxMap;
-    if (map == null || isDisposed || !_followingDriver) return;
+    final center = _driverCameraCenter;
+    if (map == null || center == null || isDisposed || !_followingDriver) return;
     try {
-      await map.setCamera(_navigationCamera(arrivedAtPickup ? pickup : _cameraCenter ?? driverLocation ?? pickup));
+      await map.setCamera(_navigationCamera(center));
     } catch (e) {
       debugPrint('Error en enfoque rápido: $e');
     }
@@ -813,11 +818,11 @@ class ActiveTripController {
   Future<void> _updateFollowingCamera() async {
     if (_panelTransitionTimer != null) return;
     final map = mapboxMap;
-    final center = _cameraCenter ?? driverLocation;
+    final center = _driverCameraCenter;
     if (map == null || center == null || isDisposed || !mapReady || !_followingDriver) return;
     try {
       if (WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations) {
-        await map.setCamera(_navigationCamera(_cameraCenter ?? center));
+        await map.setCamera(_navigationCamera(center));
       } else {
         await map.easeTo(
           _navigationCamera(center),
@@ -974,13 +979,13 @@ class ActiveTripController {
 
   Future<void> centerOnDriver() async {
     final map = mapboxMap;
-    final center = driverLocation;
+    final center = _driverCameraCenter;
     if (map == null || center == null || !mapReady || isDisposed) return;
     _followingDriver = true;
     _lastCameraUpdate = DateTime.now();
     onStateChanged();
     try {
-      await map.setCamera(_navigationCamera(arrivedAtPickup ? pickup : _cameraCenter ?? center));
+      await map.setCamera(_navigationCamera(center));
     } catch (e) {
       debugPrint('Error centrando: $e');
     }
@@ -998,7 +1003,7 @@ class ActiveTripController {
     arrivedAtPickup = true;
     onStateChanged();
 
-    // Mantener el punto de recogida visible durante la espera.
+    // Mantener el marcador de recogida y seguir al conductor durante la espera.
     _refreshRouteVisuals();
     if (_followingDriver) await _applyNavigationCamera();
   }

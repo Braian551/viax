@@ -197,9 +197,10 @@ se guarda localmente mediante SharedPreferences y se conserva entre viajes.
 
 La cámara acerca la vía a baja velocidad y al aproximarse una maniobra de
 Directions. A mayor velocidad amplía el campo visible. Al mover el mapa se suspende el seguimiento hasta
-que el conductor pulsa recentrar. Durante la espera la cámara permanece
-centrada en la recogida. El sistema respeta la preferencia de movimiento
-reducido del dispositivo.
+que el conductor pulsa recentrar. Durante la espera la cámara sigue la
+ubicación del conductor y el punto de recogida permanece como marcador.
+Sin ubicación disponible se conserva el encuadre actual. El sistema respeta
+la preferencia de movimiento reducido del dispositivo.
 
 El indicador del conductor se renderiza en Mapbox mediante `LocationPuck3D`.
 Los tres modos comparten el modelo local `assets/models/driver_navigation_puck.glb`.

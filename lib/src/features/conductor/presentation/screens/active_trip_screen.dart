@@ -1838,7 +1838,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       builder: () => MapWidget(
         key: const ValueKey('persistent_conductor_trip_map'),
         cameraOptions: CameraOptions(
-          center: _controller.driverLocation ?? _controller.pickup,
+          center: _controller.driverLocation,
           zoom: 16,
           // Comenzar sin pitch para evitar congelamientos en algunos GPUs
           pitch: 0,
