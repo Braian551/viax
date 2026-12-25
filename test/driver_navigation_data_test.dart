@@ -5,6 +5,7 @@ import 'package:viax/src/features/conductor/services/driver_navigation_mode.dart
 import 'package:viax/src/features/conductor/services/driver_navigation_provider.dart';
 import 'package:viax/src/features/conductor/services/driver_navigation_preferences.dart';
 import 'package:viax/src/global/services/mapbox_service.dart';
+import 'package:viax/src/theme/navigation_route_colors.dart';
 
 void main() {
   test('lee límites y duraciones solo cuando coinciden con la geometría', () {
@@ -175,6 +176,15 @@ void main() {
     expect(speed.limitAt(route, 0), 40);
     expect(speed.limitAt(route, 1), isNull);
     expect(speed.limitAt(null, 0), isNull);
+  });
+
+  test('usa el color base cuando el tráfico es desconocido', () {
+    expect(NavigationRouteColors.forCongestion('low'), NavigationRouteColors.fill);
+    expect(NavigationRouteColors.forCongestion('unknown'), NavigationRouteColors.fill);
+    expect(NavigationRouteColors.forCongestion(null), NavigationRouteColors.fill);
+    expect(NavigationRouteColors.forCongestion('moderate'), NavigationRouteColors.moderateTraffic);
+    expect(NavigationRouteColors.forCongestion('heavy'), NavigationRouteColors.heavyTraffic);
+    expect(NavigationRouteColors.forCongestion('severe'), NavigationRouteColors.severeTraffic);
   });
 
 }

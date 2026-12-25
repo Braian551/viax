@@ -9,7 +9,7 @@ Los ajustes del viaje guardan las preferencias en el dispositivo. El modo predet
 | Función | Fuente y comportamiento |
 |---|---|
 | Ruta y ETA | Directions entrega geometría, distancia, duración y pasos. El panel inferior muestra distancia, duración y hora estimadas cuando hay una ruta disponible |
-| Tráfico | `congestion` y `congestion_numeric` por segmento. Azul para circulación baja, amarillo para moderada, naranja para elevada, rojo para elevada con valor numérico de 75 o más y rojo oscuro para severa. Azul neutro cuando el dato es desconocido |
+| Tráfico | `congestion` por segmento. Azul para circulación baja o desconocida, naranja para moderada, rojo para elevada y rojo oscuro para severa. El azul desconocido no confirma circulación normal |
 | Maniobras | Los pasos proporcionan las instrucciones y los nombres. Las flechas sobre la ruta siguen su geometría. La tarjeta superior distingue distancia a la maniobra y distancia total |
 | Carriles | Se muestran bajo la tarjeta cuando existen datos de la intersección de la maniobra. Se destacan los carriles activos o, si no hay preferencia, los válidos |
 | Velocidad | GPS y `maxspeed` cuando existe coincidencia fiable. La unidad predeterminada es km/h y puede cambiarse a mph. Sin límite disponible se oculta la señal |
@@ -21,6 +21,10 @@ Los ajustes del viaje guardan las preferencias en el dispositivo. El modo predet
 El proveedor de rutas se expone mediante `DriverNavigationProvider` y el de actualización de tráfico mediante `DriverTrafficProvider`. `DriverGuidanceProvider` y `DriverSpeedLimitProvider` consultan los pasos y límites de la respuesta existente. Sus modelos aún son de Mapbox. La interfaz de búsqueda y geocodificación existente se mantiene separada del viaje. Sustituir esos modelos por contratos independientes del proveedor queda pendiente.
 
 La coincidencia local con la ruta considera precisión, rumbo y distancia. Cuando no es fiable se conserva el GPS. La desviación exige tres lecturas precisas y aplica una espera creciente tras errores. Al iniciar el viaje la cámara sigue al conductor mientras se calcula la ruta. Hay hasta tres reintentos espaciados si falla la ruta inicial. No se consulta Map Matching remoto con cada posición.
+
+## Colores de navegación
+
+La línea y su borde siguen la paleta del [ejemplo de Mapbox Navigation](https://docs.mapbox.com/android/navigation/ux/guides/configuration/component-styles/#route-line-coloring). El azul de la línea es #3064F5 y el borde #1247B2. El borde mejora la separación del mapa y no indica tráfico. El ejemplo usa #FF8E00 para congestión moderada, #FF3543 para elevada y #9C1447 para severa. Los datos desconocidos conservan el azul base. Se mantiene la misma paleta en los modos claro y oscuro.
 
 ## Solicitudes y cobertura
 
