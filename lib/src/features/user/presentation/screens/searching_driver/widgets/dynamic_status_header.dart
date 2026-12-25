@@ -127,13 +127,17 @@ class _DynamicStatusHeaderState extends State<DynamicStatusHeader> {
             overflow: TextOverflow.ellipsis,
             style: widget.titleStyle,
           ),
-          const SizedBox(height: 4),
-          Text(
-            message.subtitle,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: widget.subtitleStyle,
-          ),
+          if (message.subtitle.trim().isNotEmpty &&
+              message.subtitle.trim().toLowerCase() !=
+                  message.title.trim().toLowerCase()) ...[
+            const SizedBox(height: 4),
+            Text(
+              message.subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: widget.subtitleStyle,
+            ),
+          ],
         ],
       ),
     );

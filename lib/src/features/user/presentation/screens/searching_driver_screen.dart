@@ -1111,10 +1111,22 @@ class _SearchingDriverScreenState extends State<SearchingDriverScreen>
                         children: [
                           Row(
                             children: [
-                              IconButton.filledTonal(
-                                tooltip: 'Salir de la búsqueda',
-                                onPressed: _showCancelDialog,
-                                icon: const Icon(Icons.arrow_back_rounded),
+                              Material(
+                                color: theme.colorScheme.surface,
+                                surfaceTintColor: Colors.transparent,
+                                elevation: 3,
+                                shadowColor: Colors.black.withValues(alpha: 0.18),
+                                shape: CircleBorder(
+                                  side: BorderSide(
+                                    color: theme.colorScheme.onSurface.withValues(alpha: 0.12),
+                                  ),
+                                ),
+                                child: IconButton(
+                                  tooltip: 'Salir de la búsqueda',
+                                  onPressed: _showCancelDialog,
+                                  color: theme.colorScheme.onSurface,
+                                  icon: const Icon(Icons.arrow_back_rounded, size: 22),
+                                ),
                               ),
                               Expanded(
                                 child: Center(

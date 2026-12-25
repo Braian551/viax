@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'dynamic_status_header.dart';
 
 class CompactSheetRow extends StatelessWidget {
-  final Widget leading;
+  final Widget? leading;
   final Widget trailing;
   final List<FlowHeaderMessage> messages;
   final int currentMessageIndex;
@@ -23,12 +23,16 @@ class CompactSheetRow extends StatelessWidget {
     final isNarrow = MediaQuery.sizeOf(context).width < 360;
 
     return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: isNarrow ? 82 : 72),
+      constraints: BoxConstraints(
+        minHeight: leading == null ? 52 : (isNarrow ? 82 : 72),
+      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(padding: const EdgeInsets.only(top: 2), child: leading),
-          SizedBox(width: isNarrow ? 10 : 12),
+          if (leading != null) ...[
+            Padding(padding: const EdgeInsets.only(top: 2), child: leading),
+            SizedBox(width: isNarrow ? 10 : 12),
+          ],
           Expanded(
             child: DynamicStatusHeader(
               messages: messages,

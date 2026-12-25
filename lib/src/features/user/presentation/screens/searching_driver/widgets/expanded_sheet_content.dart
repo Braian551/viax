@@ -245,32 +245,73 @@ class _TripSummary extends StatelessWidget {
     final hasPrice = price != null && price!.trim().isNotEmpty;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: _sheetPrimaryTint(context, lightAlpha: 0.07, darkAlpha: 0.13),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: colors.primary.withValues(alpha: 0.16)),
+        color: Color.alphaBlend(
+          colors.onSurface.withValues(alpha: 0.025),
+          colors.surface,
+        ),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: colors.onSurface.withValues(alpha: 0.10)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.035),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Tarifa estimada',
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Tarifa estimada',
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        letterSpacing: 0,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      hasPrice ? _formatPrice(price!) : 'Por confirmar',
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.6,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              ExcludeSemantics(
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: colors.primary.withValues(alpha: 0.10),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.receipt_long_outlined,
+                    size: 20,
+                    color: colors.primary,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            hasPrice ? _formatPrice(price!) : 'Por confirmar',
-            style: theme.textTheme.headlineMedium?.copyWith(
-              fontWeight: FontWeight.w700,
-              color: colors.onSurface,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Divider(height: 1, color: colors.primary.withValues(alpha: 0.16)),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
+          Divider(height: 1, color: colors.onSurface.withValues(alpha: 0.10)),
+          const SizedBox(height: 16),
           LayoutBuilder(
             builder: (context, constraints) {
               final largeText = MediaQuery.textScalerOf(context).scale(14) > 18;
@@ -284,7 +325,7 @@ class _TripSummary extends StatelessWidget {
                 label: 'Pago',
                 value: _paymentLabel,
               );
-              if (constraints.maxWidth < 300 || largeText) {
+              if (constraints.maxWidth < 260 || largeText) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [service, const SizedBox(height: 12), method],
@@ -301,11 +342,40 @@ class _TripSummary extends StatelessWidget {
             },
           ),
           if (company != null && company!.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            _SummaryField(
-              icon: Icons.apartment_rounded,
-              label: 'Empresa',
-              value: company!,
+            const SizedBox(height: 16),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.apartment_outlined,
+                  size: 20,
+                  color: colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Empresa',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          letterSpacing: 0,
+                        ),
+                      ),
+                      Text(
+                        company!,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurface,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ],
         ],
@@ -334,7 +404,7 @@ class _SummaryField extends StatelessWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 2),
-          child: Icon(icon, size: 20, color: colors.primary),
+          child: Icon(icon, size: 20, color: colors.onSurfaceVariant),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -345,6 +415,7 @@ class _SummaryField extends StatelessWidget {
                 label,
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: colors.onSurfaceVariant,
+                  letterSpacing: 0,
                 ),
               ),
               const SizedBox(height: 2),
@@ -353,6 +424,7 @@ class _SummaryField extends StatelessWidget {
                 style: theme.textTheme.bodyMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                   color: colors.onSurface,
+                  letterSpacing: 0,
                 ),
               ),
             ],

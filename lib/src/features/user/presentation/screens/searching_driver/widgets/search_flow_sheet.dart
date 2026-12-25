@@ -116,7 +116,11 @@ class _SearchFlowSheetState extends State<SearchFlowSheet> {
                       )
                     else
                       CompactSheetRow(
-                        leading: widget.leading,
+                        leading:
+                            widget.state.flowState ==
+                                SearchFlowState.searchingDriver
+                            ? null
+                            : widget.leading,
                         trailing: widget.trailing,
                         messages: widget.headerMessages,
                         currentMessageIndex: widget.state.dynamicMessageIndex,
