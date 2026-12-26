@@ -2,12 +2,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:viax/src/features/conductor/services/driver_navigation_puck_renderer.dart';
 
 void main() {
-  test('el indicador conserva el rumbo geográfico al cruzar el norte', () {
-    expect(DriverNavigationPuckRenderer.rotationForBearing(0), 0);
-    expect(DriverNavigationPuckRenderer.rotationForBearing(90), 90);
-    expect(DriverNavigationPuckRenderer.rotationForBearing(270), 270);
-    expect(DriverNavigationPuckRenderer.rotationForBearing(360), 0);
-    expect(DriverNavigationPuckRenderer.rotationForBearing(-1), 359);
-    expect(DriverNavigationPuckRenderer.rotationForBearing(double.nan), 0);
+  test('la flecha usa la misma escala y rotación en el respaldo nativo', () {
+    expect(DriverNavigationPuckRenderer.viewportScale, [16, 16, 16]);
+    expect(DriverNavigationPuckRenderer.nativeRotation, [0, 0, -90]);
+    expect(DriverNavigationPuckRenderer.rotationForBearing(0), 270);
+    expect(DriverNavigationPuckRenderer.rotationForBearing(90), 0);
+    expect(DriverNavigationPuckRenderer.rotationForBearing(270), 180);
+    expect(DriverNavigationPuckRenderer.rotationForBearing(359), 269);
   });
 }

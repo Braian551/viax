@@ -886,7 +886,7 @@ class ActiveTripController {
     }
   }
 
-  // Mapbox dibuja el indicador sobre la ubicación geográfica interpolada.
+  // Mapbox renderiza el modelo sobre la ubicación geográfica y anima el rumbo.
   Future<void> _enableLocationPuck() async {
     final map = mapboxMap;
     if (map == null || isDisposed) return;
@@ -904,10 +904,9 @@ class ActiveTripController {
       await map.location.updateSettings(LocationComponentSettings(enabled: false));
       _puckRenderer = renderer;
       _scheduleCameraFrame();
-    } catch (e) {
+    } catch (_) {
       await renderer.dispose();
-      debugPrint('No se pudo iniciar el indicador gráfico: $e');
-      // Mantener un indicador visible si el estilo no admite la capa de símbolos.
+      // Mantener un indicador visible si el estilo no admite la capa de modelos.
       await _enableNativeLocationPuck();
     }
   }
@@ -916,16 +915,30 @@ class ActiveTripController {
     final map = mapboxMap;
     if (map == null || isDisposed) return;
     try {
-      // Sin un modelo personalizado, Mapbox usa su indicador 2D nativo.
       await map.location.updateSettings(LocationComponentSettings(
         enabled: true,
         pulsingEnabled: false,
         showAccuracyRing: false,
         puckBearingEnabled: true,
         puckBearing: PuckBearing.COURSE,
+        locationPuck: LocationPuck(locationPuck3D: LocationPuck3D(
+          modelUri: 'asset://assets/models/driver_navigation_puck_contact.glb',
+          // Escala en pantalla independiente del nivel de zoom.
+          modelScaleMode: ModelScaleMode.VIEWPORT,
+          modelScale: DriverNavigationPuckRenderer.viewportScale,
+          // La capa y el respaldo comparten la orientación del frente del GLB.
+          modelRotation: DriverNavigationPuckRenderer.nativeRotation,
+          // Separar la base del modelo de las líneas apoyadas en el suelo.
+          modelTranslation: [0.0, 0.0, 0.5],
+          modelElevationReference: ModelElevationReference.GROUND,
+          modelCastShadows: false,
+          // Mantener los colores del indicador bajo la luz nocturna de Mapbox.
+          modelReceiveShadows: false,
+          modelEmissiveStrength: 1.0,
+        )),
       ));
     } catch (e) {
-      debugPrint('No se pudo habilitar el indicador de respaldo: $e');
+      debugPrint('No se pudo habilitar el indicador 3D: $e');
     }
   }
 
@@ -1075,9 +1088,8 @@ class ActiveTripController {
       final renderer = _puckRenderer;
       try {
         await renderer?.update(next.puck);
-      } catch (e) {
+      } catch (_) {
         if (identical(renderer, _puckRenderer) && renderer != null) {
-          debugPrint('No se pudo actualizar el indicador gráfico: $e');
           _puckRenderer = null;
           await renderer.dispose();
           await _enableNativeLocationPuck();
