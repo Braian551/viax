@@ -44,7 +44,7 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final ScrollController _scrollController = ScrollController();
   final FocusNode _inputFocusNode = FocusNode();
   
@@ -54,25 +54,88 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _isActionLoading = false;
   UserBlockState? _blockState;
   StreamSubscription<List<ChatMessage>>? _messagesSubscription;
+  Timer? _readSyncTimer;
+  bool _isForeground = true;
+  bool _needsReadSync = true;
+  bool _markingRead = false;
+  bool _loadingReceipts = false;
 
   @override
   void initState() {
     super.initState();
-    ChatService.isChatOpen = true; // Indicar que el chat está abierto
+    WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _isForeground = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    ChatService.isChatOpen = _isForeground;
     _loadMessages();
     _subscribeToMessages();
     _loadBlockState();
-    
-    // Marcar todos los mensajes como leídos al abrir el chat
-    ChatService.markAsRead(
-      solicitudId: widget.solicitudId,
-      usuarioId: widget.miUsuarioId,
-    );
-    
-    // NOTA: No iniciamos polling aquí porque ya se maneja en la pantalla
-    // del viaje activo (UserActiveTripScreen o ConductorActiveTripScreen).
-    // Si se inicia aquí, al cerrar el chat se detendría todo el polling
-    // y el usuario dejaría de recibir notificaciones.
+
+    // El viaje mantiene el sondeo de mensajes. El chat sincroniza las lecturas visibles.
+    _readSyncTimer = Timer.periodic(const Duration(seconds: 3), (_) {
+      _syncChatState();
+    });
+    _syncChatState();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _isForeground = state == AppLifecycleState.resumed;
+    ChatService.isChatOpen = _isForeground;
+    if (_isForeground) {
+      _needsReadSync = true;
+      _syncChatState();
+    }
+  }
+
+  void _syncChatState() {
+    if (!mounted || !_isForeground) return;
+    unawaited(_markPendingRead());
+    unawaited(_syncReadReceipts());
+  }
+
+  Future<void> _markPendingRead() async {
+    if (!_needsReadSync || _markingRead || !_isForeground) return;
+    _markingRead = true;
+    _needsReadSync = false;
+    try {
+      final success = await ChatService.markAsRead(
+        solicitudId: widget.solicitudId,
+        usuarioId: widget.miUsuarioId,
+      );
+      if (!success) _needsReadSync = true;
+    } catch (_) {
+      _needsReadSync = true;
+    } finally {
+      _markingRead = false;
+    }
+  }
+
+  Future<void> _syncReadReceipts() async {
+    if (_loadingReceipts || !_isForeground) return;
+    final ids = _messages
+        .where((message) => message.esMio(widget.miUsuarioId) && !message.leido)
+        .map((message) => message.id)
+        .toList();
+    if (ids.isEmpty) return;
+
+    _loadingReceipts = true;
+    final receipts = <int, DateTime?>{};
+    try {
+      for (var offset = 0; offset < ids.length; offset += 100) {
+        if (!mounted || !_isForeground) return;
+        final end = offset + 100 < ids.length ? offset + 100 : ids.length;
+        receipts.addAll(await ChatService.getReadReceipts(
+          solicitudId: widget.solicitudId,
+          usuarioId: widget.miUsuarioId,
+          messageIds: ids.sublist(offset, end),
+        ));
+      }
+      if (!mounted || !_isForeground || receipts.isEmpty) return;
+      setState(() => _messages = applyChatReadReceipts(_messages, receipts));
+    } finally {
+      _loadingReceipts = false;
+    }
   }
 
   Future<void> _loadBlockState() async {
@@ -261,6 +324,8 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void dispose() {
     ChatService.isChatOpen = false; // Indicar que el chat se cerró
+    WidgetsBinding.instance.removeObserver(this);
+    _readSyncTimer?.cancel();
     _messagesSubscription?.cancel();
     // NOTA: No detenemos el polling aquí porque se maneja en la pantalla padre.
     // Detenerlo aquí causaba que el cliente dejara de recibir notificaciones
@@ -271,14 +336,33 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _addMessages(Iterable<ChatMessage> messages) {
+    final incoming = messages.toList();
+    final previousIds = _messages.map((message) => message.id).toSet();
     final merged = mergeChatMessages(
       existing: _messages,
-      incoming: messages,
+      incoming: incoming,
       solicitudId: widget.solicitudId,
     );
-    if (merged.length == _messages.length) return;
+    var changed = merged.length != _messages.length;
+    if (!changed) {
+      for (var i = 0; i < merged.length; i++) {
+        if (!identical(merged[i], _messages[i])) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (!changed) return;
+
+    if (incoming.any((message) =>
+        message.solicitudId == widget.solicitudId &&
+        message.destinatarioId == widget.miUsuarioId &&
+        !previousIds.contains(message.id))) {
+      _needsReadSync = true;
+    }
     setState(() => _messages = merged);
-    _scrollToBottom();
+    _syncChatState();
+    if (merged.length > previousIds.length) _scrollToBottom();
   }
 
   void _subscribeToMessages() {
@@ -305,6 +389,12 @@ class _ChatScreenState extends State<ChatScreen> {
           _isLoading = false;
         });
         
+        if (messages.any((message) =>
+            message.solicitudId == widget.solicitudId &&
+            message.destinatarioId == widget.miUsuarioId && !message.leido)) {
+          _needsReadSync = true;
+        }
+        _syncChatState();
         // Scroll al final después de cargar
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _scrollToBottom(animate: false);

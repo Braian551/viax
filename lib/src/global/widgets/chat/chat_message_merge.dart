@@ -9,7 +9,12 @@ List<ChatMessage> mergeChatMessages({
   final byId = <int, ChatMessage>{};
   for (final message in existing.followedBy(incoming)) {
     if (message.solicitudId == solicitudId) {
-      byId.putIfAbsent(message.id, () => message);
+      final previous = byId[message.id];
+      if (previous == null) {
+        byId[message.id] = message;
+      } else if (message.leido && !previous.leido) {
+        byId[message.id] = previous.withReadReceipt(message.leidoEn);
+      }
     }
   }
 
@@ -17,4 +22,15 @@ List<ChatMessage> mergeChatMessages({
     final dateOrder = a.fechaCreacion.compareTo(b.fechaCreacion);
     return dateOrder != 0 ? dateOrder : a.id.compareTo(b.id);
   });
+}
+
+/// Aplica confirmaciones sin retroceder mensajes que ya fueron leídos.
+List<ChatMessage> applyChatReadReceipts(
+  Iterable<ChatMessage> messages,
+  Map<int, DateTime?> receipts,
+) {
+  return messages.map((message) {
+    if (message.leido || !receipts.containsKey(message.id)) return message;
+    return message.withReadReceipt(receipts[message.id]);
+  }).toList();
 }

@@ -76,6 +76,25 @@ class ChatMessage {
     'fecha_creacion': fechaCreacion.toIso8601String(),
   };
 
+  /// Conserva el contenido y confirma de forma irreversible la lectura.
+  ChatMessage withReadReceipt(DateTime? readAt) {
+    if (leido) return this;
+    return ChatMessage(
+      id: id,
+      solicitudId: solicitudId,
+      remitenteId: remitenteId,
+      destinatarioId: destinatarioId,
+      tipoRemitente: tipoRemitente,
+      mensaje: mensaje,
+      tipoMensaje: tipoMensaje,
+      leido: true,
+      leidoEn: readAt,
+      fechaCreacion: fechaCreacion,
+      remitenteNombre: remitenteNombre,
+      remitenteFoto: remitenteFoto,
+    );
+  }
+
   /// Verifica si el mensaje fue enviado por el usuario actual
   bool esMio(int miUsuarioId) => remitenteId == miUsuarioId;
 }
@@ -302,6 +321,44 @@ class ChatService {
     }
   }
 
+  /// Consulta lecturas de mensajes propios sin avanzar el cursor del chat.
+  static Future<Map<int, DateTime?>> getReadReceipts({
+    required int solicitudId,
+    required int usuarioId,
+    required List<int> messageIds,
+  }) async {
+    if (messageIds.isEmpty) return {};
+    try {
+      final url = Uri.parse('$baseUrl/chat/get_messages.php').replace(
+        queryParameters: {
+          'solicitud_id': solicitudId.toString(),
+          'usuario_id': usuarioId.toString(),
+          'ids_lectura': messageIds.take(100).join(','),
+          'marcar_leidos': '0',
+        },
+      );
+      final result = await _network.getJson(
+        url: url,
+        headers: {'Accept': 'application/json'},
+        timeout: AppConfig.connectionTimeout,
+      );
+      final readings = result.json?['lecturas'];
+      if (!result.success || readings is! List) return {};
+      final receipts = <int, DateTime?>{};
+      for (final reading in readings) {
+        if (reading is! Map) continue;
+        final id = asInt(reading['id']);
+        if (id > 0) {
+          receipts[id] = DateTimeUtils.parseServerDate(reading['leido_en']?.toString());
+        }
+      }
+      return receipts;
+    } catch (e) {
+      debugPrint('Error consultando lecturas del chat: $e');
+      return {};
+    }
+  }
+
   /// Obtener todos los mensajes históricos (sin polling)
   static Future<List<ChatMessage>> getAllMessages({
     required int solicitudId,
@@ -311,6 +368,7 @@ class ChatService {
       solicitudId: solicitudId,
       usuarioId: usuarioId,
       limite: 100,
+      markAsRead: false,
     );
   }
 

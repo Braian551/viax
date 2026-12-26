@@ -50,4 +50,25 @@ void main() {
     );
     expect(merged.map((message) => message.id), [10, 12]);
   });
+
+  test('actualiza la lectura sin duplicar ni revertir el mensaje', () {
+    final sent = _message(10);
+    final readAt = DateTime(2026, 1, 2);
+    final merged = mergeChatMessages(
+      existing: [sent],
+      incoming: [sent.withReadReceipt(readAt), sent],
+      solicitudId: 1,
+    );
+    expect(merged, hasLength(1));
+    expect(merged.single.leido, isTrue);
+    expect(merged.single.leidoEn, readAt);
+  });
+
+  test('aplica solo las confirmaciones recibidas', () {
+    final messages = [_message(10), _message(11)];
+    final updated = applyChatReadReceipts(messages, {10: DateTime(2026, 1, 2)});
+    expect(updated.first.leido, isTrue);
+    expect(updated.last.leido, isFalse);
+    expect(updated.first.mensaje, messages.first.mensaje);
+  });
 }
