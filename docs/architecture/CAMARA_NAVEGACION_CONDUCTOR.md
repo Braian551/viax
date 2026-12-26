@@ -10,6 +10,8 @@ DriverNavigationCamera coordina el encuadre y el indicador a partir de posicione
 
 El controlador del viaje envía los fotogramas a Mapbox de forma serializada y limita su frecuencia a aproximadamente 30 por segundo. El indicador 3D utiliza una capa de modelos y las mismas muestras interpoladas. Si la capa falla, se habilita el indicador nativo como respaldo, cuyo rumbo depende de Mapbox.
 
+La flecha usa una escala uniforme de pantalla de 24 unidades tanto en la capa sincronizada como en el indicador nativo de respaldo. Esto reduce su tamaño aparente y deja visible la línea de ruta. Mapbox mantiene el tamaño en pantalla mediante el modo viewport.
+
 Los estados son seguimiento, exploración libre, vista general, recentrado y ubicación no disponible. Los gestos suspenden el seguimiento. El botón de recentrado lo recupera desde la cámara actual. Una posición imprecisa conserva la última vista válida. El panel inferior modifica el margen de cámara y el encuadre sitúa al conductor aproximadamente al 70 % de la altura útil.
 
 ## Perspectiva y ruta

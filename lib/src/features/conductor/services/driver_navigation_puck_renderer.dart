@@ -9,6 +9,9 @@ class DriverNavigationPuckRenderer {
   DriverNavigationPuckRenderer(this.style);
 
   final StyleManager style;
+
+  /// Escala uniforme en pantalla para mantener la flecha proporcionada a la ruta.
+  static const List<double> viewportScale = [24.0, 24.0, 24.0];
   static const _source = 'viax-driver-puck-source';
   static const _layer = 'viax-driver-puck-layer';
   bool _ready = false;
@@ -31,7 +34,7 @@ class DriverNavigationPuckRenderer {
           modelId: 'asset://assets/models/driver_navigation_puck.glb',
           modelType: ModelType.LOCATION_INDICATOR,
           modelScaleMode: ModelScaleMode.VIEWPORT,
-          modelScale: [58.0, 58.0, 58.0],
+          modelScale: viewportScale,
           modelRotationExpression: ['get', 'rotation'],
           modelTranslation: [0.0, 0.0, 0.5],
           modelElevationReference: ModelElevationReference.GROUND,

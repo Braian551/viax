@@ -895,7 +895,7 @@ class ActiveTripController {
           modelUri: 'asset://assets/models/driver_navigation_puck.glb',
           // Escala en pantalla independiente del nivel de zoom.
           modelScaleMode: ModelScaleMode.VIEWPORT,
-          modelScale: [58.0, 58.0, 58.0],
+          modelScale: DriverNavigationPuckRenderer.viewportScale,
           // El frente del GLB requiere medio giro respecto a su orientación
           // anterior para coincidir con el rumbo de curso aplicado por Mapbox.
           modelRotation: [0.0, 0.0, -90.0],
