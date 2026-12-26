@@ -61,7 +61,7 @@ class DriverNavigationCamera {
   double _course = 0;
   bool _hasCourse = false;
   bool _usedCompass = false;
-  double _zoom = 17.5;
+  double _zoom = DriverNavigationMode.stoppedZoom;
   double _pitch = 40;
   DriverCameraPose? _puckStart;
   DriverCameraPose? _puckTarget;
@@ -195,7 +195,7 @@ class DriverNavigationCamera {
     bool? headingUp,
   }) {
     final nextHeadingUp = headingUp ?? this.headingUp;
-    if ((_zoom - zoom).abs() < 0.05 &&
+    if ((_zoom - zoom).abs() < 0.15 &&
         (_pitch - pitch).abs() < 0.5 &&
         nextHeadingUp == this.headingUp) {
       return;

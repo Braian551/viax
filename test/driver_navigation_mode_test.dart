@@ -54,9 +54,10 @@ void main() {
       expect(DriverNavigationMode.super3D.shows3dObjects, isTrue);
       expect(DriverNavigationMode.super3D.navigationPitch(50), 55);
       final mode = DriverNavigationMode.navigation;
-      expect(mode.navigationZoom(0, null), 17.8);
-      expect(mode.navigationZoom(110, null), closeTo(15.3, 0.001));
-      expect(mode.navigationZoom(0, 0), 18.4);
+      expect(mode.navigationZoom(0, null), 18.8);
+      expect(mode.navigationZoom(110, null), closeTo(17.2, 0.001));
+      expect(mode.navigationZoom(0, 0), 19.2);
+      expect(mode.navigationZoom(200, null), 17.2);
       expect(
         mode.navigationZoom(100, null),
         lessThan(mode.navigationZoom(10, null)),

@@ -107,10 +107,10 @@ def make_surface(outline, rings, material, colored=False, cap=False):
     return dict(vertices=vertices, normals=normals, colors=colors, faces=faces, material=material)
 
 
-def surfaces():
+def surfaces(contact_shadow=False):
     outline = rounded_outline()
     # Las superficies independientes conservan la separación de materiales.
-    return [
+    result = [
         make_surface(outline, [(.94, .012), (.985, .025), (1, .045),
                               (1, .125), (.985, .148)], 0),
         make_surface(outline, [(.985, .148), (.955, .165), (.91, .172),
@@ -119,9 +119,16 @@ def surfaces():
                               (.79, .183)], 2, colored=True, cap=True),
         make_surface(outline, [(.001, .012), (.94, .012)], 0),
     ]
+    if contact_shadow:
+        # La huella viaja y gira con el indicador dentro del mismo modelo.
+        shadow = make_surface(outline, [(1.14, .006)], 3, cap=True)
+        shadow["vertices"] = [(x + .025, y, z - .025)
+                              for x, y, z in shadow["vertices"]]
+        result.append(shadow)
+    return result
 
 
-def build_glb():
+def build_glb(contact_shadow=False):
     data = bytearray()
     views, accessors, primitives = [], [], []
 
@@ -141,7 +148,7 @@ def build_glb():
         accessors.append(entry)
         return len(accessors)-1
 
-    for surface in surfaces():
+    for surface in surfaces(contact_shadow):
         attrs = {
             "POSITION": accessor(surface["vertices"], "fff", "VEC3", 5126, 34962, True),
             "NORMAL": accessor(surface["normals"], "fff", "VEC3", 5126, 34962),
@@ -168,15 +175,21 @@ def build_glb():
     blue_material = material("Azul VIAX", [1, 1, 1, 1], .48)
     blue_material["pbrMetallicRoughness"]["baseColorTexture"] = dict(index=0)
 
+    materials = [
+        material("Base blanca gris clara", [.72, .77, .83, 1], .72),
+        material("Contorno blanco", [.96, .97, .99, 1], .55),
+        blue_material,
+    ]
+    if contact_shadow:
+        shadow_material = material("Sombra de contacto", [.015, .022, .035, .30], 1)
+        shadow_material.update(alphaMode="BLEND", doubleSided=True)
+        materials.append(shadow_material)
+
     document = dict(
         asset=dict(version="2.0", generator="VIAX navigation puck generator"),
         scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0, name="VIAX Navigation Puck")],
         meshes=[dict(primitives=primitives)],
-        materials=[
-            material("Base blanca gris clara", [.72, .77, .83, 1], .72),
-            material("Contorno blanco", [.96, .97, .99, 1], .55),
-            blue_material,
-        ],
+        materials=materials,
         images=[dict(bufferView=image_view, mimeType="image/png")],
         textures=[dict(source=0, sampler=0)],
         samplers=[dict(magFilter=9729, minFilter=9729, wrapS=33071, wrapT=33071)],
@@ -194,16 +207,19 @@ def build_glb():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Comprueba que el GLB coincide con la fuente")
+    parser.add_argument("--contact-shadow", action="store_true",
+                        help="Genera el indicador con sombra de contacto integrada")
     args = parser.parse_args()
-    result = build_glb()
+    target = MODEL.with_name("driver_navigation_puck_contact.glb") if args.contact_shadow else MODEL
+    result = build_glb(args.contact_shadow)
     if args.check:
-        if not MODEL.exists() or MODEL.read_bytes() != result:
+        if not target.exists() or target.read_bytes() != result:
             raise SystemExit("El GLB no coincide con el generador")
         print("GLB reproducible")
     else:
-        MODEL.parent.mkdir(parents=True, exist_ok=True)
-        MODEL.write_bytes(result)
-        print(f"{MODEL} ({len(result)} bytes)")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(result)
+        print(f"{target} ({len(result)} bytes)")
 
 
 if __name__ == "__main__":

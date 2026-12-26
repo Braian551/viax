@@ -82,6 +82,7 @@ flutter:
     - assets/images/vehicles/
     - assets/images/vehicles/iconvehicles/
     - assets/models/driver_navigation_puck.glb
+    - assets/models/driver_navigation_puck_contact.glb
     - assets/legal/legal_content.json
     - assets/sounds/
 

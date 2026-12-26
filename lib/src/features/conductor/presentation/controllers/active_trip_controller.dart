@@ -922,7 +922,7 @@ class ActiveTripController {
         puckBearingEnabled: true,
         puckBearing: PuckBearing.COURSE,
         locationPuck: LocationPuck(locationPuck3D: LocationPuck3D(
-          modelUri: 'asset://assets/models/driver_navigation_puck.glb',
+          modelUri: 'asset://assets/models/driver_navigation_puck_contact.glb',
           // Escala en pantalla independiente del nivel de zoom.
           modelScaleMode: ModelScaleMode.VIEWPORT,
           modelScale: DriverNavigationPuckRenderer.viewportScale,
@@ -931,7 +931,7 @@ class ActiveTripController {
           // Separar la base del modelo de las líneas apoyadas en el suelo.
           modelTranslation: [0.0, 0.0, 0.5],
           modelElevationReference: ModelElevationReference.GROUND,
-          modelCastShadows: true,
+          modelCastShadows: false,
           // Mantener los colores del indicador bajo la luz nocturna de Mapbox.
           modelReceiveShadows: false,
           modelEmissiveStrength: 1.0,
@@ -1528,7 +1528,7 @@ class ActiveTripController {
       distanciaRecorridaKm = data.distanciaKm; // Distancia REAL recorrida
       tiempoTranscurridoSeg = data.tiempoSegundos;
       precioActual = data.precioActual;
-      currentSpeed = data.velocidadKmh;
+      // La velocidad del mapa se conserva desde el GPS local más reciente.
       onStateChanged();
     };
 

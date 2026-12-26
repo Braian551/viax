@@ -12,6 +12,11 @@ enum DriverNavigationMode {
   const DriverNavigationMode(this.key);
   final String key;
 
+  /// Mantiene una vista cercana al detenerse y limita la apertura en carretera.
+  static const double stoppedZoom = 18.8;
+  static const double fastRoadZoom = 17.2;
+  static const double maneuverZoom = 19.2;
+
   static DriverNavigationMode fromKey(String? key) =>
       values.firstWhere((mode) => mode.key == key, orElse: () => navigation);
 
@@ -32,14 +37,14 @@ enum DriverNavigationMode {
 
   double navigationZoom(double speedKmh, double? maneuverMeters) {
     final speed = speedKmh.isFinite ? speedKmh.clamp(0, 110) : 0;
-    final cruising = 17.8 - (speed / 110) * 2.5;
+    final cruising = stoppedZoom + (fastRoadZoom - stoppedZoom) * (speed / 110);
     if (maneuverMeters == null ||
         !maneuverMeters.isFinite ||
         maneuverMeters >= 250) {
       return cruising;
     }
     final proximity = (1 - maneuverMeters.clamp(0, 250) / 250).toDouble();
-    return cruising + (18.4 - cruising) * proximity;
+    return cruising + (maneuverZoom - cruising) * proximity;
   }
 }
 

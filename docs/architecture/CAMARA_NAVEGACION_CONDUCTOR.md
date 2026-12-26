@@ -12,11 +12,13 @@ El controlador del viaje envía los fotogramas a Mapbox de forma serializada y l
 
 La flecha usa una escala uniforme de pantalla de 16 unidades tanto en la capa sincronizada como en el indicador nativo de respaldo. La escala menor deja visible la línea de ruta. El frente del modelo usa un ajuste de −90° para alinearse con el rumbo de avance en ambos renderizadores. Mapbox mantiene el tamaño en pantalla mediante el modo viewport.
 
+La sombra de contacto está integrada en el mismo modelo GLB y comparte la posición y la rotación de la flecha. Se desactiva la sombra proyectada de Mapbox para evitar que se actualice por separado. El modelo se genera y comprueba con `python3 scripts/generate_driver_navigation_puck.py --contact-shadow --check`.
+
 Los estados son seguimiento, exploración libre, vista general, recentrado y ubicación no disponible. Los gestos suspenden el seguimiento. Tras diez segundos sin gestos se recupera automáticamente si hay una ubicación válida. El botón de recentrado también lo recupera desde la cámara actual. La vista general permanece abierta hasta que el conductor decide volver. Una posición imprecisa conserva la última vista válida. El panel inferior modifica el margen de cámara y el encuadre sitúa al conductor aproximadamente al 70 % de la altura útil.
 
 ## Perspectiva y ruta
 
-Los modos 2D, 2.5D, 3D y Super 3D conservan la preferencia del conductor. El zoom se adapta gradualmente a la velocidad y a la distancia a la maniobra. La coincidencia con la vía se usa solo cuando la geometría y la precisión lo permiten. El GPS original se conserva para el registro del viaje. La detección de desvíos confirma varias muestras antes de solicitar un recálculo.
+Los modos 2D, 2.5D, 3D y Super 3D conservan la preferencia del conductor. El zoom se adapta gradualmente a la velocidad y a la distancia a la maniobra. Parte de 18,8 al detenerse, se limita a 17,2 en vías rápidas y alcanza 19,2 cerca de una maniobra. Una variación inferior a 0,15 evita ajustes repetidos. La velocidad del GPS local dirige el encuadre. La coincidencia con la vía se usa solo cuando la geometría y la precisión lo permiten. El GPS original se conserva para el registro del viaje. La detección de desvíos confirma varias muestras antes de solicitar un recálculo.
 
 ## Validación
 
