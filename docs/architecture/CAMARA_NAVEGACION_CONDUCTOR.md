@@ -8,11 +8,9 @@ La cámara anterior recibía órdenes de centrado limitadas a intervalos de 1,5 
 
 DriverNavigationCamera coordina el encuadre y el indicador a partir de posiciones válidas. Interpola las coordenadas y los ángulos por el arco corto. Prioriza la tangente de una ruta cercana y confiable, seguida del curso GPS y del desplazamiento. Conserva el último rumbo al detenerse y puede recuperar el rumbo por desplazamiento confirmado cuando el GPS informa velocidad cero. En iOS puede usar una sola lectura inicial de brújula con norte verdadero y precisión suficiente. En Android se evita usar la brújula sin corregir la declinación magnética.
 
-El controlador del viaje envía los fotogramas a Mapbox de forma serializada y limita su frecuencia a aproximadamente 30 por segundo. El indicador 3D utiliza una capa de modelos y las mismas muestras interpoladas. Si la capa falla, se habilita el indicador nativo como respaldo, cuyo rumbo depende de Mapbox.
+El controlador del viaje envía los fotogramas a Mapbox de forma serializada y limita su frecuencia a aproximadamente 30 por segundo. El indicador se dibuja como símbolo con la misma posición y el mismo rumbo interpolados de la cámara. Si falla la capa, se habilita el indicador 2D nativo de Mapbox como respaldo.
 
-La flecha usa una escala uniforme de pantalla de 16 unidades tanto en la capa sincronizada como en el indicador nativo de respaldo. La escala menor deja visible la línea de ruta. El frente del modelo usa un ajuste de −90° para alinearse con el rumbo de avance en ambos renderizadores. Mapbox mantiene el tamaño en pantalla mediante el modo viewport.
-
-La sombra de contacto está integrada en el mismo modelo GLB y comparte la posición y la rotación de la flecha. Se desactiva la sombra proyectada de Mapbox para evitar que se actualice por separado. El modelo se genera y comprueba con `python3 scripts/generate_driver_navigation_puck.py --contact-shadow --check`.
+La flecha y su sombra se dibujan en una sola imagen. El símbolo conserva su tamaño en pantalla y gira con el rumbo geográfico. La sombra comparte su movimiento y evita depender de la carga de un modelo 3D.
 
 Los estados son seguimiento, exploración libre, vista general, recentrado y ubicación no disponible. Los gestos suspenden el seguimiento. Tras diez segundos sin gestos se recupera automáticamente si hay una ubicación válida. El botón de recentrado también lo recupera desde la cámara actual. La vista general permanece abierta hasta que el conductor decide volver. Una posición imprecisa conserva la última vista válida. El panel inferior modifica el margen de cámara y el encuadre sitúa al conductor aproximadamente al 70 % de la altura útil.
 
@@ -24,7 +22,7 @@ Los modos 2D, 2.5D, 3D y Super 3D conservan la preferencia del conductor. El zoo
 
 Las pruebas unitarias de cámara cubren cruces del norte, giros, movimiento, GPS impreciso, pérdida y recuperación, exploración, vista general, recentrado y encuadre. Las pruebas de modos y progreso de ruta están en test/driver_navigation_mode_test.dart.
 
-La orientación del modelo, la carga de la capa y la fluidez deben verificarse en dispositivos físicos Android e iOS durante recorridos con giros. También quedan pendientes las comprobaciones de temas, recuperación tras bloqueo, regreso desde aplicaciones externas y grabación del recorrido.
+La orientación del indicador, la carga de la capa y la fluidez deben verificarse en dispositivos físicos Android e iOS durante recorridos con giros. También quedan pendientes las comprobaciones de temas, recuperación tras bloqueo, regreso desde aplicaciones externas y grabación del recorrido.
 
 ## Referencias
 
