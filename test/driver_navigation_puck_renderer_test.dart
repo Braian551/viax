@@ -3,7 +3,7 @@ import 'package:viax/src/features/conductor/services/driver_navigation_puck_rend
 
 void main() {
   test('la flecha usa la misma escala y rotación en el respaldo nativo', () {
-    expect(DriverNavigationPuckRenderer.viewportScale, [16, 16, 16]);
+    expect(DriverNavigationPuckRenderer.viewportScale, [12, 12, 12]);
     expect(DriverNavigationPuckRenderer.nativeRotation, [0, 0, -90]);
     expect(DriverNavigationPuckRenderer.rotationForBearing(0), 270);
     expect(DriverNavigationPuckRenderer.rotationForBearing(90), 0);

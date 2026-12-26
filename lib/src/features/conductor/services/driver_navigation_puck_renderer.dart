@@ -10,8 +10,8 @@ class DriverNavigationPuckRenderer {
 
   final StyleManager style;
 
-  /// Escala uniforme en pantalla para mantener la flecha proporcionada a la ruta.
-  static const List<double> viewportScale = [16.0, 16.0, 16.0];
+  /// Escala en pantalla que deja visible la ruta alrededor de la flecha.
+  static const List<double> viewportScale = [12.0, 12.0, 12.0];
 
   /// Corrige el frente del GLB para alinearlo con el rumbo de avance.
   static const double forwardOffsetDegrees = -90.0;

@@ -10,7 +10,7 @@ DriverNavigationCamera coordina el encuadre y el indicador a partir de posicione
 
 El controlador del viaje envía los fotogramas a Mapbox de forma serializada y limita su frecuencia a aproximadamente 30 por segundo. El indicador 3D utiliza una capa de modelos y las mismas muestras interpoladas. Si la capa falla, se habilita el indicador nativo como respaldo, cuyo rumbo depende de Mapbox.
 
-La flecha usa una escala uniforme de pantalla de 16 unidades tanto en la capa sincronizada como en el indicador nativo de respaldo. La escala menor deja visible la línea de ruta. El frente del modelo usa un ajuste de −90° para alinearse con el rumbo de avance en ambos renderizadores. Mapbox mantiene el tamaño en pantalla mediante el modo viewport.
+La flecha usa una escala uniforme de pantalla de 12 unidades tanto en la capa sincronizada como en el indicador nativo de respaldo. La reducción deja visible la línea de ruta sin alejar la cámara. El frente del modelo usa un ajuste de −90° para alinearse con el rumbo de avance en ambos renderizadores. Mapbox mantiene el tamaño en pantalla mediante el modo viewport.
 
 La sombra de contacto está integrada en el mismo modelo GLB y comparte la posición y la rotación de la flecha. Se desactiva la sombra proyectada de Mapbox para evitar que se actualice por separado. El modelo se genera y comprueba con `python3 scripts/generate_driver_navigation_puck.py --contact-shadow --check`.
 
