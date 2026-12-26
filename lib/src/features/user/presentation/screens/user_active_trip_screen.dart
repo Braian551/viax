@@ -94,7 +94,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
   LatLng? _conductorLocation;
   final ValueNotifier<LatLng?> _conductorPosition = ValueNotifier<LatLng?>(null);
   LatLng? _targetConductorLocation;
-  LatLng? _lastCameraDriverPoint;
+  LatLng? _lastCameraPoint;
   DateTime? _lastCameraFitAt;
   int _deviationSamples = 0;
   double _conductorHeading = 0;
@@ -140,7 +140,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
 
   // Timers
   Timer? _statusTimer;
-  Timer? _locationTimer;
+  StreamSubscription<geo.Position>? _clientLocationStream;
 
   // Control de UI
   bool _isLoading = true;
@@ -205,8 +205,8 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
     _statusTimer = null;
     _panelFitTimer?.cancel();
     _panelExtent.dispose();
-    _locationTimer?.cancel();
-    _locationTimer = null;
+    _clientLocationStream?.cancel();
+    _clientLocationStream = null;
     // Limpiar suscripciones WebSocket
     _tripWsStreamSub?.cancel();
     _chatWsStreamSub?.cancel();
@@ -674,11 +674,14 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
           _clientLocation = LatLng(position.latitude, position.longitude);
           _updateHeadingFromGps(position.heading, position.speed);
         });
+        _maybeFollowPosition(_clientLocation!);
       }
 
-      // Iniciar stream de ubicación
-      _locationTimer?.cancel();
-      geo.Geolocator.getPositionStream(
+      if (!mounted) return;
+      // La suscripción se libera al salir de la pantalla.
+      await _clientLocationStream?.cancel();
+      if (!mounted) return;
+      _clientLocationStream = geo.Geolocator.getPositionStream(
         locationSettings: const geo.LocationSettings(
           accuracy: geo.LocationAccuracy.bestForNavigation,
           distanceFilter: 10,
@@ -689,7 +692,10 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
             _clientLocation = LatLng(position.latitude, position.longitude);
             _updateHeadingFromGps(position.heading, position.speed);
           });
+          _maybeFollowPosition(_clientLocation!);
         }
+      }, onError: (Object error) {
+        debugPrint('No se pudo actualizar la ubicación del pasajero');
       });
 
       _startCompassTracking();
@@ -1351,7 +1357,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
           _setConductorPosition(seeded.point);
         }
       });
-      if (_followMap) _fitMapToRoute();
+      if (_followMap && _clientLocation == null) _focusOnPassenger();
     } catch (e) {
       debugPrint('Error al calcular la ruta: ' + e.runtimeType.toString());
       if (mounted && from == null) {
@@ -1362,53 +1368,51 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
     }
   }
 
-  void _fitMapToRoute() {
-    if (_routePoints.length < 2 || !_isMapReady || !mounted) return;
-    final index = _currentRouteSegmentIndex.clamp(0, _routePoints.length - 2);
-    final driverPoint = _targetConductorLocation ?? _conductorLocation;
-    final points = [
-      if (driverPoint != null) driverPoint else _routePoints.first,
-      ..._routePoints.skip(index + 1),
-    ];
-    if (points.length < 2) return;
-    if (const Distance().as(LengthUnit.Meter, points.first, points.last) < 1) {
-      _mapController.move(points.first, 16);
-      return;
-    }
+  /// Centra la vista útil del mapa en el pasajero, por encima del panel.
+  void _focusOnPassenger() {
+    if (!_isMapReady || !mounted) return;
+    final point = _clientLocation ?? _targetConductorLocation ??
+        _conductorLocation ?? LatLng(widget.origenLat, widget.origenLng);
     final height = MediaQuery.sizeOf(context).height;
     final top = MediaQuery.paddingOf(context).top + 90;
-    final bottom = (height * _panelExtent.value + 36)
-        .clamp(40.0, Math.max(40.0, height - top - 100)).toDouble();
+    final bottom = height * _panelExtent.value + 32;
+    // Al expandir casi todo el panel no queda espacio útil para recentrar.
+    if (height - top - bottom < 70) return;
     _lastCameraFitAt = DateTime.now();
-    _lastCameraDriverPoint = driverPoint;
-    _mapController.fitCamera(CameraFit.bounds(
-      bounds: LatLngBounds.fromPoints(points),
-      padding: EdgeInsets.fromLTRB(36, top, 36, bottom),
-      maxZoom: 17,
-    ));
+    _lastCameraPoint = point;
+    _mapController.move(
+      point,
+      16.2,
+      offset: Offset(0, (top - bottom) / 2),
+    );
   }
 
-  void _maybeFollowDriver(LatLng point) {
-    if (!_followMap || !_isMapReady || _routePoints.length < 2) return;
-    final previous = _lastCameraDriverPoint;
+  void _maybeFollowPosition(LatLng point) {
+    if (!_followMap || !_isMapReady) return;
+    final previous = _lastCameraPoint;
     final lastFit = _lastCameraFitAt;
     final moved = previous == null
         ? double.infinity
         : const Distance().as(LengthUnit.Meter, previous, point);
-    if (moved < 300 ||
-        (lastFit != null && DateTime.now().difference(lastFit) < const Duration(seconds: 10))) {
+    if (moved < 25 ||
+        (lastFit != null && DateTime.now().difference(lastFit) < const Duration(seconds: 2))) {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _followMap) _fitMapToRoute();
+      if (mounted && _followMap) _focusOnPassenger();
     });
+  }
+
+  void _maybeFollowDriver(LatLng point) {
+    // Sin permiso o posición del pasajero, se usa el vehículo como referencia.
+    if (_clientLocation == null) _maybeFollowPosition(point);
   }
 
   void _onPanelExtentChanged(double extent) {
     _panelExtent.value = extent;
     _panelFitTimer?.cancel();
     if (_followMap) {
-      _panelFitTimer = Timer(const Duration(milliseconds: 200), _fitMapToRoute);
+      _panelFitTimer = Timer(const Duration(milliseconds: 200), _focusOnPassenger);
     }
   }
 
@@ -2009,10 +2013,10 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
                         color: colors.surface,
                         shape: CircleBorder(side: BorderSide(color: colors.outlineVariant)),
                         child: IconButton(
-                          tooltip: 'Recentrar recorrido',
+                          tooltip: 'Centrar en mi ubicación',
                           onPressed: () {
                             _followMap = true;
-                            _fitMapToRoute();
+                            _focusOnPassenger();
                           },
                           icon: Icon(Icons.my_location_rounded, color: colors.primary),
                         ),
@@ -2128,8 +2132,8 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
             key: mapKey,
             mapController: _mapController,
             options: MapOptions(
-              initialCenter: destination,
-              initialZoom: 14,
+              initialCenter: _clientLocation ?? LatLng(widget.origenLat, widget.origenLng),
+              initialZoom: 16.2,
               minZoom: 10,
               maxZoom: 18,
               onPositionChanged: (camera, hasGesture) {
@@ -2141,7 +2145,11 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
               onMapReady: () {
                 _isMapReady = true;
                 onMapReady();
-                if (_followMap) _fitMapToRoute();
+                if (_followMap) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && _followMap) _focusOnPassenger();
+                  });
+                }
               },
             ),
             children: [
@@ -2151,14 +2159,16 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
                 errorTileCallback: (tile, error, stackTrace) => onTileError(error, stackTrace),
               ),
               Builder(builder: (context) {
-                final width = (MapCamera.of(context).zoom - 10).clamp(3.0, 6.0).toDouble();
+                // Mantiene la ruta visible a nivel de calle y al alejar el mapa.
+                final width = (4 + (MapCamera.of(context).zoom - 10) * 1.15)
+                    .clamp(6.0, 13.0).toDouble();
                 return PolylineLayer(polylines: [
                   if (completed.length > 1)
                     Polyline(points: completed, strokeWidth: width,
                       color: colors.outline, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                   if (remaining.length > 1)
                     Polyline(points: remaining, strokeWidth: width,
-                      color: colors.primary, borderStrokeWidth: 1.5,
+                      color: colors.primary, borderStrokeWidth: 2.5,
                       borderColor: colors.surface, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
                 ]);
               }),
