@@ -184,7 +184,6 @@ class _PassengerTripPanelState extends State<PassengerTripPanel> {
               borderRadius: const BorderRadius.vertical(
                 top: Radius.circular(24),
               ),
-              side: BorderSide(color: colors.outlineVariant),
             ),
             clipBehavior: Clip.antiAlias,
             child: SingleChildScrollView(

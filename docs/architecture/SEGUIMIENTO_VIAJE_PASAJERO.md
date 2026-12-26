@@ -14,7 +14,7 @@ El panel adapta su altura al espacio disponible y al tamaño del texto. Las anim
 
 ## Mapa y datos
 
-El marcador reutiliza los recursos de vehículos existentes y se interpola entre ubicaciones recibidas. La línea distingue el tramo recorrido del pendiente. La cámara enfoca la ubicación del pasajero a nivel de calle y considera la altura del panel. Si aún no hay ubicación del pasajero, utiliza el vehículo como referencia y, en último término, el origen. El seguimiento se pausa al mover el mapa y el botón de ubicación permite recentrarlo. La ruta utiliza un trazo más ancho que se adapta al zoom.
+El marcador reutiliza los recursos de vehículos existentes y se interpola entre ubicaciones recibidas. La línea distingue el tramo recorrido del pendiente. La cámara considera la altura del panel y deja de seguir el recorrido cuando el pasajero mueve el mapa. El botón de ubicación permite recentrarlo.
 
 La distancia restante se calcula sobre la geometría recibida de Mapbox. La llegada se estima a partir de la duración de la ruta y la distancia restante. La ruta se solicita con tráfico cuando está disponible y se actualiza de forma limitada por tiempo o desviación. Si no hay una duración válida, se muestra «Calculando llegada».
 
