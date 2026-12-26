@@ -1947,7 +1947,9 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       onPointerDown: (event) => _mapPointers[event.pointer] = event.position,
       onPointerMove: (event) {
         final start = _mapPointers[event.pointer];
-        if (start != null && (event.position - start).distance > 8) {
+        // Los gestos de dos dedos cubren giro e inclinación. El pan usa Mapbox.
+        if (_mapPointers.length > 1 && start != null &&
+            (event.position - start).distance > 18) {
           _controller.onUserMapGesture();
         }
       },

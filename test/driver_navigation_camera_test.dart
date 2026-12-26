@@ -53,6 +53,17 @@ void main() {
     expect(camera.course, 90);
   });
 
+  test(
+    'recupera el rumbo por desplazamiento si el GPS informa velocidad cero',
+    () {
+      final camera = DriverNavigationCamera();
+      fix(camera, origin, 0, speed: 0, route: 0);
+      fix(camera, const LatLng(6.25, -75.5598), 1, speed: 0);
+      expect(camera.course, closeTo(90, 1));
+      expect(camera.mode, DriverCameraMode.following);
+    },
+  );
+
   test('recorrido simulado sigue giros y retorno sin perder seguimiento', () {
     final camera = DriverNavigationCamera();
     final points = [

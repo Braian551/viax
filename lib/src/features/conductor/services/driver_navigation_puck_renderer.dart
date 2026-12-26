@@ -11,7 +11,15 @@ class DriverNavigationPuckRenderer {
   final StyleManager style;
 
   /// Escala uniforme en pantalla para mantener la flecha proporcionada a la ruta.
-  static const List<double> viewportScale = [24.0, 24.0, 24.0];
+  static const List<double> viewportScale = [10.0, 10.0, 10.0];
+
+  /// El frente del GLB requiere un giro de 180° respecto al ajuste anterior.
+  static const double forwardOffsetDegrees = 90.0;
+
+  static double rotationForBearing(double bearing) =>
+      (bearing + forwardOffsetDegrees + 360) % 360;
+
+  static const List<double> nativeRotation = [0.0, 0.0, forwardOffsetDegrees];
   static const _source = 'viax-driver-puck-source';
   static const _layer = 'viax-driver-puck-layer';
   bool _ready = false;
@@ -52,8 +60,7 @@ class DriverNavigationPuckRenderer {
 
   Future<void> update(DriverCameraPose pose) async {
     if (!_ready) return;
-    // El frente del modelo VIAX apunta al eje X local.
-    final rotation = (pose.bearing - 90 + 360) % 360;
+    final rotation = rotationForBearing(pose.bearing);
     await style.setStyleSourceProperty(
       _source,
       'data',

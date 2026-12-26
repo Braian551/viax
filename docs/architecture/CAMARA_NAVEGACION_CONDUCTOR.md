@@ -6,13 +6,13 @@ La cámara anterior recibía órdenes de centrado limitadas a intervalos de 1,5 
 
 ## Seguimiento
 
-DriverNavigationCamera coordina el encuadre y el indicador a partir de posiciones válidas. Interpola las coordenadas y los ángulos por el arco corto. Prioriza la tangente de una ruta cercana y confiable, seguida del curso GPS y del desplazamiento. Conserva el último rumbo al detenerse. En iOS puede usar una sola lectura inicial de brújula con norte verdadero y precisión suficiente. En Android se evita usar la brújula sin corregir la declinación magnética.
+DriverNavigationCamera coordina el encuadre y el indicador a partir de posiciones válidas. Interpola las coordenadas y los ángulos por el arco corto. Prioriza la tangente de una ruta cercana y confiable, seguida del curso GPS y del desplazamiento. Conserva el último rumbo al detenerse y puede recuperar el rumbo por desplazamiento confirmado cuando el GPS informa velocidad cero. En iOS puede usar una sola lectura inicial de brújula con norte verdadero y precisión suficiente. En Android se evita usar la brújula sin corregir la declinación magnética.
 
 El controlador del viaje envía los fotogramas a Mapbox de forma serializada y limita su frecuencia a aproximadamente 30 por segundo. El indicador 3D utiliza una capa de modelos y las mismas muestras interpoladas. Si la capa falla, se habilita el indicador nativo como respaldo, cuyo rumbo depende de Mapbox.
 
-La flecha usa una escala uniforme de pantalla de 24 unidades tanto en la capa sincronizada como en el indicador nativo de respaldo. Esto reduce su tamaño aparente y deja visible la línea de ruta. Mapbox mantiene el tamaño en pantalla mediante el modo viewport.
+La flecha usa una escala uniforme de pantalla de 10 unidades tanto en la capa sincronizada como en el indicador nativo de respaldo. La escala menor deja visible la línea de ruta. El frente del modelo incorpora una corrección de 180° respecto a la orientación anterior. Mapbox mantiene el tamaño en pantalla mediante el modo viewport.
 
-Los estados son seguimiento, exploración libre, vista general, recentrado y ubicación no disponible. Los gestos suspenden el seguimiento. El botón de recentrado lo recupera desde la cámara actual. Una posición imprecisa conserva la última vista válida. El panel inferior modifica el margen de cámara y el encuadre sitúa al conductor aproximadamente al 70 % de la altura útil.
+Los estados son seguimiento, exploración libre, vista general, recentrado y ubicación no disponible. Los gestos suspenden el seguimiento. Tras diez segundos sin gestos se recupera automáticamente si hay una ubicación válida. El botón de recentrado también lo recupera desde la cámara actual. La vista general permanece abierta hasta que el conductor decide volver. Una posición imprecisa conserva la última vista válida. El panel inferior modifica el margen de cámara y el encuadre sitúa al conductor aproximadamente al 70 % de la altura útil.
 
 ## Perspectiva y ruta
 

@@ -141,6 +141,10 @@ class ActiveTripController {
   double _safeBottom = 0;
   Timer? _ornamentTimer;
   Timer? _gpsRetryTimer;
+  Timer? _resumeFollowingTimer;
+  Timer? _cameraRetryTimer;
+  int _cameraWriteFailures = 0;
+  bool _resumeAfterExplore = false;
   Timer? _routeRetryTimer;
   Timer? _trafficTimer;
   List<ll.LatLng>? _routeWaypoints;
@@ -222,6 +226,8 @@ class ActiveTripController {
     mapReady = false;
     _ornamentTimer?.cancel();
     _gpsRetryTimer?.cancel();
+    _resumeFollowingTimer?.cancel();
+    _cameraRetryTimer?.cancel();
     _stopInitialCompass();
     _routeRetryTimer?.cancel();
     _trafficTimer?.cancel();
@@ -413,12 +419,29 @@ class ActiveTripController {
 
 
   void onUserMapGesture() {
-    if (isDisposed || _camera.mode == DriverCameraMode.freeExplore) return;
+    if (isDisposed || _navigationSuspended) return;
+    // Una pausa después del gesto permite explorar antes de recuperar el seguimiento.
+    _resumeAfterExplore = true;
+    _resumeFollowingTimer?.cancel();
+    _resumeFollowingTimer = Timer(const Duration(seconds: 10), () {
+      _resumeFollowingTimer = null;
+      if (!isDisposed && !_navigationSuspended && hasCurrentLocation &&
+          _camera.mode == DriverCameraMode.freeExplore) {
+        unawaited(centerOnDriver());
+      }
+    });
     _overviewRequestId++;
+    if (_camera.mode == DriverCameraMode.freeExplore) return;
     _camera.explore();
     _stopCameraFrames();
     _scheduleCameraFrame();
     onStateChanged();
+  }
+
+  void _cancelAutomaticResume() {
+    _resumeFollowingTimer?.cancel();
+    _resumeFollowingTimer = null;
+    _resumeAfterExplore = false;
   }
 
   // =========================================================================
@@ -428,9 +451,11 @@ class ActiveTripController {
   Future<void> onMapCreated(MapboxMap map) async {
     if (isDisposed) return;
 
-    await _ensureMapboxInitialized();
+    // Registrar el mapa antes de cualquier espera evita perder el evento de estilo.
     mapboxMap = map;
     MapPreloadService.mapInstance = map;
+    await _ensureMapboxInitialized();
+    if (isDisposed || !identical(map, mapboxMap)) return;
     await _configureMapOrnaments();
     try {
       await Future.wait([
@@ -723,8 +748,13 @@ class ActiveTripController {
     );
     if (accepted) {
       currentBearing = _camera.course;
+      _cameraWriteFailures = 0;
       _configureCamera();
       _scheduleCameraFrame();
+      if (_resumeAfterExplore && _resumeFollowingTimer == null &&
+          _camera.mode == DriverCameraMode.freeExplore) {
+        unawaited(centerOnDriver());
+      }
       if (_camera.hasCourse) {
         _stopInitialCompass();
       } else {
@@ -896,9 +926,8 @@ class ActiveTripController {
           // Escala en pantalla independiente del nivel de zoom.
           modelScaleMode: ModelScaleMode.VIEWPORT,
           modelScale: DriverNavigationPuckRenderer.viewportScale,
-          // El frente del GLB requiere medio giro respecto a su orientación
-          // anterior para coincidir con el rumbo de curso aplicado por Mapbox.
-          modelRotation: [0.0, 0.0, -90.0],
+          // La capa y el respaldo comparten la orientación del frente del GLB.
+          modelRotation: DriverNavigationPuckRenderer.nativeRotation,
           // Separar la base del modelo de las líneas apoyadas en el suelo.
           modelTranslation: [0.0, 0.0, 0.5],
           modelElevationReference: ModelElevationReference.GROUND,
@@ -961,6 +990,8 @@ class ActiveTripController {
   }
 
   void _stopCameraFrames() {
+    _cameraRetryTimer?.cancel();
+    _cameraRetryTimer = null;
     _pendingCamera = null;
     if (_cameraTicker?.isActive ?? false) _cameraTicker!.stop();
   }
@@ -1037,9 +1068,22 @@ class ActiveTripController {
       try {
         if (next.camera != null && _camera.follows) {
           await map.setCamera(next.camera!);
+          _cameraWriteFailures = 0;
+          _cameraRetryTimer?.cancel();
+          _cameraRetryTimer = null;
         }
-      } catch (_) {
-        // El mapa puede estar cambiando de estilo o desmontándose.
+      } catch (e) {
+        if (!isDisposed && _camera.follows) {
+          debugPrint('No se pudo actualizar la cámara: $e');
+          _cameraWriteFailures++;
+          if (_cameraWriteFailures <= 3 && _cameraRetryTimer == null) {
+            // Reintentar la última pose si Mapbox aún está preparando el mapa.
+            _cameraRetryTimer = Timer(const Duration(milliseconds: 400), () {
+              _cameraRetryTimer = null;
+              if (!isDisposed && _camera.follows) _scheduleCameraFrame();
+            });
+          }
+        }
       }
       final renderer = _puckRenderer;
       try {
@@ -1086,6 +1130,7 @@ class ActiveTripController {
   }
 
   void suspendNavigationCamera() {
+    _cancelAutomaticResume();
     _navigationSuspended = true;
     _gpsRetryTimer?.cancel();
     _stopInitialCompass();
@@ -1112,6 +1157,7 @@ class ActiveTripController {
       return;
     }
 
+    _cancelAutomaticResume();
     final requestId = ++_overviewRequestId;
     final wasFollowing = _camera.follows;
     _camera.overview();
@@ -1387,6 +1433,7 @@ class ActiveTripController {
       unawaited(retryLocation());
       return;
     }
+    _cancelAutomaticResume();
     final requestId = ++_overviewRequestId;
     _camera.explore();
     _stopCameraFrames();

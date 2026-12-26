@@ -57,6 +57,7 @@ class DriverNavigationCamera {
   Duration _duration = Duration.zero;
   DateTime? _lastFixAt;
   LatLng? _lastCoursePoint;
+  DateTime? _lastCourseTime;
   double _course = 0;
   bool _hasCourse = false;
   bool _usedCompass = false;
@@ -118,15 +119,31 @@ class DriverNavigationCamera {
               filtered,
             ) >=
             2;
+    final lastCoursePoint = _lastCoursePoint;
+    final lastCourseTime = _lastCourseTime;
+    final courseDistance = lastCoursePoint == null
+        ? 0.0
+        : const Distance().as(LengthUnit.Meter, lastCoursePoint, point);
+    final elapsedSeconds = lastCourseTime == null
+        ? 0.0
+        : timestamp.difference(lastCourseTime).inMilliseconds / 1000;
+    // Algunos dispositivos entregan velocidad cero aun cuando cambia la posición.
+    final displacementCourse =
+        elapsedSeconds > 0 &&
+        elapsedSeconds <= 10 &&
+        courseDistance >= math.max(12, accuracy * 2) &&
+        courseDistance / elapsedSeconds >= 1.5 &&
+        courseDistance / elapsedSeconds <= 65;
+    final gpsMoving = speed.isFinite && speed >= 1.5 && moved;
     if (!_hasCourse && routeBearing != null && routeBearing.isFinite) {
       _course = (routeBearing + 360) % 360;
       _hasCourse = true;
-    } else if (speed.isFinite && speed >= 1.5 && moved) {
-      final last = _lastCoursePoint;
+    } else if (gpsMoving || displacementCourse) {
       if (routeBearing != null && routeBearing.isFinite) {
         _course = (routeBearing + 360) % 360;
         _hasCourse = true;
-      } else if (gpsBearing != null &&
+      } else if (gpsMoving &&
+          gpsBearing != null &&
           gpsBearing.isFinite &&
           gpsBearing >= 0 &&
           gpsBearing <= 360 &&
@@ -136,13 +153,19 @@ class DriverNavigationCamera {
               bearingAccuracy <= 45)) {
         _course = gpsBearing % 360;
         _hasCourse = true;
-      } else if (last != null &&
-          const Distance().as(LengthUnit.Meter, last, point) >=
-              math.max(5, accuracy)) {
-        _course = const Distance().bearing(last, point);
+      } else if (lastCoursePoint != null &&
+          courseDistance >= math.max(5, accuracy)) {
+        _course = const Distance().bearing(lastCoursePoint, point);
         _hasCourse = true;
       }
       _lastCoursePoint = point;
+      _lastCourseTime = timestamp;
+    }
+    if (_lastCoursePoint == null ||
+        _lastCourseTime == null ||
+        elapsedSeconds > 10) {
+      _lastCoursePoint = point;
+      _lastCourseTime = timestamp;
     }
     if (mode == DriverCameraMode.locationUnavailable) {
       mode = DriverCameraMode.following;
