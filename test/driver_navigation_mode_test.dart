@@ -45,16 +45,18 @@ void main() {
 
     test('ajusta perspectiva y zoom según velocidad y maniobra', () {
       expect(DriverNavigationMode.twoD.pitch, 0);
-      expect(DriverNavigationMode.navigation.pitch, 55);
-      expect(DriverNavigationMode.super3D.pitch, 60);
+      expect(DriverNavigationMode.navigation.pitch, 40);
+      expect(DriverNavigationMode.threeD.pitch, 52);
+      expect(DriverNavigationMode.super3D.pitch, 62);
       expect(DriverNavigationMode.twoD.shows3dObjects, isFalse);
       expect(DriverNavigationMode.navigation.shows3dObjects, isFalse);
+      expect(DriverNavigationMode.threeD.shows3dObjects, isTrue);
       expect(DriverNavigationMode.super3D.shows3dObjects, isTrue);
       expect(DriverNavigationMode.super3D.navigationPitch(50), 55);
       final mode = DriverNavigationMode.navigation;
-      expect(mode.navigationZoom(0, null), 19.2);
-      expect(mode.navigationZoom(110, null), 18.0);
-      expect(mode.navigationZoom(0, 0), 19.5);
+      expect(mode.navigationZoom(0, null), 17.8);
+      expect(mode.navigationZoom(110, null), closeTo(15.3, 0.001));
+      expect(mode.navigationZoom(0, 0), 18.4);
       expect(
         mode.navigationZoom(100, null),
         lessThan(mode.navigationZoom(10, null)),

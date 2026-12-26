@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 enum DriverNavigationMode {
   twoD('2d'),
   navigation('2.5d'),
+  threeD('3d'),
   super3D('super3d');
 
   const DriverNavigationMode(this.key);
@@ -14,53 +15,55 @@ enum DriverNavigationMode {
   static DriverNavigationMode fromKey(String? key) =>
       values.firstWhere((mode) => mode.key == key, orElse: () => navigation);
 
-  /// Solo Super 3D muestra edificios elevados.
-  bool get shows3dObjects => this == super3D;
+  /// Las perspectivas 3D muestran edificios elevados.
+  bool get shows3dObjects => this == threeD || this == super3D;
 
   double get pitch => switch (this) {
     twoD => 0,
-    navigation => 55,
-    super3D => 60,
+    navigation => 40,
+    threeD => 52,
+    super3D => 62,
   };
 
-  /// Reduce la inclinación cerca de una maniobra para favorecer la lectura.
   double navigationPitch(double? maneuverMeters) =>
       this == super3D && maneuverMeters != null && maneuverMeters < 100
       ? 55
       : pitch;
 
   double navigationZoom(double speedKmh, double? maneuverMeters) {
-    if (this == twoD) return 17.5;
     final speed = speedKmh.isFinite ? speedKmh.clamp(0, 110) : 0;
-    // Acercar la vía a baja velocidad y abrir la vista al circular más rápido.
-    final cruising = 19.2 - (speed / 110) * 1.2;
+    final cruising = 17.8 - (speed / 110) * 2.5;
     if (maneuverMeters == null ||
         !maneuverMeters.isFinite ||
         maneuverMeters >= 250) {
       return cruising;
     }
     final proximity = (1 - maneuverMeters.clamp(0, 250) / 250).toDouble();
-    return cruising + (19.5 - cruising) * proximity;
+    return cruising + (18.4 - cruising) * proximity;
   }
 }
 
 /// Encuadre compartido por la cámara y el indicador del conductor.
 class DriverNavigationFraming {
-  static ({double top, double bottom}) padding(double height, double extent) {
+  static ({double top, double bottom}) padding(
+    double height, double extent, {double? overlayTop}
+  ) {
     if (height <= 0) return (top: 0, bottom: 0);
     final bottom = (height * extent + 44).clamp(0.0, height * 0.68).toDouble();
     final visibleBottom = height - bottom;
-    final visibleTop = math.min(height * 0.22, visibleBottom * 0.65);
-    // Dejar más vía visible delante del vehículo.
-    final anchor = visibleTop + (visibleBottom - visibleTop) * 0.80;
+    final visibleTop = math.min(
+      overlayTop ?? height * 0.22, visibleBottom * 0.8,
+    );
+    // Situar el indicador al 70 % del área visible para mostrar la vía siguiente.
+    final anchor = visibleTop + (visibleBottom - visibleTop) * 0.70;
     final top = (2 * anchor - visibleBottom)
         .clamp(0.0, math.max(0.0, visibleBottom - 1))
         .toDouble();
     return (top: top, bottom: bottom);
   }
 
-  static double anchorY(double height, double extent) {
-    final insets = padding(height, extent);
+  static double anchorY(double height, double extent, {double? overlayTop}) {
+    final insets = padding(height, extent, overlayTop: overlayTop);
     return (height + insets.top - insets.bottom) / 2;
   }
 }

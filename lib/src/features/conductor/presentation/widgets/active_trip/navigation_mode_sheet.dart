@@ -54,6 +54,13 @@ class NavigationModeSheet extends StatelessWidget {
               ),
               _option(
                 context,
+                DriverNavigationMode.threeD,
+                Icons.view_in_ar_outlined,
+                '3D',
+                'Perspectiva inclinada de la vía',
+              ),
+              _option(
+                context,
                 DriverNavigationMode.super3D,
                 Icons.view_in_ar_outlined,
                 'Super 3D',
@@ -95,7 +102,7 @@ class NavigationModeSheet extends StatelessWidget {
               Text(
                 'Recomendado',
                 style: TextStyle(
-                  color: AppColors.primaryDark,
+                  color: AppColors.primary,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),

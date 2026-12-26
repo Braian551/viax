@@ -100,6 +100,9 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   bool _drivingMode = false;
   double _normalPanelExtent = 0.38;
   double _mapHeight = 0;
+  final GlobalKey _topOverlayKey = GlobalKey();
+  double _mapTopInset = 0;
+  bool _overlayMeasurementScheduled = false;
   double _bottomInset = 0;
   static const double _pickupAutoArrivalMeters = 60.0;
   static const Duration _pickupAutoArrivalCooldown = Duration(seconds: 12);
@@ -137,6 +140,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   bool _chatBootstrapCompleted = false;
   bool? _lastIsDark; // Para detectar cambios de tema
   late final String _mapOwnerKey;
+  final Map<int, Offset> _mapPointers = {};
 
   // WebSocket realtime
   RealtimeSubscription? _tripWsSub;
@@ -169,6 +173,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     _mapOwnerKey =
         'conductor_trip_map_${widget.solicitudId ?? widget.viajeId ?? widget.conductorId}';
     WidgetsBinding.instance.addObserver(this);
+    _drivingTransition.addListener(_scheduleOverlayMeasurement);
     if (widget.solicitudId != null && widget.clienteId != null) {
       ChatService.startPolling(
         solicitudId: widget.solicitudId!,
@@ -896,9 +901,9 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) {
       _controller.pauseNavigationVoice();
-      _controller.positionStream?.pause();
+      _controller.suspendNavigationCamera();
     } else if (state == AppLifecycleState.resumed) {
-      _controller.positionStream?.resume();
+      unawaited(_controller.resumeNavigationCamera());
     }
   }
 
@@ -915,7 +920,10 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     if (_autoArrivalTriggered) return;
     if (_isProcessingAction) return;
     if (widget.solicitudId == null) return;
-    if (!_controller.toPickup || _controller.arrivedAtPickup) return;
+    if (!_controller.toPickup || _controller.arrivedAtPickup ||
+        !_controller.hasCurrentLocation) {
+      return;
+    }
 
     final driver = _controller.driverLocation;
     if (driver == null) return;
@@ -1632,6 +1640,19 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     );
   }
 
+  void _scheduleOverlayMeasurement() {
+    if (_overlayMeasurementScheduled) return;
+    _overlayMeasurementScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _overlayMeasurementScheduled = false;
+      if (!mounted || _controller.isDisposed) return;
+      final box = _topOverlayKey.currentContext?.findRenderObject();
+      if (box is RenderBox && box.hasSize) {
+        _controller.updateTopOverlayHeight(_mapTopInset + box.size.height);
+      }
+    });
+  }
+
   // ===========================================================================
   // BUILD
   // ===========================================================================
@@ -1648,6 +1669,8 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         body: LayoutBuilder(builder: (context, constraints) {
           final mapHeight = constraints.maxHeight;
           _mapHeight = mapHeight;
+          _mapTopInset = statusBarHeight + 8;
+          _scheduleOverlayMeasurement();
           _bottomInset = MediaQuery.paddingOf(context).bottom;
           _controller.updateViewportHeight(mapHeight, MediaQuery.viewPaddingOf(context).bottom);
           return Stack(
@@ -1661,6 +1684,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
               left: 12,
               right: 12,
               child: Column(
+                key: _topOverlayKey,
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -1770,7 +1794,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
                       message: _controller.error!,
                       onRetry: () {
                         HapticFeedback.lightImpact();
-                        if (_controller.driverLocation == null) {
+                        if (!_controller.hasCurrentLocation) {
                           unawaited(_controller.retryLocation());
                         } else {
                           unawaited(_controller.loadRoute());
@@ -1919,7 +1943,17 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       );
     }
 
-    return GlobalMapHolder.resolve(
+    return Listener(
+      onPointerDown: (event) => _mapPointers[event.pointer] = event.position,
+      onPointerMove: (event) {
+        final start = _mapPointers[event.pointer];
+        if (start != null && (event.position - start).distance > 8) {
+          _controller.onUserMapGesture();
+        }
+      },
+      onPointerUp: (event) => _mapPointers.remove(event.pointer),
+      onPointerCancel: (event) => _mapPointers.remove(event.pointer),
+      child: GlobalMapHolder.resolve(
       ownerKey: _mapOwnerKey,
       builder: () => MapWidget(
         key: const ValueKey('persistent_conductor_trip_map'),
@@ -1938,6 +1972,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         onMapLoadErrorListener: _controller.onMapLoadError,
         onScrollListener: (_) => _controller.onUserMapGesture(),
         onZoomListener: (_) => _controller.onUserMapGesture(),
+      ),
       ),
     );
   }
@@ -2069,12 +2104,18 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       hasLocation: waiting || location != null,
       instruction: waiting
           ? 'Esperando al pasajero'
-          : hasInstruction
+          : location != null && !_controller.hasCurrentLocation
+              ? 'Buscando señal GPS'
+              : hasInstruction
               ? instruction
               : _controller.loadingRoute
                   ? 'Calculando indicaciones'
                   : remaining != null
-                      ? (_controller.hasRouteMatch ? 'Hacia el destino' : 'Ubicando al conductor en la ruta')
+                      ? (_controller.hasRouteMatch
+                          ? (_controller.currentRoadName == null
+                              ? 'Continúa por la ruta'
+                              : 'Continúa por ${_controller.currentRoadName}')
+                          : 'Ubicando al conductor en la ruta')
                       : straightDistance != null ? 'Esperando indicaciones de ruta' : 'Esperando ubicación',
       modifier: !waiting && hasInstruction ? maneuver.modifier : null,
       maneuver: !waiting && hasInstruction ? maneuver.maneuver : null,
@@ -2144,6 +2185,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
               icon: switch (_controller.navigationMode) {
                 DriverNavigationMode.twoD => Icons.map_outlined,
                 DriverNavigationMode.navigation => Icons.navigation_outlined,
+                DriverNavigationMode.threeD => Icons.view_in_ar_outlined,
                 DriverNavigationMode.super3D => Icons.view_in_ar,
               },
               onTap: _showNavigationModes,
@@ -2156,6 +2198,16 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       mainAxisSize: MainAxisSize.min,
       children: [
         _buildRecenterButton(isDark),
+        const SizedBox(width: 10),
+        Tooltip(
+          message: _controller.headingUp ? 'Orientación de conducción' : 'Norte fijo',
+          child: FloatingButton(
+            icon: _controller.headingUp ? Icons.navigation_rounded : Icons.north_rounded,
+            onTap: () => unawaited(_controller.setHeadingUp(!_controller.headingUp)),
+            isDark: isDark,
+            isActive: _controller.headingUp,
+          ),
+        ),
         const SizedBox(width: 10),
         AnimatedSwitcher(
           duration: MediaQuery.disableAnimationsOf(context)
