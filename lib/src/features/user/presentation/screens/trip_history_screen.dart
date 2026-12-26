@@ -307,6 +307,33 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
       );
     }
 
+    // Un fallo de consulta permite reintentar sin mostrar un historial vacío.
+    if (provider.loadState == LoadState.error && provider.trips.isEmpty) {
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  provider.errorMessage,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+                const SizedBox(height: 12),
+                TextButton(
+                  onPressed: () => provider.refresh(userId: widget.userId),
+                  child: const Text('Reintentar'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     // Estado vacío
     if (provider.trips.isEmpty) {
       return SliverFillRemaining(
