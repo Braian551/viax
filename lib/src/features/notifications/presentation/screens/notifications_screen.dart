@@ -1,4 +1,5 @@
 import 'package:viax/src/shared/widgets/global_overlay_message.dart';
+import 'package:viax/src/features/notifications/services/trip_completion_notification_navigation.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -488,6 +489,8 @@ class _NotificationsContentState extends State<_NotificationsContent>
       );
     }
 
+    if (!mounted) return;
+
     // Navegar según el tipo de notificación
     final handled = await _navigateToReference(notification);
     if (!handled && mounted) {
@@ -603,6 +606,16 @@ class _NotificationsContentState extends State<_NotificationsContent>
   }
 
   Future<bool> _navigateToReference(NotificationModel notification) async {
+    if (notification.tipo == 'trip_completed') {
+      return TripCompletionNotificationNavigation.open(
+        Navigator.of(context),
+        userId: widget.userId,
+        userType: widget.userType ?? widget.currentUser?['tipo_usuario']?.toString(),
+        user: widget.currentUser,
+        tripId: notification.referenciaId ??
+            TripCompletionNotificationNavigation.tripIdFrom(notification.data),
+      );
+    }
     final referenceType = notification.referenciaTipo;
 
     final normalizedUserType = (widget.userType ?? widget.currentUser?['tipo_usuario']?.toString())
@@ -837,7 +850,7 @@ class _NotificationSettingsSheetState extends State<_NotificationSettingsSheet> 
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Handle
+          // Indicador de arrastre
           Center(
             child: Container(
               width: 40,

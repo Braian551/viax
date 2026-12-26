@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../../theme/app_colors.dart';
 import '../../providers/user_trips_provider.dart';
+import '../../services/user_trips_service.dart';
 import '../widgets/trip_history/trip_history_widgets.dart';
 
 /// Pantalla de historial de viajes y pagos del usuario
@@ -11,18 +12,22 @@ import '../widgets/trip_history/trip_history_widgets.dart';
 class TripHistoryScreen extends StatelessWidget {
   final int userId;
   final bool embedded;
+  final int? initialTripId;
 
   const TripHistoryScreen({
     super.key,
     required this.userId,
     this.embedded = false,
+    this.initialTripId,
   });
 
   @override
   Widget build(BuildContext context) {
     return ChangeNotifierProvider(
       create: (_) => UserTripsProvider(),
-      child: _TripHistoryContent(userId: userId, embedded: embedded),
+      child: _TripHistoryContent(
+        userId: userId, embedded: embedded, initialTripId: initialTripId,
+      ),
     );
   }
 }
@@ -31,7 +36,11 @@ class _TripHistoryContent extends StatefulWidget {
   final int userId;
   final bool embedded;
 
-  const _TripHistoryContent({required this.userId, required this.embedded});
+  final int? initialTripId;
+
+  const _TripHistoryContent({
+    required this.userId, required this.embedded, this.initialTripId,
+  });
 
   @override
   State<_TripHistoryContent> createState() => _TripHistoryContentState();
@@ -75,9 +84,26 @@ class _TripHistoryContentState extends State<_TripHistoryContent>
     _headerAnimationController.forward();
 
     // Cargar datos
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      _loadData();
+      await _loadData();
+      if (!mounted) return;
+      final tripId = widget.initialTripId;
+      if (tripId == null || tripId <= 0) return;
+      // El historial sigue disponible aunque no se pueda recuperar el detalle.
+      final result = await UserTripsService.getHistorial(
+        userId: widget.userId, tripId: tripId, limit: 1,
+      );
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true ||
+          result['success'] != true) {
+        return;
+      }
+      final trips = result['viajes'] as List<UserTripModel>;
+      if (trips.isEmpty) return;
+      TripDetailBottomSheet.show(
+        context, trips.first, currentUserId: widget.userId,
+        isDark: Theme.of(context).brightness == Brightness.dark,
+      );
     });
   }
 

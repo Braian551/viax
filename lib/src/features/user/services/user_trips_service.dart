@@ -307,6 +307,7 @@ class UserTripsService {
     required int userId,
     int page = 1,
     int limit = 20,
+    int? tripId,
     String? estado,
     DateTime? fechaInicio,
     DateTime? fechaFin,
@@ -314,6 +315,7 @@ class UserTripsService {
     try {
       var uri =
           '$baseUrl/get_trip_history.php?usuario_id=$userId&page=$page&limit=$limit';
+      if (tripId != null && tripId > 0) uri += '&solicitud_id=$tripId';
       if (estado != null && estado != 'all') {
         uri += '&estado=$estado';
       }

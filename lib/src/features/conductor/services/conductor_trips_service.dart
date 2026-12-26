@@ -359,10 +359,12 @@ class ConductorTripsService {
     required int conductorId,
     int page = 1,
     int limit = 20,
+    int? tripId,
   }) async {
     try {
       final url = Uri.parse(
-        '$_baseUrl/conductor/get_historial.php?conductor_id=$conductorId&page=$page&limit=$limit',
+        '$_baseUrl/conductor/get_historial.php?conductor_id=$conductorId&page=$page&limit=$limit'
+        '${tripId != null && tripId > 0 ? '&solicitud_id=$tripId' : ''}',
       );
 
       print('Fetching trips history: $url');

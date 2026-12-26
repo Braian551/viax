@@ -11,6 +11,7 @@ import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:viax/firebase_options.dart';
+import 'package:viax/src/features/notifications/services/trip_completion_notification_navigation.dart';
 import 'package:viax/src/routes/app_router.dart';
 import 'package:viax/src/providers/database_provider.dart';
 import 'package:viax/src/features/conductor/providers/conductor_provider.dart';
@@ -491,6 +492,21 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     if (recipientId != null && recipientId != userId) return;
 
     final userType = UserService.normalizeUserRole(session?['tipo_usuario']) ?? '';
+
+    final completionData = data ?? TripCompletionNotificationNavigation.decodePayload(payload);
+    if (completionData?['tipo']?.toString().toLowerCase() == 'trip_completed') {
+      final recipientId = int.tryParse(completionData?['usuario_id']?.toString() ?? '');
+      if (recipientId != null && recipientId != userId) return;
+      if (TripCompletionNotificationNavigation.open(
+        ActiveTripNavigationService.navigatorKey.currentState,
+        userId: userId,
+        userType: userType,
+        user: session,
+        tripId: TripCompletionNotificationNavigation.tripIdFrom(completionData!),
+      )) {
+        return;
+      }
+    }
 
     // Si viene referencia explícita de pagos empresa/admin, redirigir a su módulo.
     final referenceType =

@@ -15,11 +15,13 @@ import '../widgets/trip_history/trip_history_widgets.dart';
 class ConductorTripsScreen extends StatefulWidget {
   final int conductorId;
   final Map<String, dynamic>? conductorUser;
+  final int? initialTripId;
 
   const ConductorTripsScreen({
     super.key,
     required this.conductorId,
     this.conductorUser,
+    this.initialTripId,
   });
 
   @override
@@ -76,9 +78,23 @@ class _ConductorTripsScreenState extends State<ConductorTripsScreen>
     super.didChangeDependencies();
     if (!_isInitialized) {
       _isInitialized = true;
-      // Defer loading to after build completes to avoid setState during build
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        _loadTrips();
+      // Posponer la carga hasta terminar la construcción de la pantalla.
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await _loadTrips();
+        if (!mounted) return;
+        final tripId = widget.initialTripId;
+        if (tripId == null || tripId <= 0) return;
+        // Se consulta el viaje concreto aunque no esté en la primera página.
+        final result = await ConductorTripsService.getTripsHistory(
+          conductorId: widget.conductorId, tripId: tripId, limit: 1,
+        );
+        if (!mounted || ModalRoute.of(context)?.isCurrent != true ||
+            result['success'] != true) {
+          return;
+        }
+        final trips = result['viajes'] as List<TripModel>;
+        if (trips.isEmpty) return;
+        TripDetailBottomSheet.show(context, trips.first, currentUserId: widget.conductorId);
       });
     }
   }
