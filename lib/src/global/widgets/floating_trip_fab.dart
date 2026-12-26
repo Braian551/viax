@@ -82,7 +82,9 @@ class _FloatingTripFabState extends State<FloatingTripFab>
     _updateVisibility(service.shouldShowFloatingFab);
     
     // Escuchar cambios
-    _stateSubscription = service.stateStream.listen(_updateVisibility);
+    _stateSubscription = service.stateStream.listen(
+      (_) => _updateVisibility(service.shouldShowFloatingFab),
+    );
   }
 
   void _updateVisibility(bool shouldShow) {
@@ -90,10 +92,11 @@ class _FloatingTripFabState extends State<FloatingTripFab>
       setState(() => _isVisible = true);
       _scaleController.forward();
     } else if (!shouldShow && _isVisible) {
-      _scaleController.reverse().then((_) {
-        if (mounted) {
-          setState(() => _isVisible = false);
-        }
+      // Al entrar al viaje se oculta de inmediato, incluso durante una animación.
+      _scaleController.reset();
+      setState(() {
+        _isVisible = false;
+        _isExpanded = false;
       });
     }
   }
@@ -125,7 +128,9 @@ class _FloatingTripFabState extends State<FloatingTripFab>
 
   @override
   Widget build(BuildContext context) {
-    if (!_isVisible) return const SizedBox.shrink();
+    if (!_isVisible || !ActiveTripNavigationService().shouldShowFloatingFab) {
+      return const SizedBox.shrink();
+    }
     
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final tripData = ActiveTripNavigationService().activeTripData;
@@ -168,14 +173,7 @@ class _FloatingTripFabState extends State<FloatingTripFab>
                     vertical: _isExpanded ? 12 : 0,
                   ),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        AppColors.primary,
-                        AppColors.primary.withValues(alpha: 0.8),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    color: AppColors.primary,
                     borderRadius: BorderRadius.circular(_isExpanded ? 20 : 30),
                     boxShadow: [
                       BoxShadow(

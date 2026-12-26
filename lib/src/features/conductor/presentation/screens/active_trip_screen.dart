@@ -148,8 +148,6 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Refuerza el estado visible para evitar falsos positivos del FAB flotante
-    ActiveTripNavigationService().setOnTripScreen(true);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     if (_lastIsDark != isDark) {
       _lastIsDark = isDark;
@@ -163,6 +161,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   @override
   void initState() {
     super.initState();
+    ActiveTripNavigationService().enterTripScreen(this);
     _passengerId = widget.clienteId;
     _passengerName = widget.clienteNombre;
     _passengerPhoto = widget.clienteFoto;
@@ -326,9 +325,6 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
         estimatedFare: widget.estimatedFare,
       ),
     );
-
-    // Asegura estado consistente por si hubo cambios de ruta/lifecycle.
-    ActiveTripNavigationService().setOnTripScreen(true);
   }
 
   void _startTripStatusPolling() {
@@ -797,7 +793,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     // Notificar que salimos de la pantalla de viaje
-    ActiveTripNavigationService().setOnTripScreen(false);
+    ActiveTripNavigationService().leaveTripScreen(this);
     if (_connectivityListener != null) {
       ConnectivityService().isOnlineListenable.removeListener(
         _connectivityListener!,
@@ -818,7 +814,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
     _messagesSubscription?.cancel();
     _unreadSubscription?.cancel();
     ChatService.stopPolling();
-    _pollingTimer?.cancel(); // Cancelar polling
+    _pollingTimer?.cancel(); // Cancelar las consultas periódicas
     super.dispose();
   }
 
@@ -903,7 +899,6 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
       _controller.positionStream?.pause();
     } else if (state == AppLifecycleState.resumed) {
       _controller.positionStream?.resume();
-      ActiveTripNavigationService().setOnTripScreen(true);
     }
   }
 
@@ -1358,7 +1353,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
             distanciaKm: distanciaKm,
             duracionSegundos: duracionSeg,
             precio: precio,
-            metodoPago: 'Efectivo', // TODO: Obtener del backend
+            metodoPago: 'Efectivo', // Pendiente de obtener del servidor
             resumenCalculo: resumenCalculo,
             desglosePrecio: canonicalBreakdown ?? trackingResult?.desglose,
             otroUsuarioNombre: _passengerName ?? 'Pasajero',
@@ -1833,7 +1828,7 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
               ),
             ),
 
-            // Loading overlay
+            // Capa de carga
             if (_controller.loadingRoute)
               Positioned.fill(child: LoadingOverlay(isDark: isDark)),
 
@@ -1979,17 +1974,16 @@ class _ConductorActiveTripScreenState extends State<ConductorActiveTripScreen>
   /// Navega al home pero mantiene el viaje activo (FAB flotante aparecerá)
   Future<void> _navigateToHomeKeepingTrip() async {
     HapticFeedback.lightImpact();
-    // Marcar que salimos de la pantalla de viaje pero el viaje sigue activo
-    ActiveTripNavigationService().setOnTripScreen(false);
-
-    // Si podemos hacer pop, genial (caso normal)
+    // El registro se libera cuando realmente se inicia la navegación.
     if (Navigator.canPop(context)) {
+      ActiveTripNavigationService().leaveTripScreen(this);
       Navigator.pop(context);
     } else {
       // Si no hay nada en el stack (ej. recuperación desde Splash),
       // forzar navegación al home
       final session = await UserService.getSavedSession();
       if (mounted) {
+        ActiveTripNavigationService().leaveTripScreen(this);
         // Usar pushNamedAndRemoveUntil para asegurar un stack limpio
         Navigator.pushNamedAndRemoveUntil(
           context,

@@ -152,14 +152,9 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
   final ValueNotifier<double> _panelSize = ValueNotifier(0.38);
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    ActiveTripNavigationService().setOnTripScreen(true);
-  }
-
-  @override
   void initState() {
     super.initState();
+    ActiveTripNavigationService().enterTripScreen(this);
     _initAnimations();
     _conductor = widget.conductorInfo;
     _registerActiveTripNavigation();
@@ -1368,7 +1363,7 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
       final channel = const MethodChannel('viax/phone');
       await channel.invokeMethod('call', {'phone': phone});
     } catch (e) {
-      // Fallback: mostrar número para copiar
+      // Mostrar el número para copiarlo si falla la llamada
       if (mounted) {
         GlobalOverlayMessage.showSnackBar(
           SnackBar(
@@ -1443,7 +1438,7 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
 
   @override
   void dispose() {
-    ActiveTripNavigationService().setOnTripScreen(false);
+    ActiveTripNavigationService().leaveTripScreen(this);
 
     // Detener sonido si está reproduciéndose
     _stopDriverArrivedSound();
@@ -1454,7 +1449,7 @@ class _UserTripAcceptedScreenState extends State<UserTripAcceptedScreen>
     _unreadSyncTimer?.cancel();
     ChatService.stopPolling();
 
-    // Cancelar otros streams y timers
+    // Cancelar otras suscripciones y temporizadores
     _positionStream?.cancel();
     _compassStream?.cancel();
     _statusTimer?.cancel();

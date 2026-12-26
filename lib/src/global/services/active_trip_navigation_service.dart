@@ -114,16 +114,17 @@ class ActiveTripNavigationService extends ChangeNotifier {
   ActiveTripData? _activeTripData;
   ActiveTripData? get activeTripData => _activeTripData;
 
-  /// Indica si el usuario está actualmente en la pantalla del viaje
-  bool _isOnTripScreen = false;
-  bool get isOnTripScreen => _isOnTripScreen;
+  // Cada pantalla libera su propio registro al salir. Una ruta anterior puede
+  // desmontarse después de que la siguiente pantalla del viaje ya esté abierta.
+  final Set<Object> _tripScreenOwners = Set<Object>.identity();
+  bool get isOnTripScreen => _tripScreenOwners.isNotEmpty;
 
   /// Indica si hay un viaje activo
   bool get hasActiveTrip => _activeTripData != null;
 
   /// Indica si debe mostrarse el FAB flotante
   /// (hay viaje activo Y el usuario NO está en la pantalla del viaje)
-  bool get shouldShowFloatingFab => hasActiveTrip && !_isOnTripScreen;
+  bool get shouldShowFloatingFab => hasActiveTrip && !isOnTripScreen;
 
   /// Stream controller para notificar cambios
   final _stateController = StreamController<bool>.broadcast();
@@ -159,7 +160,6 @@ class ActiveTripNavigationService extends ChangeNotifier {
   /// Registra un viaje activo
   void registerActiveTrip(ActiveTripData tripData) {
     _activeTripData = tripData;
-    _isOnTripScreen = true;
     _notifyChange();
     debugPrint('🚗 [ActiveTripNav] Viaje registrado: ${tripData.solicitudId}');
   }
@@ -176,19 +176,24 @@ class ActiveTripNavigationService extends ChangeNotifier {
     debugPrint('🔄 [ActiveTripNav] Estado actualizado: $status');
   }
 
-  /// Actualiza el estado cuando el usuario entra/sale de la pantalla de viaje
-  void setOnTripScreen(bool isOnScreen) {
-    if (_isOnTripScreen != isOnScreen) {
-      _isOnTripScreen = isOnScreen;
+  /// Registra la pantalla que está mostrando el viaje.
+  void enterTripScreen(Object owner) {
+    final wasOnTripScreen = isOnTripScreen;
+    if (_tripScreenOwners.add(owner) && !wasOnTripScreen) {
       _notifyChange();
-      debugPrint('📍 [ActiveTripNav] En pantalla de viaje: $isOnScreen');
+    }
+  }
+
+  /// Libera solo el registro de la pantalla que está saliendo.
+  void leaveTripScreen(Object owner) {
+    if (_tripScreenOwners.remove(owner) && !isOnTripScreen) {
+      _notifyChange();
     }
   }
 
   /// Limpia el viaje activo (al finalizar o cancelar)
   void clearActiveTrip() {
     _activeTripData = null;
-    _isOnTripScreen = false;
     // Ocultar overlay del sistema
     hideSystemOverlay();
     _notifyChange();

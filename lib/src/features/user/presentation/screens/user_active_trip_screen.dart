@@ -158,15 +158,9 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
   bool _wsActive = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    // Refuerza el estado visible para evitar falsos positivos del FAB flotante
-    ActiveTripNavigationService().setOnTripScreen(true);
-  }
-
-  @override
   void initState() {
     super.initState();
+    ActiveTripNavigationService().enterTripScreen(this);
     _setupAnimations();
     _initializeTrip();
     _startClientTracking();
@@ -190,17 +184,14 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
         initialTripStatus: _tripState,
       ),
     );
-
-    // Asegura estado consistente por si hubo cambios de ruta/lifecycle.
-    ActiveTripNavigationService().setOnTripScreen(true);
   }
 
   @override
   void dispose() {
     _disposed = true;
-    _tripCompleted = true; // Prevent any further status checks
+    _tripCompleted = true; // Evitar nuevas consultas de estado
     // Notificar que salimos de la pantalla de viaje
-    ActiveTripNavigationService().setOnTripScreen(false);
+    ActiveTripNavigationService().leaveTripScreen(this);
     SoundService.stopDriverArrivedSound();
     _statusTimer?.cancel();
     _statusTimer = null;
@@ -223,7 +214,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
     _pulseController.dispose();
     _conductorMoveController.dispose();
     _stopClientTracking();
-    // Stop live location sharing if active
+    // Detener el uso compartido de ubicación si está activo
     final token =
         _shareSession?.token ??
         LocationSharingService.instance.currentSession?.token;
@@ -996,7 +987,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
         } else if (!hasLiveSecondBySecond &&
             _tripStartTime != null &&
             _tiempoTranscurridoSeg == 0) {
-          // Fallback local: contar desde hora de inicio
+          // Calcular localmente desde la hora de inicio
           _tiempoTranscurridoSeg = DateTime.now()
               .difference(_tripStartTime!)
               .inSeconds;
@@ -1141,7 +1132,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
           if (tiempoFinalSegundos > 0) {
             _tiempoTranscurridoSeg = tiempoFinalSegundos;
           } else if (_tripStartTime != null) {
-            // Fallback: calcular desde hora de inicio
+            // Calcular desde la hora de inicio si faltan datos
             _tiempoTranscurridoSeg = DateTime.now()
                 .difference(_tripStartTime!)
                 .inSeconds;
@@ -1747,7 +1738,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
   /// Navega al home del usuario
   void _navigateToHome() {
     // Marcar que salimos de la pantalla de viaje pero el viaje sigue activo
-    ActiveTripNavigationService().setOnTripScreen(false);
+    ActiveTripNavigationService().leaveTripScreen(this);
 
     // Si hay historial, volvemos al inicio (HomeUser debería estar abajo)
     if (Navigator.canPop(context)) {
@@ -1762,19 +1753,19 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
   // COMPARTIR UBICACIÓN
   // ─────────────────────────────────────────────────────────────────────
 
-  /// Creates or reuses an active share session and opens the native share sheet.
+  /// Crea o reutiliza la sesión y abre la hoja nativa para compartir.
   Future<void> _shareLocation() async {
-    // User ID required — obtain from conductor data or widget
-    // The clienteId IS the current user (the passenger)
+    // Obtener el identificador del usuario actual
+    // clienteId identifica al pasajero actual
     final userId = widget.clienteId;
 
-    // If already sharing, just re-share the link
+    // Si ya se comparte la ubicación, volver a compartir el enlace
     if (_isSharingLocation && _shareSession != null) {
       _openShareSheet(_shareSession!);
       return;
     }
 
-    // Show loading indicator
+    // Mostrar el indicador de carga
     if (!mounted) return;
     setState(() => _isLoading = true);
 
@@ -1792,7 +1783,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
         _isLoading = false;
       });
 
-      // Start broadcasting location in the background
+      // Iniciar el envío de ubicación en segundo plano
       LocationSharingService.instance.startSendingUpdates();
 
       _openShareSheet(session);
@@ -1895,7 +1886,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
             distanciaKm: distanciaFinal,
             duracionSegundos: duracionSegundos,
             precio: precioFinal,
-            metodoPago: 'Efectivo', // TODO: Obtener del backend
+            metodoPago: 'Efectivo', // Pendiente de obtener del servidor
             resumenCalculo: resumenCalculo,
             desglosePrecio: _desglosePrecioFinal,
             otroUsuarioNombre: _conductor?['nombre'] ?? 'Conductor',
@@ -2269,7 +2260,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Handle
+                    // Tirador del panel
                     Container(
                       margin: const EdgeInsets.symmetric(vertical: 14),
                       width: 44,
