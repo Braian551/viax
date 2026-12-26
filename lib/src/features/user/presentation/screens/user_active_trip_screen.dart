@@ -2,7 +2,6 @@ import 'package:viax/src/shared/widgets/global_overlay_message.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as Math;
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -26,7 +25,10 @@ import '../../services/client_tracking_service.dart';
 import '../../services/driver_marker_controller.dart';
 import 'package:viax/src/global/services/trip_persistence_service.dart';
 import 'package:viax/src/features/location_sharing/services/location_sharing_service.dart';
-import '../widgets/user_active_trip/user_active_trip_widgets.dart';
+import '../widgets/user_active_trip/passenger_trip_header.dart';
+import '../widgets/user_active_trip/passenger_trip_panel.dart';
+import '../widgets/map_markers.dart' show DriverMarker;
+import 'package:url_launcher/url_launcher.dart';
 import '../widgets/user_active_trip/driver_detail_sheet.dart';
 import 'package:viax/src/widgets/help/help_screen.dart';
 import '../../../../core/realtime/realtime_service.dart';
@@ -72,9 +74,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
 
   // Controladores
   final MapController _mapController = MapController();
-  late AnimationController _pulseController;
   late AnimationController _conductorMoveController;
-  late Animation<double> _pulseAnimation;
   Animation<LatLng>? _conductorMoveAnimation;
 
   // Servicio de tracking del cliente
@@ -92,7 +92,11 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
   bool _disposed = false;
 
   LatLng? _conductorLocation;
+  final ValueNotifier<LatLng?> _conductorPosition = ValueNotifier<LatLng?>(null);
   LatLng? _targetConductorLocation;
+  LatLng? _lastCameraDriverPoint;
+  DateTime? _lastCameraFitAt;
+  int _deviationSamples = 0;
   double _conductorHeading = 0;
   LatLng? _clientLocation;
   double _clientHeading = 0;
@@ -102,7 +106,16 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
 
   // Ruta y progreso
   List<LatLng> _routePoints = [];
-  List<LatLng> _animatedRoute = [];
+  final ValueNotifier<double> _panelExtent = ValueNotifier<double>(0.42);
+  Timer? _panelFitTimer;
+  bool _followMap = true;
+  bool _routeRequestInFlight = false;
+  DateTime? _lastRouteRequestAt;
+  LatLng? _lastRawDriverPoint;
+  List<double> _routeTailKm = [];
+  double _routeGeometryKm = 0;
+  double _routeBaseKm = 0;
+  double _routeDurationMinutes = 0;
   int _currentRouteSegmentIndex = 0;
   double _distanceKm = 0; // Distancia RESTANTE
   double? _plannedRouteDistanceKm; // Distancia total estimada de la ruta
@@ -127,9 +140,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
 
   // Timers
   Timer? _statusTimer;
-  Timer? _routeAnimationTimer;
   Timer? _locationTimer;
-  Timer? _deadReckoningTimer;
 
   // Control de UI
   bool _isLoading = true;
@@ -141,9 +152,6 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
   // Estado local para validar coherencia en métricas de tracking.
   double _lastAcceptedTrackingDistanceKm = 0.0;
   DateTime? _lastAcceptedTrackingSampleAt;
-  DateTime? _lastConductorGpsAt;
-  LatLng? _lastConductorGpsPoint;
-  double _lastConductorSpeedKmh = 0.0;
   final List<LatLng> _driverSmoothingPoints = <LatLng>[];
 
   // Compartir ubicación
@@ -195,12 +203,10 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
     SoundService.stopDriverArrivedSound();
     _statusTimer?.cancel();
     _statusTimer = null;
-    _routeAnimationTimer?.cancel();
-    _routeAnimationTimer = null;
+    _panelFitTimer?.cancel();
+    _panelExtent.dispose();
     _locationTimer?.cancel();
     _locationTimer = null;
-    _deadReckoningTimer?.cancel();
-    _deadReckoningTimer = null;
     // Limpiar suscripciones WebSocket
     _tripWsStreamSub?.cancel();
     _chatWsStreamSub?.cancel();
@@ -211,8 +217,8 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
     _unreadSyncTimer?.cancel();
     _compassStream?.cancel();
     _driverSmoothingPoints.clear();
-    _pulseController.dispose();
     _conductorMoveController.dispose();
+    _conductorPosition.dispose();
     _stopClientTracking();
     // Detener el uso compartido de ubicación si está activo
     final token =
@@ -316,9 +322,6 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
             if (anchorDistance >= _lastServerDistanceKm) {
               _lastServerDistanceKm = anchorDistance;
             }
-            _lastConductorSpeedKmh = data.velocidadConductor > 0
-                ? data.velocidadConductor
-                : _lastConductorSpeedKmh;
           }
 
           _elapsedMinutes = _tiempoTranscurridoSeg ~/ 60;
@@ -330,10 +333,8 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
             data.latitudConductor!,
             data.longitudConductor!,
           );
+          _lastRawDriverPoint = targetRaw;
           final target = _processDriverPointForUi(targetRaw);
-          _lastConductorGpsAt = data.ultimaActualizacion ?? DateTime.now();
-          _lastConductorGpsPoint = target;
-          _lastConductorSpeedKmh = data.velocidadConductor;
           if (data.headingConductor.isFinite && data.headingConductor >= 0) {
             _conductorHeading = DriverMarkerController.smoothBearing(
               current: _conductorHeading,
@@ -352,49 +353,11 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
 
     _trackingService.startWatching(solicitudId: widget.solicitudId);
 
-    _deadReckoningTimer?.cancel();
-    _deadReckoningTimer = Timer.periodic(const Duration(milliseconds: 500), (
-      _,
-    ) {
-      _applyDeadReckoning();
-    });
   }
 
-  void _applyDeadReckoning() {
-    if (!mounted || _disposed || _tripCompleted) return;
-    if (_lastConductorGpsAt == null || _lastConductorGpsPoint == null) return;
-
-    final now = DateTime.now();
-    final sinceGps = now.difference(_lastConductorGpsAt!).inMilliseconds;
-
-    if (sinceGps <= 2000 || sinceGps > 6000) {
-      return;
-    }
-
-    final speedMps = _lastConductorSpeedKmh / 3.6;
-    if (!speedMps.isFinite || speedMps <= 0) return;
-
-    final dtSec = sinceGps / 1000.0;
-    final headingRad = _conductorHeading * (3.141592653589793 / 180.0);
-
-    final dNorth = speedMps * dtSec * Math.cos(headingRad);
-    final dEast = speedMps * dtSec * Math.sin(headingRad);
-
-    final anchor = _lastConductorGpsPoint!;
-    final latDelta = dNorth / 111320.0;
-    final lonScale =
-        111320.0 * Math.cos(anchor.latitude * (3.141592653589793 / 180.0));
-    if (lonScale.abs() < 1e-6) return;
-    final lonDelta = dEast / lonScale;
-
-    final predicted = LatLng(
-      anchor.latitude + latDelta,
-      anchor.longitude + lonDelta,
-    );
-    final snappedPredicted = _snapDriverToRoute(predicted);
-    setState(() {
-      _conductorLocation = snappedPredicted;
-    });
+  void _setConductorPosition(LatLng point) {
+    _conductorLocation = point;
+    _conductorPosition.value = point;
   }
 
   LatLng _processDriverPointForUi(LatLng rawPoint) {
@@ -466,11 +429,6 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
   }
 
   void _setupAnimations() {
-    _pulseController = AnimationController(
-      duration: const Duration(milliseconds: 1500),
-      vsync: this,
-    )..repeat(reverse: true);
-
     _conductorMoveController = AnimationController(
       duration: const Duration(milliseconds: 1200),
       vsync: this,
@@ -479,14 +437,10 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
     _conductorMoveController.addListener(() {
       final animation = _conductorMoveAnimation;
       if (!mounted || animation == null) return;
-      setState(() {
-        _conductorLocation = animation.value;
-      });
+      _setConductorPosition(animation.value);
     });
 
-    _pulseAnimation = Tween<double>(begin: 0.8, end: 1.0).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
-    );
+
   }
 
   double? _extractUpfrontPrice(Map<String, dynamic> trip) {
@@ -525,7 +479,8 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
     _targetConductorLocation = nextPoint;
 
     if (current == null) {
-      _conductorLocation = nextPoint;
+      _setConductorPosition(nextPoint);
+      _maybeFollowDriver(nextPoint);
       return;
     }
 
@@ -535,8 +490,10 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
       nextPoint,
     );
 
-    if (distanceMeters < 1.0) {
-      _conductorLocation = nextPoint;
+    if (distanceMeters < 1.0 || MediaQuery.disableAnimationsOf(context)) {
+      _conductorMoveController.stop();
+      _setConductorPosition(nextPoint);
+      _maybeFollowDriver(nextPoint);
       return;
     }
 
@@ -571,6 +528,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
         );
 
     _conductorMoveController.forward(from: 0);
+    _maybeFollowDriver(nextPoint);
   }
 
   Future<void> _initializeTrip() async {
@@ -1175,7 +1133,8 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
           final lat = (conductor['latitud'] as num?)?.toDouble();
           final lng = (conductor['longitud'] as num?)?.toDouble();
           if (lat != null && lng != null) {
-            newConductorLocation = _processDriverPointForUi(LatLng(lat, lng));
+            _lastRawDriverPoint = LatLng(lat, lng);
+            newConductorLocation = _processDriverPointForUi(_lastRawDriverPoint!);
           }
 
           final backendHeading = (conductor['heading_deg'] as num?)?.toDouble();
@@ -1190,28 +1149,34 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
           }
         }
 
-        // Calcular progreso y ETA
+        // La distancia restante sigue la geometría de la ruta, no la línea recta.
         double? nextTripProgress;
         double? nextDistanceKm;
         int? nextEtaMinutes;
-        if (newConductorLocation != null) {
-          final totalDistance = const Distance().as(
-            LengthUnit.Kilometer,
-            LatLng(widget.origenLat, widget.origenLng),
-            LatLng(widget.destinoLat, widget.destinoLng),
-          );
-
-          final remainingDistance = const Distance().as(
-            LengthUnit.Kilometer,
-            newConductorLocation,
-            LatLng(widget.destinoLat, widget.destinoLng),
-          );
-
-          nextTripProgress =
-              1 - (remainingDistance / totalDistance).clamp(0, 1);
-          nextDistanceKm = remainingDistance;
-          nextEtaMinutes = (remainingDistance / 0.5 * 60)
-              .ceil(); // ~30km/h promedio
+        if (newConductorLocation != null && _routeGeometryKm > 0) {
+          nextDistanceKm = _remainingRouteKm(newConductorLocation);
+          final total = _plannedRouteDistanceKm ?? 0;
+          if (total > 0) {
+            nextTripProgress = (1 - nextDistanceKm / total).clamp(0.0, 1.0);
+          }
+          if (_routeDurationMinutes > 0 && _routeDistanceKm > 0) {
+            final fraction = (nextDistanceKm / _routeDistanceKm).clamp(0.0, 1.0);
+            nextEtaMinutes = (fraction * _routeDurationMinutes).ceil();
+          }
+          final rawPoint = _lastRawDriverPoint;
+          if (rawPoint != null) {
+            final offset = const Distance().as(
+              LengthUnit.Meter, rawPoint, newConductorLocation,
+            );
+            _deviationSamples = offset > 100 ? _deviationSamples + 1 : 0;
+            final age = DateTime.now().difference(
+              _lastRouteRequestAt ?? DateTime.now(),
+            );
+            if (age >= const Duration(minutes: 3) ||
+                (_deviationSamples >= 2 && age >= const Duration(seconds: 45))) {
+              unawaited(_loadRoute(from: rawPoint));
+            }
+          }
         }
 
         // Solo actualizar UI si seguimos activos
@@ -1300,96 +1265,151 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
     }
   }
 
-  Future<void> _loadRoute() async {
+  double _routeDistanceKm = 0;
+
+  double _remainingRouteKm(LatLng point) {
+    if (_routePoints.length < 2 || _routeTailKm.length != _routePoints.length) {
+      return 0;
+    }
+    final index = _currentRouteSegmentIndex.clamp(0, _routePoints.length - 2);
+    final toNext = const Distance().as(
+      LengthUnit.Kilometer, point, _routePoints[index + 1],
+    );
+    final segment = _routeTailKm[index] - _routeTailKm[index + 1];
+    final geometryRemaining = _routeTailKm[index + 1] + toNext.clamp(0.0, segment);
+    return _routeGeometryKm > 0
+        ? (geometryRemaining / _routeGeometryKm * _routeDistanceKm).clamp(0.0, _routeDistanceKm)
+        : 0;
+  }
+
+  Future<void> _loadRoute({LatLng? from}) async {
+    if (_routeRequestInFlight || _tripCompleted) return;
+    _routeRequestInFlight = true;
+    _lastRouteRequestAt = DateTime.now();
     try {
-      if (mounted) {
-        setState(() {
-          _routeLoadError = null;
-        });
+      if (mounted && from == null) {
+        setState(() => _routeLoadError = null);
       }
-
-      final start = LatLng(widget.origenLat, widget.origenLng);
+      final start = from ?? LatLng(widget.origenLat, widget.origenLng);
       final end = LatLng(widget.destinoLat, widget.destinoLng);
-
-      final route = await MapboxService.getRoute(waypoints: [start, end]);
-      if (route == null) {
-        if (mounted) {
-          setState(() {
-            _routeLoadError = 'No se pudo calcular la ruta';
-          });
+      final route = await MapboxService.getRoute(
+        waypoints: [start, end],
+        profile: 'driving-traffic',
+        forceRefresh: from != null,
+      ) ?? await MapboxService.getRoute(waypoints: [start, end], forceRefresh: from != null);
+      if (!mounted || _tripCompleted) return;
+      if (route == null || route.geometry.length < 2) {
+        if (from == null) {
+          setState(() => _routeLoadError = 'No se pudo calcular la ruta');
         }
         return;
       }
 
-      if (mounted) {
-        setState(() {
-          _routePoints = route.geometry;
-          _animatedRoute = [];
-          _currentRouteSegmentIndex = _routePoints.length > 1
-              ? _currentRouteSegmentIndex.clamp(0, _routePoints.length - 2)
-              : 0;
-          _distanceKm = route.distanceKm;
-          _plannedRouteDistanceKm = route.distanceKm;
-          _etaMinutes = route.durationMinutes.ceil();
-          _routeLoadError = null;
-
-          if (_conductorLocation != null && _routePoints.length > 1) {
-            final seeded = DriverMarkerController.snapToPolylineWithProgress(
-              point: _conductorLocation!,
-              polyline: _routePoints,
-              currentSegmentIndex: _currentRouteSegmentIndex,
-              lookAheadSegments: 5,
-              maxJumpAheadSegments: _routePoints.length,
-              forceForwardJumpDistanceMeters: 30,
-            );
-            _currentRouteSegmentIndex = seeded.segmentIndex;
-            _conductorLocation = seeded.point;
-          }
-        });
-        _animateRoute();
-        _fitMapToRoute();
+      final tail = List<double>.filled(route.geometry.length, 0);
+      const distance = Distance();
+      for (var i = route.geometry.length - 2; i >= 0; i--) {
+        tail[i] = tail[i + 1] + distance.as(
+          LengthUnit.Kilometer, route.geometry[i], route.geometry[i + 1],
+        );
       }
+      final base = from == null ? 0.0 :
+          ((_plannedRouteDistanceKm ?? 0) - _distanceKm).clamp(0.0, double.infinity);
+      setState(() {
+        _routePoints = route.geometry;
+        _deviationSamples = 0;
+        if (from != null) {
+          _driverSmoothingPoints
+            ..clear()
+            ..add(from);
+        }
+        _routeTailKm = tail;
+        _routeGeometryKm = tail.first;
+        _routeBaseKm = base;
+        _routeDistanceKm = route.distanceKm;
+        _routeDurationMinutes = route.durationMinutes;
+        _plannedRouteDistanceKm = _routeBaseKm + _routeDistanceKm;
+        final hasDriverPosition = _conductorLocation != null;
+        _distanceKm = hasDriverPosition ? _routeDistanceKm : 0;
+        _tripProgress = _plannedRouteDistanceKm! > 0
+            ? (_routeBaseKm / _plannedRouteDistanceKm!).clamp(0.0, 1.0) : 0;
+        _etaMinutes = hasDriverPosition && _routeDurationMinutes > 0
+            ? _routeDurationMinutes.ceil() : 0;
+        _routeLoadError = null;
+        _currentRouteSegmentIndex = 0;
+        if (_conductorLocation != null) {
+          final seeded = DriverMarkerController.snapToPolylineWithProgress(
+            point: _conductorLocation!,
+            polyline: _routePoints,
+            currentSegmentIndex: 0,
+            lookAheadSegments: 5,
+            maxJumpAheadSegments: _routePoints.length,
+            forceForwardJumpDistanceMeters: 30,
+          );
+          _currentRouteSegmentIndex = seeded.segmentIndex;
+          _conductorMoveController.stop();
+          _targetConductorLocation = seeded.point;
+          _setConductorPosition(seeded.point);
+        }
+      });
+      if (_followMap) _fitMapToRoute();
     } catch (e) {
-      debugPrint('Error loading route: $e');
-      if (mounted) {
-        setState(() {
-          _routeLoadError = 'Error al calcular la ruta';
-        });
+      debugPrint('Error al calcular la ruta: ' + e.runtimeType.toString());
+      if (mounted && from == null) {
+        setState(() => _routeLoadError = 'Error al calcular la ruta');
       }
+    } finally {
+      _routeRequestInFlight = false;
     }
   }
 
-  void _animateRoute() {
-    if (_routePoints.isEmpty) return;
+  void _fitMapToRoute() {
+    if (_routePoints.length < 2 || !_isMapReady || !mounted) return;
+    final index = _currentRouteSegmentIndex.clamp(0, _routePoints.length - 2);
+    final driverPoint = _targetConductorLocation ?? _conductorLocation;
+    final points = [
+      if (driverPoint != null) driverPoint else _routePoints.first,
+      ..._routePoints.skip(index + 1),
+    ];
+    if (points.length < 2) return;
+    if (const Distance().as(LengthUnit.Meter, points.first, points.last) < 1) {
+      _mapController.move(points.first, 16);
+      return;
+    }
+    final height = MediaQuery.sizeOf(context).height;
+    final top = MediaQuery.paddingOf(context).top + 90;
+    final bottom = (height * _panelExtent.value + 36)
+        .clamp(40.0, Math.max(40.0, height - top - 100)).toDouble();
+    _lastCameraFitAt = DateTime.now();
+    _lastCameraDriverPoint = driverPoint;
+    _mapController.fitCamera(CameraFit.bounds(
+      bounds: LatLngBounds.fromPoints(points),
+      padding: EdgeInsets.fromLTRB(36, top, 36, bottom),
+      maxZoom: 17,
+    ));
+  }
 
-    int currentIndex = 0;
-    _routeAnimationTimer?.cancel();
-    _routeAnimationTimer = Timer.periodic(const Duration(milliseconds: 20), (
-      timer,
-    ) {
-      if (currentIndex >= _routePoints.length) {
-        timer.cancel();
-        return;
-      }
-      if (mounted) {
-        setState(() {
-          _animatedRoute = _routePoints.sublist(0, currentIndex + 1);
-        });
-      }
-      currentIndex += 3;
+  void _maybeFollowDriver(LatLng point) {
+    if (!_followMap || !_isMapReady || _routePoints.length < 2) return;
+    final previous = _lastCameraDriverPoint;
+    final lastFit = _lastCameraFitAt;
+    final moved = previous == null
+        ? double.infinity
+        : const Distance().as(LengthUnit.Meter, previous, point);
+    if (moved < 300 ||
+        (lastFit != null && DateTime.now().difference(lastFit) < const Duration(seconds: 10))) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _followMap) _fitMapToRoute();
     });
   }
 
-  void _fitMapToRoute() {
-    if (_routePoints.isEmpty || !_isMapReady) return;
-
-    final bounds = LatLngBounds.fromPoints(_routePoints);
-    _mapController.fitCamera(
-      CameraFit.bounds(
-        bounds: bounds,
-        padding: const EdgeInsets.fromLTRB(60, 120, 60, 300),
-      ),
-    );
+  void _onPanelExtentChanged(double extent) {
+    _panelExtent.value = extent;
+    _panelFitTimer?.cancel();
+    if (_followMap) {
+      _panelFitTimer = Timer(const Duration(milliseconds: 200), _fitMapToRoute);
+    }
   }
 
   Future<void> _onTripCompleted() async {
@@ -1516,120 +1536,46 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
     );
   }
 
-  /// Muestra las opciones del viaje (cancelar, soporte, etc.)
+  /// Muestra las opciones disponibles durante el viaje.
   void _showOptionsMenu() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    showModalBottomSheet(
+    final colors = Theme.of(context).colorScheme;
+    showModalBottomSheet<void>(
       context: context,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-        ),
+      useSafeArea: true,
+      backgroundColor: colors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: isDark ? Colors.white24 : Colors.black12,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-            const SizedBox(height: 24),
-            _buildOptionItem(
-              icon: Icons.cancel_outlined,
-              label: 'Cancelar viaje',
-              color: AppColors.error,
-              isDark: isDark,
+            ListTile(
+              leading: Icon(Icons.cancel_outlined, color: colors.error),
+              title: const Text('Cancelar viaje'),
               onTap: () {
                 Navigator.pop(ctx);
                 _showCancelConfirmation();
               },
             ),
-            const SizedBox(height: 8),
-            _buildOptionItem(
-              icon: Icons.share_location_rounded,
-              label: _isSharingLocation
-                  ? 'Compartir (activo)'
-                  : 'Compartir ubicación',
-              color: _isSharingLocation ? AppColors.success : null,
-              isDark: isDark,
+            ListTile(
+              leading: Icon(Icons.share_location_rounded, color: colors.primary),
+              title: Text(_isSharingLocation ? 'Compartir (activo)' : 'Compartir ubicación'),
               onTap: () {
                 Navigator.pop(ctx);
                 _shareLocation();
               },
             ),
-            const SizedBox(height: 8),
-            _buildOptionItem(
-              icon: Icons.support_agent_rounded,
-              label: 'Contactar soporte',
-              isDark: isDark,
+            ListTile(
+              leading: Icon(Icons.support_agent_rounded, color: colors.primary),
+              title: const Text('Contactar soporte'),
               onTap: () {
                 Navigator.pop(ctx);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => HelpScreen(
-                      userType: HelpUserType.user,
-                      userId: widget.clienteId,
-                    ),
-                  ),
-                );
+                _openHelp();
               },
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildOptionItem({
-    required IconData icon,
-    required String label,
-    Color? color,
-    required bool isDark,
-    required VoidCallback onTap,
-  }) {
-    final itemColor = color ?? (isDark ? Colors.white : Colors.grey[800]);
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.05)
-                : Colors.grey.withValues(alpha: 0.08),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, color: itemColor, size: 22),
-              const SizedBox(width: 14),
-              Text(
-                label,
-                style: TextStyle(
-                  color: itemColor,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const Spacer(),
-              Icon(
-                Icons.chevron_right_rounded,
-                color: isDark ? Colors.white38 : Colors.grey[400],
-                size: 22,
-              ),
-            ],
-          ),
         ),
       ),
     );
@@ -1958,91 +1904,202 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
     });
   }
 
-  double _estDistance() {
-    return const Distance().as(
-      LengthUnit.Kilometer,
-      LatLng(widget.origenLat, widget.origenLng),
-      LatLng(widget.destinoLat, widget.destinoLng),
+  String get _passengerStatus {
+    switch (_tripState.toLowerCase()) {
+      case 'en_curso':
+        return 'En camino a tu destino';
+      case 'conductor_llego':
+        return 'Conductor en el punto';
+      case 'completada':
+      case 'completado':
+      case 'entregado':
+      case 'finalizado':
+        return 'Viaje finalizado';
+      case 'cancelada':
+        return 'Viaje cancelado';
+      default:
+        return 'Viaje en curso';
+    }
+  }
+
+  void _openHelp() {
+    Navigator.push(context, MaterialPageRoute(
+      builder: (_) => HelpScreen(userType: HelpUserType.user, userId: widget.clienteId),
+    ));
+  }
+
+  void _showSafety() {
+    final colors = Theme.of(context).colorScheme;
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: colors.surface,
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Seguridad del viaje', style: Theme.of(sheetContext).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            ListTile(
+              leading: Icon(Icons.share_location_rounded, color: colors.primary),
+              title: const Text('Compartir ubicación del viaje'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _shareLocation();
+              },
+            ),
+            ListTile(
+              leading: Icon(Icons.support_agent_rounded, color: colors.primary),
+              title: const Text('Contactar con soporte'),
+              onTap: () {
+                Navigator.pop(sheetContext);
+                _openHelp();
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final statusBarHeight = MediaQuery.of(context).padding.top;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final colors = theme.colorScheme;
+    final statusBarHeight = MediaQuery.paddingOf(context).top;
+    final height = MediaQuery.sizeOf(context).height;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor: isDark ? const Color(0xFF0A0A0A) : Colors.grey[100],
+        backgroundColor: colors.surface,
         body: Stack(
           children: [
-            // Mapa
             Positioned.fill(child: _buildMap(isDark)),
-
-            // Header con estado
             Positioned(
               top: statusBarHeight + 8,
               left: 12,
               right: 12,
-              child: TripStatusHeader(
-                tripState: _tripState,
-                isDark: isDark,
+              child: PassengerTripHeader(
+                status: _passengerStatus,
+                etaMinutes: _etaMinutes,
                 onBack: _navigateToHome,
                 onOptions: _showOptionsMenu,
               ),
             ),
-
-            // Card de progreso
-            Positioned(
-              top: statusBarHeight + 70,
-              left: 16,
-              right: 16,
-              child: TripProgressCard(
-                distanceKm: _distanceKm,
-                etaMinutes: _etaMinutes,
-                elapsedMinutes: (_tiempoTranscurridoSeg ~/ 60) > 0
-                    ? (_tiempoTranscurridoSeg ~/ 60)
-                    : null,
-                progress: _tripProgress,
-                isDark: isDark,
-              ),
-            ),
-
-            // Botones de mapa
-            Positioned(
-              bottom: MediaQuery.of(context).size.height * 0.38,
-              right: 16,
-              child: Column(
-                children: [
-                  _MapButton(
-                    icon: Icons.my_location_rounded,
-                    onTap: _fitMapToRoute,
-                    isDark: isDark,
+            ValueListenableBuilder<double>(
+              valueListenable: _panelExtent,
+              builder: (context, extent, child) {
+                final bottom = height * extent;
+                return Stack(children: [
+                  Positioned(
+                    left: 8,
+                    right: 8,
+                    bottom: bottom + 5,
+                    child: child!,
                   ),
-                ],
-              ),
+                  if (height - bottom > statusBarHeight + 155)
+                    Positioned(
+                      right: 16,
+                      bottom: bottom + 52,
+                      child: Material(
+                        color: colors.surface,
+                        shape: CircleBorder(side: BorderSide(color: colors.outlineVariant)),
+                        child: IconButton(
+                          tooltip: 'Recentrar recorrido',
+                          onPressed: () {
+                            _followMap = true;
+                            _fitMapToRoute();
+                          },
+                          icon: Icon(Icons.my_location_rounded, color: colors.primary),
+                        ),
+                      ),
+                    ),
+                ]);
+              },
+              child: _buildMapAttribution(theme),
             ),
-
-            // Panel inferior
-            _buildBottomPanel(isDark),
-
+            PassengerTripPanel(
+              status: _passengerStatus,
+              etaMinutes: _etaMinutes,
+              remainingKm: _distanceKm,
+              progress: _tripProgress,
+              destination: widget.direccionDestino,
+              driver: _conductor,
+              traveledKm: _distanceTraveled,
+              elapsedSeconds: _tiempoTranscurridoSeg,
+              startTime: _tripStartTime,
+              price: _precioCongelado != null && _precioCongelado! > 0
+                  ? _precioCongelado : _precioFijoMostrado > 0 ? _precioFijoMostrado : _precioActual,
+              tripId: widget.solicitudId,
+              onDriver: _conductor == null ? null : _showDriverDetails,
+              onChat: _openChat,
+              onSafety: _showSafety,
+              onShare: _shareLocation,
+              onHelp: _openHelp,
+              onExtentChanged: _onPanelExtentChanged,
+            ),
             if (_routeLoadError != null)
               Positioned(
-                top: MediaQuery.of(context).padding.top + 82,
+                top: statusBarHeight + 82,
                 left: 16,
                 right: 16,
                 child: _buildRouteErrorBanner(isDark),
               ),
-
-            // Loading
             if (_isLoading)
-              Container(
-                color: Colors.black54,
-                child: const Center(
-                  child: CircularProgressIndicator(color: AppColors.primary),
-                ),
+              ColoredBox(
+                color: colors.surface,
+                child: const Center(child: CircularProgressIndicator()),
               ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openMapFeedback() {
+    if (!_isMapReady) return;
+    final camera = _mapController.camera;
+    final url = 'https://apps.mapbox.com/feedback/#/' +
+        camera.center.longitude.toString() + '/' +
+        camera.center.latitude.toString() + '/' + camera.zoom.toString();
+    launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  }
+
+  Widget _buildMapAttribution(ThemeData theme) {
+    final colors = theme.colorScheme;
+    Widget link(String label, VoidCallback onTap) => InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+        child: Text(label, style: theme.textTheme.labelSmall?.copyWith(color: colors.onSurface)),
+      ),
+    );
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Material(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(4),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            InkWell(
+              onTap: () => launchUrl(Uri.parse('https://www.mapbox.com/'), mode: LaunchMode.externalApplication),
+              child: Image.asset(
+                theme.brightness == Brightness.dark
+                    ? 'assets/images/mapbox_attribution_dark.png'
+                    : 'assets/images/mapbox_attribution_light.png',
+                width: 66,
+                height: 18,
+                semanticLabel: 'Mapbox',
+              ),
+            ),
+            link('© Mapbox', () => launchUrl(Uri.parse('https://www.mapbox.com/'), mode: LaunchMode.externalApplication)),
+            link('© OpenStreetMap', () => launchUrl(Uri.parse('https://www.openstreetmap.org/copyright'), mode: LaunchMode.externalApplication)),
+            link('Mejorar este mapa', _openMapFeedback),
           ],
         ),
       ),
@@ -2051,6 +2108,18 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
 
   Widget _buildMap(bool isDark) {
     final destination = LatLng(widget.destinoLat, widget.destinoLng);
+    final colors = Theme.of(context).colorScheme;
+    final vehicle = _conductor?['vehiculo'];
+    final vehicleType = vehicle is Map
+        ? (vehicle['tipo'] ?? vehicle['tipo_vehiculo'] ?? vehicle['categoria'])?.toString().toLowerCase()
+        : null;
+    final index = _routePoints.length > 1
+        ? _currentRouteSegmentIndex.clamp(0, _routePoints.length - 2) : 0;
+    final hasPosition = _conductorLocation != null && _routePoints.length > 1;
+    final remaining = hasPosition
+        ? [_conductorLocation!, ..._routePoints.skip(index + 1)] : _routePoints;
+    final completed = hasPosition
+        ? [..._routePoints.take(index + 1), _conductorLocation!] : <LatLng>[];
 
     return MapRetryWrapper(
       isDark: isDark,
@@ -2063,74 +2132,65 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
               initialZoom: 14,
               minZoom: 10,
               maxZoom: 18,
+              onPositionChanged: (camera, hasGesture) {
+                if (hasGesture) {
+                  _followMap = false;
+                  _panelFitTimer?.cancel();
+                }
+              },
               onMapReady: () {
                 _isMapReady = true;
                 onMapReady();
-                if (_routePoints.isNotEmpty) {
-                  _fitMapToRoute();
-                }
+                if (_followMap) _fitMapToRoute();
               },
             ),
             children: [
               TileLayer(
                 urlTemplate: MapboxService.getTileUrl(isDarkMode: isDark),
                 userAgentPackageName: 'com.viax.app',
-                errorTileCallback: (tile, error, stackTrace) =>
-                    onTileError(error, stackTrace),
+                errorTileCallback: (tile, error, stackTrace) => onTileError(error, stackTrace),
               ),
-
-              // Ruta animada
-              if (_animatedRoute.length > 1)
-                PolylineLayer(
-                  polylines: [
-                    Polyline(
-                      points: _animatedRoute,
-                      strokeWidth: 5.0,
-                      color: AppColors.primary,
-                      borderStrokeWidth: 1.5,
-                      borderColor: Colors.white,
-                    ),
-                  ],
-                ),
-
-              // Marcadores
-              MarkerLayer(
-                markers: [
-                  // Cliente (ubicación actual)
-                  if (_clientLocation != null)
+              Builder(builder: (context) {
+                final width = (MapCamera.of(context).zoom - 10).clamp(3.0, 6.0).toDouble();
+                return PolylineLayer(polylines: [
+                  if (completed.length > 1)
+                    Polyline(points: completed, strokeWidth: width,
+                      color: colors.outline, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                  if (remaining.length > 1)
+                    Polyline(points: remaining, strokeWidth: width,
+                      color: colors.primary, borderStrokeWidth: 1.5,
+                      borderColor: colors.surface, strokeCap: StrokeCap.round, strokeJoin: StrokeJoin.round),
+                ]);
+              }),
+              ValueListenableBuilder<LatLng?>(
+                valueListenable: _conductorPosition,
+                builder: (context, point, _) => MarkerLayer(markers: [
+                  if (point != null)
                     Marker(
-                      point: _clientLocation!,
-                      width: 50,
-                      height: 50,
-                      child: _ClientMarker(heading: _clientHeading),
+                      point: point, width: 42, height: 42,
+                      child: DriverMarker(vehicleType: vehicleType, heading: _conductorHeading,
+                        size: 42, showShadow: false),
                     ),
-
-                  // Conductor
-                  if (_conductorLocation != null)
-                    Marker(
-                      point: _conductorLocation!,
-                      width: 50,
-                      height: 50,
-                      child: AnimatedBuilder(
-                        animation: _pulseAnimation,
-                        builder: (context, child) {
-                          return Transform.scale(
-                            scale: _pulseAnimation.value,
-                            child: _ConductorMarker(heading: _conductorHeading),
-                          );
-                        },
-                      ),
-                    ),
-
-                  // Destino
+                ]),
+              ),
+              MarkerLayer(markers: [
+                if (_clientLocation != null)
                   Marker(
-                    point: destination,
-                    width: 50,
-                    height: 60,
-                    child: const _DestinationMarker(),
+                    point: _clientLocation!, width: 30, height: 30,
+                    child: Transform.rotate(
+                      angle: _clientHeading * (3.141592653589793 / 180),
+                      child: Icon(Icons.navigation_rounded, color: colors.primary, size: 24),
+                    ),
                   ),
-                ],
-              ),
+                Marker(
+                  point: destination, width: 36, height: 36,
+                  child: Material(
+                    color: colors.surface,
+                    shape: CircleBorder(side: BorderSide(color: colors.primary, width: 2)),
+                    child: Icon(Icons.flag_rounded, color: colors.primary, size: 20),
+                  ),
+                ),
+              ]),
             ],
           ),
     );
@@ -2211,146 +2271,7 @@ class _UserActiveTripScreenState extends State<UserActiveTripScreen>
     );
   }
 
-  Widget _buildBottomPanel(bool isDark) {
-    return DraggableScrollableSheet(
-      initialChildSize: 0.32,
-      minChildSize: 0.18,
-      maxChildSize: 0.55,
-      snap: true,
-      snapSizes: const [0.18, 0.32, 0.55],
-      builder: (context, scrollController) {
-        return ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: isDark
-                      ? [
-                          AppColors.darkSurface.withValues(alpha: 0.93),
-                          AppColors.darkBackground.withValues(alpha: 0.88),
-                        ]
-                      : [
-                          Colors.white.withValues(alpha: 0.9),
-                          AppColors.blue50.withValues(alpha: 0.8),
-                        ],
-                ),
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(24),
-                ),
-                border: Border.all(
-                  color: isDark
-                      ? Colors.white.withValues(alpha: 0.1)
-                      : Colors.white.withValues(alpha: 0.66),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.14),
-                    blurRadius: 24,
-                    offset: const Offset(0, -6),
-                  ),
-                ],
-              ),
-              child: SingleChildScrollView(
-                controller: scrollController,
-                physics: const ClampingScrollPhysics(),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Tirador del panel
-                    Container(
-                      margin: const EdgeInsets.symmetric(vertical: 14),
-                      width: 44,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          colors: isDark
-                              ? [Colors.white30, Colors.white12]
-                              : [Colors.grey[400]!, Colors.grey[300]!],
-                        ),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-
-                    // Info del viaje
-                    TripInfoPanel(
-                      direccionDestino: widget.direccionDestino,
-                      conductor: _conductor,
-                      distanceKm: _distanceKm,
-                      etaMinutes: _etaMinutes,
-                      isDark: isDark,
-                      precioActual:
-                          (_precioCongelado != null && _precioCongelado! > 0)
-                          ? _precioCongelado!
-                          : (_precioFijoMostrado > 0
-                                ? _precioFijoMostrado
-                                : _precioActual),
-                      distanciaRecorrida: _distanceTraveled,
-                      tiempoTranscurrido: _tiempoTranscurridoSeg,
-                      onDriverTap: _showDriverDetails,
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    // Botones de acción
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _ActionButton(
-                              icon: Icons.message_rounded,
-                              label: 'Mensaje',
-                              onTap: _openChat,
-                              isDark: isDark,
-                              badgeCount: _unreadCount,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _ActionButton(
-                              icon: Icons.person_rounded,
-                              label: 'Perfil',
-                              onTap: _showDriverDetails,
-                              isDark: isDark,
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: _ActionButton(
-                              icon: _isSharingLocation
-                                  ? Icons.share_location_rounded
-                                  : Icons.share_location_rounded,
-                              label: _isSharingLocation
-                                  ? 'Compartiendo'
-                                  : 'Compartir',
-                              onTap: _shareLocation,
-                              isDark: isDark,
-                              highlight: _isSharingLocation,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: 28),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
 }
-
-// =============================================================================
-// WIDGETS AUXILIARES
-// =============================================================================
 
 class LatLngTween extends Tween<LatLng> {
   LatLngTween({required super.begin, required super.end});
@@ -2362,323 +2283,6 @@ class LatLngTween extends Tween<LatLng> {
     return LatLng(
       start.latitude + (finish.latitude - start.latitude) * t,
       start.longitude + (finish.longitude - start.longitude) * t,
-    );
-  }
-}
-
-class _ClientMarker extends StatelessWidget {
-  final double heading;
-
-  const _ClientMarker({required this.heading});
-
-  @override
-  Widget build(BuildContext context) {
-    return Transform.rotate(
-      angle: heading * (3.14159 / 180),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // Círculo exterior pulsante
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              color: Colors.blue.withValues(alpha: 0.2),
-              shape: BoxShape.circle,
-            ),
-          ),
-          // Círculo principal
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: Colors.blue,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 3),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.blue.withValues(alpha: 0.4),
-                  blurRadius: 12,
-                  spreadRadius: 2,
-                ),
-              ],
-            ),
-            child: const Icon(
-              Icons.navigation_rounded,
-              color: Colors.white,
-              size: 20,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ConductorMarker extends StatelessWidget {
-  final double heading;
-
-  const _ConductorMarker({required this.heading});
-
-  @override
-  Widget build(BuildContext context) {
-    return Transform.rotate(
-      angle: heading * (3.14159 / 180),
-      child: Container(
-        width: 50,
-        height: 50,
-        decoration: BoxDecoration(
-          color: AppColors.primary,
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white, width: 3),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.4),
-              blurRadius: 12,
-              spreadRadius: 2,
-            ),
-          ],
-        ),
-        child: const Icon(
-          Icons.directions_car_rounded,
-          color: Colors.white,
-          size: 26,
-        ),
-      ),
-    );
-  }
-}
-
-class _DestinationMarker extends StatelessWidget {
-  const _DestinationMarker();
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 40,
-          height: 40,
-          decoration: BoxDecoration(
-            color: AppColors.error,
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 3),
-            boxShadow: [
-              BoxShadow(
-                color: AppColors.error.withValues(alpha: 0.4),
-                blurRadius: 8,
-                spreadRadius: 1,
-              ),
-            ],
-          ),
-          child: const Icon(Icons.flag_rounded, color: Colors.white, size: 22),
-        ),
-        Container(
-          width: 4,
-          height: 12,
-          decoration: BoxDecoration(
-            color: AppColors.error,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _MapButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-  final bool isDark;
-
-  const _MapButton({
-    required this.icon,
-    required this.onTap,
-    required this.isDark,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.lightImpact();
-            onTap();
-          },
-          borderRadius: BorderRadius.circular(14),
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 10,
-                  offset: const Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Icon(
-              icon,
-              color: isDark ? Colors.white : AppColors.primary,
-              size: 22,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-  final bool isDark;
-  final int badgeCount;
-  final bool highlight;
-
-  const _ActionButton({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-    required this.isDark,
-    this.badgeCount = 0,
-    this.highlight = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: () {
-              HapticFeedback.lightImpact();
-              onTap();
-            },
-            borderRadius: BorderRadius.circular(14),
-            splashColor: AppColors.primary.withValues(alpha: 0.08),
-            highlightColor: AppColors.primary.withValues(alpha: 0.04),
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: highlight
-                      ? [
-                          AppColors.success.withValues(alpha: 0.2),
-                          AppColors.success.withValues(alpha: 0.1),
-                        ]
-                      : isDark
-                      ? [
-                          Colors.white.withValues(alpha: 0.09),
-                          Colors.white.withValues(alpha: 0.04),
-                        ]
-                      : [
-                          Colors.white.withValues(alpha: 0.84),
-                          AppColors.blue50.withValues(alpha: 0.52),
-                        ],
-                ),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: highlight
-                      ? AppColors.success.withValues(alpha: 0.35)
-                      : isDark
-                      ? Colors.white.withValues(alpha: 0.12)
-                      : Colors.white.withValues(alpha: 0.68),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.08 : 0.05),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Column(
-                children: [
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Icon(
-                        icon,
-                        color: highlight
-                            ? AppColors.success
-                            : isDark
-                            ? Colors.white70
-                            : AppColors.primary,
-                        size: 22,
-                      ),
-                      if (badgeCount > 0)
-                        Positioned(
-                          right: -6,
-                          top: -6,
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: AppColors.error,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: isDark
-                                    ? const Color(0xFF1C1C1E)
-                                    : Colors.white,
-                                width: 1.5,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.error.withValues(alpha: 0.3),
-                                  blurRadius: 4,
-                                ),
-                              ],
-                            ),
-                            constraints: const BoxConstraints(
-                              minWidth: 16,
-                              minHeight: 16,
-                            ),
-                            child: Center(
-                              child: Text(
-                                badgeCount > 9 ? '9+' : badgeCount.toString(),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  height: 1,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: highlight
-                          ? AppColors.success
-                          : isDark
-                          ? Colors.white70
-                          : Colors.grey[700],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
