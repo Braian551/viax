@@ -11,10 +11,10 @@ class DriverNavigationPuckRenderer {
   final StyleManager style;
 
   /// Escala uniforme en pantalla para mantener la flecha proporcionada a la ruta.
-  static const List<double> viewportScale = [10.0, 10.0, 10.0];
+  static const List<double> viewportScale = [16.0, 16.0, 16.0];
 
-  /// El frente del GLB requiere un giro de 180° respecto al ajuste anterior.
-  static const double forwardOffsetDegrees = 90.0;
+  /// Corrige el frente del GLB para alinearlo con el rumbo de avance.
+  static const double forwardOffsetDegrees = -90.0;
 
   static double rotationForBearing(double bearing) =>
       (bearing + forwardOffsetDegrees + 360) % 360;
